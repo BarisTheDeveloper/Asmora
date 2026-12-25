@@ -205,7 +205,7 @@ the place of the compiler, the language server beside `astrac.exe`.
 ### Decisions
 
 **The assembler is NASM, included.** Its licence allows that (`THIRD_PARTY_NOTICES.md`), it is
-one file of 1.6 MB, and it needs no installation. An assembler of our own, or machine code from
+one file of 2 MB, and it needs no installation. An assembler of our own, or machine code from
 the backends, would be a new back end for two compilers with nothing gained but size; no
 reason to do that now.
 
@@ -239,6 +239,7 @@ the extension have to agree with it, or no download is made. `PATH` is never sea
   `.pdb` that never came, so "Up to date" was never reached. Now an empty `libs=` says it.
 * NASM writes the time into an object; the runtime of a download is assembled with
   `--reproducible`.
+* `.gitignore` hid the `toolchain.conf` of the download; the clean clone of `make_release.sh` found it.
 * Two CLI tests assumed the version and that there are library folders.
 
 ### Measurements
