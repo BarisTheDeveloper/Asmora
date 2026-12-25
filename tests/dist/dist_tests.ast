@@ -239,11 +239,13 @@ process missing(String root) {
     move(root + "\\std.away", root + "\\std");
     move(BIN + "\\astrac.exe", BIN + "\\away.exe");
     astra("run hello");
-    expect("missing_astrac", 3, "astrac.exe");
+    expect("missing_astrac", 3, "a part of Astra is missing: astrac.exe");
     move(BIN + "\\away.exe", BIN + "\\astrac.exe");
     move(BIN + "\\astra-lsp.exe", BIN + "\\away.exe");
     astra("fmt main.ast");
-    expect("missing_lsp", 3, "astra-lsp.exe");
+    expect("missing_lsp", 3, "a part of Astra is missing: astra-lsp.exe");
+    astrac("fmt main.ast");
+    expect("missing_lsp_astrac", 3, "a part of Astra is missing: astra-lsp.exe");
     move(BIN + "\\away.exe", BIN + "\\astra-lsp.exe");
     astra("run needs.ast");
     expect("all_there_again", 0, "2");

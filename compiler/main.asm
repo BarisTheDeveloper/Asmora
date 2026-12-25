@@ -177,9 +177,10 @@ p_astrac1: db "self\astrac.exe", 0
 p_astrac2: db "astrac.exe", 0
 p_lsp1:    db "self\astra-lsp.exe", 0
 p_lsp2:    db "astra-lsp.exe", 0
-msg_noself: db "error: this command is part of the compiler written in Astra, and there is no", 10
-        db "       build\self\astrac.exe; make it with: bash tools/bootstrap.sh", 10, 0
-msg_nolsp: db "error: there is no build\self\astra-lsp.exe; make it with: bash tools/build_lsp.sh", 10, 0
+msg_noself: db "error: a part of Astra is missing: astrac.exe, which has this command", 10
+        db "       extract or install Astra again; in a checkout: bash tools/bootstrap.sh", 10, 0
+msg_nolsp: db "error: a part of Astra is missing: astra-lsp.exe, which has this command", 10
+        db "       extract or install Astra again; in a checkout: bash tools/build_lsp.sh", 10, 0
 f_rest:    db "--"
 f_cache:   db "--cache"
 f_pkgcache: db "--package-cache"

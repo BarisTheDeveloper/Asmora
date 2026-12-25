@@ -15,7 +15,11 @@ process usage() {
 // both are in a program of their own, beside this one
 process editor_command() -> Int {
     String server = cat2(dir_of(__self()), "astra-lsp.exe");
-    if (!__exists(server)) { die("error: there is no ", cat2(server, "; make it with: bash tools/build_lsp.sh")); }
+    if (!__exists(server)) {
+        io.eprintln("error: a part of Astra is missing: astra-lsp.exe, which has this command");
+        io.eprintln("       extract or install Astra again; in a checkout: bash tools/build_lsp.sh");
+        __exit(3);
+    }
     __sb_reset(6);
     quoted(6, server);
     __sb_putc(6, 32);
