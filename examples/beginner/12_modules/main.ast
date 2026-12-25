@@ -1,0 +1,10 @@
+// A program of two files. What stands in shapes.ast is used with `shapes.` in front.
+#use std.io
+#use "shapes.ast"
+
+process main() {
+    io.println("square:", shapes.square(5));
+    io.println("circle:", shapes.circle(1.0));
+    shapes.Box box = shapes.Box.make(2, 3, 4);
+    io.println("box:", box.volume());
+}

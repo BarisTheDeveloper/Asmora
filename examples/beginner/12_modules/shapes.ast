@@ -1,0 +1,22 @@
+// Only what has `pub` in front can be used by other files.
+#use std.io
+
+const Float PI = 3.141593;                          // private
+
+pub process square(Int side) -> Int { return side * side; }
+pub process circle(Float radius) -> Float { return PI * radius * radius; }
+
+pub struct Box {
+    Int width;
+    Int height;
+    Int depth;
+
+    pub process make(Int width, Int height, Int depth) -> Box {
+        Box b;
+        b.width = width;
+        b.height = height;
+        b.depth = depth;
+        return b;
+    }
+    pub process volume(self) -> Int { return self.width * self.height * self.depth; }
+}

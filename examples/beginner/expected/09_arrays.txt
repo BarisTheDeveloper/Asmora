@@ -1,0 +1,7 @@
+first: 8 last: 5
+sum: 25
+row 1, column 2: 6
+0 Ada
+1 Grace
+2 Linus
+Ada: 36 Bob: 0

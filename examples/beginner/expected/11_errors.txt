@@ -1,0 +1,4 @@
+12 / 4 = 3
+12 / 0 is not possible
+twice 42 is 84
+not a number: forty

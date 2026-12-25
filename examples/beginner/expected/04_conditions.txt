@@ -1,0 +1,6 @@
+95 very good
+60 passed
+20 failed
+come in
+Red means stop
+Green means go

@@ -1,0 +1,32 @@
+// Decisions: if, else, and switch.
+#use std.io
+
+enum Light { Red, Yellow, Green }
+
+process grade(Int points) -> String {
+    if (points >= 90) { return "very good"; }
+    else if (points >= 50) { return "passed"; }
+    else { return "failed"; }
+}
+
+process advice(Light light) -> String {
+    switch (light) {                    // every value of the enum has to be there
+        case Red: return "stop";
+        case Yellow: return "careful";
+        case Green: return "go";
+    }
+}
+
+process main() {
+    io.println(95, grade(95));
+    io.println(60, grade(60));
+    io.println(20, grade(20));
+
+    Int age = 20;
+    Bool ticket = true;
+    if (age >= 18 && ticket) { io.println("come in"); }         // && and, || or, ! not
+    if (!ticket || age < 18) { io.println("not today"); }
+
+    io.println(Light.Red, "means", advice(Light.Red));
+    io.println(Light.Green, "means", advice(Light.Green));
+}

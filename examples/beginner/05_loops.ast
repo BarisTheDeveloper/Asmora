@@ -1,0 +1,24 @@
+// Doing something again and again.
+#use std.io
+
+process main() {
+    for (Int i = 1; i <= 3; i++) { io.println("round", i); }
+
+    Int n = 100;                        // while: as long as something is true
+    Int steps = 0;
+    while (n > 1) {
+        n = n / 2;
+        steps++;
+    }
+    io.println("100 can be halved", steps, "times");
+
+    for each (word in ["one", "two", "three"]) { io.println(word); }
+
+    Int sum = 0;
+    for (Int i = 1; i <= 10; i++) {
+        if (i == 3) { continue; }       // leave out 3
+        if (i == 6) { break; }          // and stop at 6
+        sum += i;
+    }
+    io.println("1 + 2 + 4 + 5 =", sum);
+}

@@ -1,0 +1,4 @@
+to buy: apples, bread, milk
+pieces: 9
+the file is there: false
+system: windows

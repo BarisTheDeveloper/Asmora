@@ -1,0 +1,5 @@
+5
+Hello, Ada!
+Hello, Alan!
+5! = 120
+8 2.5

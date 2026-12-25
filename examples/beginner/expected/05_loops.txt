@@ -1,0 +1,8 @@
+round 1
+round 2
+round 3
+100 can be halved 6 times
+one
+two
+three
+1 + 2 + 4 + 5 = 12

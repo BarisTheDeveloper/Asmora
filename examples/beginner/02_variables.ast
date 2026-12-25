@@ -1,0 +1,26 @@
+// Variables. The type is written in front of the name, or `let` takes the one of the value.
+#use std.io
+
+const Int MAX_PLAYERS = 4;              // never changes
+
+process main() {
+    Int age = 15;                       // a whole number
+    Float speed = 2.5;                  // a number with a fraction
+    Bool active = true;                 // true or false
+    Char grade = 'A';                   // one character
+    String name = "Ada";                // text
+    let score = 100;                    // an Int, because 100 is one
+
+    age = age + 1;                      // a variable can get another value of its type
+    score += 50;                        // short for score = score + 50
+
+    io.println("name:", name);
+    io.println("age:", age);
+    io.println("speed:", speed);
+    io.println("active:", active);
+    io.println("grade:", grade);
+    io.println("score: ${score} of ${MAX_PLAYERS * 100}");      // values inside a text
+
+    Int empty;                          // without a value it is 0
+    io.println("empty:", empty);
+}

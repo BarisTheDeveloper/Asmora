@@ -1,0 +1,7 @@
+name: Ada
+age: 16
+speed: 2.5
+active: true
+grade: A
+score: 150 of 400
+empty: 0

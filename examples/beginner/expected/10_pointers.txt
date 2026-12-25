@@ -1,0 +1,5 @@
+x: 42
+node: 30
+node: 20
+node: 10
+the chain has three nodes

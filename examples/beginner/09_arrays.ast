@@ -1,0 +1,31 @@
+// Many values of one type: an array has a fixed length, a list grows.
+#use std.io
+#use std.collections
+
+process sum(Int[4] xs) -> Int {
+    Int s = 0;
+    for each (x in xs) { s += x; }
+    return s;
+}
+
+process main() {
+    Int[4] points = [7, 3, 9, 5];
+    points[0] = 8;                      // the first has number 0
+    io.println("first:", points[0], "last:", points[3]);
+    io.println("sum:", sum(points));
+
+    Int[2][3] grid = [[1, 2, 3], [4, 5, 6]];
+    io.println("row 1, column 2:", grid[1][2]);
+
+    collections.List[String] names;
+    names.push("Linus");
+    names.push("Ada");
+    names.push("Grace");
+    collections.sort_by[String, collections.Alphabet](&names);
+    for each (name, i in names) { io.println(i, name); }
+
+    collections.Map[Int] ages;          // from a text to a value
+    ages.set("Ada", 36);
+    ages.set("Alan", 41);
+    io.println("Ada:", ages.get("Ada", 0), "Bob:", ages.get("Bob", 0));     // 0 if missing
+}

@@ -1,0 +1,24 @@
+// A pointer says where a value is. Memory is freed by itself when nothing points to it.
+#use std.io
+
+struct Node { Int value; Ptr[Node] next; }
+
+process double_it(Ptr[Int] p) { *p = *p * 2; }      // *p is the value that p points to
+
+process main() {
+    Int x = 21;
+    double_it(&x);                      // &x is the address of x
+    io.println("x:", x);
+
+    Ptr[Node] list = null;              // a chain: each one knows the next
+    for (Int i = 1; i <= 3; i++) {
+        Ptr[Node] n = new Node;
+        n.value = i * 10;
+        n.next = list;
+        list = n;
+    }
+    for (Ptr[Node] n = list; n != null; n = n.next) { io.println("node:", n.value); }
+
+    // Using a null pointer stops the program with a message, it never does something wild:
+    if (list.next.next.next == null) { io.println("the chain has three nodes"); }
+}

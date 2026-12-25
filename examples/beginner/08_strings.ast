@@ -1,0 +1,27 @@
+// Text: a String is a row of bytes in UTF-8, a Char is one of them.
+#use std.io
+#use std.string
+
+process main() {
+    String first = "Ada";
+    String last = "Lovelace";
+    String name = first + " " + last;
+    io.println(name);
+    io.println("${name} has ${string.length(name)} characters");
+
+    io.println(string.to_upper(name));
+    io.println(string.replace(name, "Ada", "Countess"));
+    io.println(string.substring(name, 0, 3));
+    io.println("position of Love:", string.find(name, "Love"));
+    io.println("starts with Ada:", string.starts_with(name, "Ada"));
+    io.println("same as \"Ada\":", first == "Ada");
+
+    Int vowels = 0;
+    for each (c in string.to_lower(name)) {
+        switch (c) {
+            case 'a', 'e', 'i', 'o', 'u': vowels++;
+            default: { }
+        }
+    }
+    io.println("vowels:", vowels);
+}

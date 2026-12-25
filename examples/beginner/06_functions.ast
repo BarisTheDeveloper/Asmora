@@ -1,0 +1,28 @@
+// Functions. The keyword is `process`; what they give back stands behind `->`.
+#use std.io
+
+process add(Int a, Int b) -> Int {
+    return a + b;
+}
+
+process greet(String name) {            // gives nothing back
+    io.println("Hello, ${name}!");
+}
+
+process factorial(Int n) -> Int {       // a function may call itself
+    if (n <= 1) { return 1; }
+    return n * factorial(n - 1);
+}
+
+process larger[T](T a, T b) -> T {      // for any type that can be compared
+    if (a > b) { return a; }
+    return b;
+}
+
+process main() {
+    io.println(add(2, 3));
+    greet("Ada");
+    greet("Alan");
+    io.println("5! =", factorial(5));
+    io.println(larger[Int](3, 8), larger[Float](2.5, 1.5));
+}

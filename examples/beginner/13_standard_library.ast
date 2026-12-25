@@ -1,0 +1,31 @@
+// Some of the standard library: files, lists, numbers and texts. All of it: docs/STDLIB.md
+#use std.io
+#use std.fs
+#use std.string
+#use std.convert
+#use std.collections
+#use std.sys
+
+process main() -> Int {
+    String path = "astra_example.txt";
+    if (!fs.write_file(path, "milk 2\nbread 1\napples 6\n")) {
+        io.eprintln("cannot write", path);
+        return 1;
+    }
+
+    Int total = 0;
+    collections.List[String] what;
+    for each (line in collections.parts(fs.read_file(path), "\n")) {
+        if (line == "") { continue; }
+        collections.List[String] words = collections.parts(line, " ");
+        what.push(words[0]);
+        total += convert.string_to_int(words[1], 0);
+    }
+    collections.sort_by[String, collections.Alphabet](&what);
+    io.println("to buy:", collections.joined(&what, ", "));
+    io.println("pieces:", total);
+    fs.remove_file(path);
+    io.println("the file is there:", fs.exists(path));
+    io.println("system:", sys.os());
+    return 0;
+}

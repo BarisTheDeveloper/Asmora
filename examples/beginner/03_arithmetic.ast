@@ -1,0 +1,23 @@
+// Calculating. Whole numbers and numbers with a fraction are different types.
+#use std.io
+#use std.math
+#use std.convert
+
+process main() {
+    io.println("7 + 3 =", 7 + 3);
+    io.println("7 - 3 =", 7 - 3);
+    io.println("7 * 3 =", 7 * 3);
+    io.println("7 / 3 =", 7 / 3);                   // two Ints: the fraction is dropped
+    io.println("7 % 3 =", 7 % 3);                   // what is left over
+    io.println("7.0 / 3.0 =", 7.0 / 3.0);
+    io.println("2 + 3 * 4 =", 2 + 3 * 4);           // * comes before +
+    io.println("(2 + 3) * 4 =", (2 + 3) * 4);
+
+    io.println("2 to the power of 10 =", math.pow(2, 10));
+    io.println("square root of 2 =", math.sqrt(2.0));
+    io.println("largest of 4 and 9 =", math.max(4, 9));
+
+    Int cakes = 7;
+    Float share = convert.int_to_float(cakes) / 2.0;    // from Int to Float
+    io.println("half of 7 cakes =", share);
+}

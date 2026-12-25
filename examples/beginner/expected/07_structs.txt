@@ -1,0 +1,3 @@
+Ada: 70
+Ada: 100
+Ada: 0 alive: false

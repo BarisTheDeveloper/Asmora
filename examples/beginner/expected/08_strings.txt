@@ -1,0 +1,9 @@
+Ada Lovelace
+Ada Lovelace has 12 characters
+ADA LOVELACE
+Countess Lovelace
+Ada
+position of Love: 4
+starts with Ada: true
+same as "Ada": true
+vowels: 6

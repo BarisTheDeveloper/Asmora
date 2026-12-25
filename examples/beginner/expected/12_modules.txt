@@ -1,0 +1,3 @@
+square: 25
+circle: 3.141593
+box: 24

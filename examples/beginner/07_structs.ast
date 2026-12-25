@@ -1,0 +1,30 @@
+// A struct puts values together, with the functions that belong to them.
+#use std.io
+
+struct Player {
+    String name;
+    Int health;
+
+    process make(String name) -> Player {           // Player.make("Ada")
+        Player p;
+        p.name = name;
+        p.health = 100;
+        return p;
+    }
+    process hit(self, Int damage) {                 // player.hit(30)
+        self.health -= damage;
+        if (self.health < 0) { self.health = 0; }
+    }
+    process is_alive(self) -> Bool { return self.health > 0; }
+    process show(self) -> String { return "${self.name}: ${self.health}"; }
+}
+
+process main() {
+    Player ada = Player.make("Ada");
+    Player copy = ada;                  // a copy: from now on they are two players
+    ada.hit(30);
+    io.println(ada.show());
+    io.println(copy.show());
+    ada.hit(200);
+    io.println(ada.show(), "alive:", ada.is_alive());
+}
