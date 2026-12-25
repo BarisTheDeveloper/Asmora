@@ -4,20 +4,37 @@ A compiled, statically typed, low-level language for Windows x86-64.
 
 **The compiler is written in NASM assembly** — no C, no Rust, no Python, no
 TypeScript anywhere in the compiler or runtime. It parses `.ast` source,
-type-checks it, emits x86-64 NASM, assembles with `nasm.exe` and links a native
-PE with MSVC `link.exe`.
+type-checks it, emits x86-64 NASM, assembles it with the `nasm.exe` that comes with it, and
+links a native PE with a linker of its own, written in Astra.
 
 ```
-$ build/astra.exe run examples/hello.ast
-built build\hello.exe
+> astra run hello.ast
 Hello, Astra!
 ```
+
+## Using it
+
+An Astra download is one ZIP file of about 1 MB with everything in it: no assembler, no
+Visual Studio and no administrator needed. Extract it, double-click `install.cmd`, and in a
+new terminal:
+
+```
+astra new hello
+astra run hello
+```
+
+There is no public release yet. The file is made from this repository with
+`bash tools/make_release.sh` (`docs/RELEASING.md`). Then read `docs/INSTALLATION.md`,
+`docs/BEGINNER_GUIDE.md` and the programs in `examples/beginner/`.
 
 ## Status
 
 Not released yet. The language, the self-hosted compiler, modules, projects, packages, the
-language server and the everyday conveniences of Stage 15 (`docs/STAGE15.md`) are done; the
-language can still change before 1.0.
+language server, the everyday conveniences and the standalone download of Stage 15
+(`docs/STAGE15.md`) are done; the language can still change before 1.0.
+
+**Astra has no licence yet**, so there is no permission to copy or change it. What is to be
+decided is in `docs/LICENSING.md`; what others wrote is in `THIRD_PARTY_NOTICES.md`.
 
 Working today:
 
@@ -61,7 +78,7 @@ Working today:
   `module.name` (`docs/LANGUAGE_SPEC.md`, section 8)
 * a **standard library** in Astra: `std.io`, `std.string`, `std.math`,
   `std.convert`, `std.memory`, `std.collections`, `std.fs`, `std.sys` (`docs/STDLIB.md`)
-* about 7500 automated tests (`bash tests/run_tests.sh`)
+* 8770 automated tests (`bash tests/run_tests.sh`)
 
 Not implemented: heap arrays (use `List[T]`), pointer arithmetic, classes,
 `AnyType`, namespaces, macros, async, threads,
@@ -82,9 +99,13 @@ selfhost/     the compiler written in Astra
 tools/        NASM, toolchain discovery, build and bootstrap scripts
 lsp/          the language server and formatter, with the front end of selfhost/
 editors/      the extension for VS Code
+linker/       the linker, written in Astra
 ```
 
 ## Building
+
+This is for working on Astra itself. It needs Git Bash, Python and, for the first build,
+Microsoft's linker or the `astra-link.exe` of an Astra download:
 
 ```bash
 python tools/setup_toolchain.py     # once: finds nasm/link/SDK
@@ -132,13 +153,20 @@ Details and troubleshooting: `docs/BUILDING.md`.
 * A second compiler, written in Astra (`selfhost/`), is built by the NASM one
   and then builds itself to identical output (`bash tools/bootstrap.sh`). It
   prints the same diagnostics as the NASM one and is part of the test suite. The
-  runtime stays NASM, and `nasm.exe` and `link.exe` are still needed. See
+  runtime stays NASM. See
   `docs/STAGE8_SELF_HOSTING.md` and `docs/STAGE8_1_HARDENING.md`.
 
 ## Documentation
 
 | File | Contents |
 |------|----------|
+| `docs/INSTALLATION.md` | download, install, update, remove, problems |
+| `docs/BEGINNER_GUIDE.md` | the first steps in Astra |
+| `docs/PACKAGES.md`, `docs/EDITOR_SETUP.md` | packages; VS Code |
+| `docs/BUILDING.md`, `docs/RELEASING.md` | building Astra; making a release |
+| `docs/LINKER.md` | the linker |
+| `docs/STAGE15.md` | the last stage: conveniences and the standalone download |
+| `docs/LICENSING.md`, `THIRD_PARTY_NOTICES.md` | what is undecided; what others wrote |
 | `docs/LANGUAGE_SPEC.md` | exactly what the current compiler accepts |
 | `docs/COMPILER_ARCHITECTURE.md` | pipeline, data structures, ABI, frame layout |
 | `docs/FUNCTION_ABI.md` | calling convention, aggregates by value, frame layout, registers |

@@ -1,9 +1,22 @@
 # Setting up an editor
 
-## VS Code, step by step
+## VS Code with an installed Astra
 
-Windows 10 or 11, x64. You need VS Code 1.75 or newer and what the compiler needs
-(`docs/BUILDING.md`); Node.js only to make the extension file, no npm packages.
+You need VS Code 1.75 or newer and Astra installed as in `INSTALLATION.md`, so that its
+`bin` is in `PATH`. The extension is in the folder `editors` of Astra:
+
+```powershell
+code --install-extension "$env:LOCALAPPDATA\Programs\Astra\editors\astra-language-0.15.0.vsix"
+```
+
+If `code` is not found, in VS Code: Extensions, `...`, *Install from VSIX...*. Start VS Code
+again if it was open while Astra was installed. With a portable Astra set
+`astra.server.path` in the settings to its folder `bin`. Go on with step 4 below.
+
+## VS Code with the repository
+
+What the compiler needs is in `docs/BUILDING.md`; Node.js only to make the extension file, no
+npm packages.
 
 **1. Build the compiler and the server**, in Git Bash in the repository:
 

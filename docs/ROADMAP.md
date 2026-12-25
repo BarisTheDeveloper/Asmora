@@ -41,7 +41,8 @@ string, math, convert, memory, collections, fs); `std.time`,
 
 **Stage 8 — tooling.** Projects, incremental builds, `astra new` and `astra test`
 are done (`docs/STAGE12.md`), packages from GitHub (`docs/PACKAGES.md`), and `astra fmt`, the
-language server and the VS Code extension (`docs/STAGE14.md`). A debugger and a profiler are not.
+language server and the VS Code extension (`docs/STAGE14.md`). A download that needs nothing else is made by
+`tools/make_release.sh` (`docs/STAGE15.md`, part 10). A debugger and a profiler are not.
 
 **Stage 9 — IR and optimizer.** Introduce a real intermediate representation,
 then constant folding, dead code elimination, and register allocation. The

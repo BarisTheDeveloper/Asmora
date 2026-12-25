@@ -1,6 +1,9 @@
-# Stage 15: everyday conveniences
+# Stage 15: everyday conveniences, and an Astra that needs nothing else
 
-What makes ordinary programs short to write. Every part goes into both compilers, with
+This stage has two halves: the conveniences of the language (parts 1 to 9), and after them the
+standalone toolchain and what a first release needs (part 10).
+
+The first half is what makes ordinary programs short to write. Every part goes into both compilers, with
 the same diagnostics, and is tested, documented and pushed on its own.
 
 | | Part | State |
@@ -15,6 +18,7 @@ the same diagnostics, and is tested, documented and pushed on its own.
 | 7 | enums and `switch` | done |
 | 8 | methods on structs, `p.x` through a pointer | done |
 | 9 | generics, growable lists of any type | done |
+| 10 | a download with its own assembler and linker, installer, guides | done, see the open points there |
 
 ## 1. Joining text
 
@@ -175,8 +179,83 @@ the same tokens (`name_sym` in `lsp/96_analyze.ast`): hover, references and rena
 any use to the declaration and to all other uses. The names shown are those of the source,
 `process push(self, T value)`; for a variable or a field behind a dot the types filled in count.
 
+## 10. The standalone download
+
+**Goal:** download, extract, compile, run, with nothing else installed. It started at commit
+`52d1ebf` (branch `stage3-wip`, equal to its remote, 8609 tests).
+
+### What Astra needed from outside
+
+| Program | For what | Now |
+|---|---|---|
+| `nasm.exe` | assembling, both compilers | in the download, version 3.02, checksum checked |
+| `link.exe`, `kernel32.lib` | linking, both compilers and the build scripts | replaced by `astra-link.exe`; still possible |
+| `kernel32.dll` | every program | part of Windows |
+| `ucrt` | `nasm.exe` | part of Windows 10 |
+| `cmd.exe` | `sys.shell` only | part of Windows |
+| Git | packages from GitHub: `add`, `install`, `update` | to be installed by who wants them |
+| Python | `tools/setup_toolchain.py`, only in a checkout | not in the download |
+| Git Bash, `awk`, coreutils | building and testing Astra | not in the download |
+| Node.js | tests of the language server, packing the extension | not in the download |
+| Visual Studio's environment | nothing; `LINK`, `LIB` and others are not read by our linker | |
+
+Paths: `toolchain.conf` had absolute ones; the runtime was already found from it, `std/` from
+the place of the compiler, the language server beside `astrac.exe`.
+
+### Decisions
+
+**The assembler is NASM, included.** Its licence allows that (`THIRD_PARTY_NOTICES.md`), it is
+one file of 1.6 MB, and it needs no installation. An assembler of our own, or machine code from
+the backends, would be a new back end for two compilers with nothing gained but size; no
+reason to do that now.
+
+**The linker is our own.** Microsoft's may not be given to others, and neither may the SDK's
+libraries. LLVM's could be, but is many times larger than all of Astra together. What NASM
+writes for Astra uses a small part of the format, so a linker for just that is about 560 lines of
+Astra (`linker/astra-link.ast`, `docs/LINKER.md`). It costs the `.pdb` files; who wants those
+names Microsoft's linker in `toolchain.conf`, and nothing changes for a checkout that does.
+
+**The compilers changed little:** a relative path in `toolchain.conf` starts at that file, a
+missing or damaged part is named (exit code 3), and `astra --version` works. The code they
+generate is the same.
+
+**One version**, in the file `VERSION`; the compilers, the linker, the language server and
+the extension have to agree with it, or no download is made. `PATH` is never searched for a tool.
+
+### The parts
+
+| | |
+|---|---|
+| `linker/`, `tools/build_linker.sh` | the linker |
+| `tools/make_dist.ps1` | folder, manifest, ZIP file, checksums out of a built checkout |
+| `tools/make_release.sh` | all of it from a clean clone, with the comparisons (`docs/RELEASING.md`) |
+| `tools/dist/` | installer, uninstaller, `toolchain.conf` and `README.md` of the download |
+| `examples/beginner/` | fifteen programs with what they print |
+| `tests/dist/dist_tests.ast`, `tests/run_dist_tests.sh` | uses a download with only Windows in `PATH`; section `self-dist` of the suite |
+
+### Found on the way
+
+* The self-hosted compiler knew our linker by its file name only and otherwise waited for a
+  `.pdb` that never came, so "Up to date" was never reached. Now an empty `libs=` says it.
+* NASM writes the time into an object; the runtime of a download is assembled with
+  `--reproducible`.
+* Two CLI tests assumed the version and that there are library folders.
+
+### Measurements
+
+`docs/STAGE15_BENCH.txt`.
+
+### Open before a public release
+
+* **A licence for Astra** has not been chosen (`docs/LICENSING.md`).
+* **The notices of mingw-w64**, whose start-up code is in `nasm.exe`, are not yet beside it
+  (`THIRD_PARTY_NOTICES.md`).
+* The programs are not signed, so Windows may warn about the download.
+* No `.pdb` with our linker, so a debugger shows no source lines.
+
 ## Outside
 
-Not part of it: classes, async, a debugger. With part 9 the stage is complete.
+Not part of it: classes, async, a debugger, other systems than Windows x64, updates by itself, a
+GitHub release.
 
 Done just before it: the warning `W0002` for a missing return, and `std.sys`.

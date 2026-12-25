@@ -4,11 +4,11 @@
 
 | Property | Value |
 |----------|-------|
-| Host | Windows x86-64 (Windows 10/11) |
+| Host | Windows x86-64 (Windows 10 version 1903 or later, Windows 11) |
 | Target | Windows x86-64, PE/COFF, console subsystem |
 | Object format | COFF via `nasm -f win64` |
-| Linker | MSVC `link.exe` (Visual Studio 2022/2026 toolchain) |
-| Import libraries | `kernel32.lib` only (runtime is freestanding) |
+| Linker | Astra's own, `astra-link.exe` (`docs/LINKER.md`), or MSVC `link.exe` |
+| Imports | `kernel32.dll` only (runtime is freestanding) |
 | Calling convention | Microsoft x64 |
 | Output | `build/<name>.exe`, no CRT dependency, no CRT startup |
 
@@ -28,17 +28,15 @@ against `kernel32` alone.
 
 ## Toolchain requirements
 
-* NASM 3.x (`tools/nasm/nasm.exe`, installed by the setup script)
-* Visual Studio C++ build tools (for `link.exe` and its import libraries)
-* Windows SDK 10 (for `kernel32.lib`)
+To use an Astra download: nothing. NASM and the linker are in it, `toolchain.conf` names them
+with relative paths, and the folder can be anywhere. Git is needed for packages from GitHub.
 
-`python tools/setup_toolchain.py` discovers all three and writes
-`toolchain.conf`. The compiler refuses to build anything without it and tells
-you to run that script.
+To work on Astra itself: `docs/BUILDING.md`.
 
 ## Verification performed
 
 * `nasm -v` → NASM 3.02
 * `link.exe` → MSVC 14.52.37025, SDK 10.0.26100.0
+* `tests/run_dist_tests.sh`: a download on a `PATH` with nothing but Windows in it
 * `astra build examples/hello.ast` → 3.5 KB PE that prints `Hello, Astra!`
 * Runtime links with `/NODEFAULTLIB kernel32.lib` and no CRT initialisers

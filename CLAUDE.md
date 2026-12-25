@@ -8,8 +8,9 @@ have already cost real debugging time.
 
 Astra is a statically typed, native-compiled language for Windows x86-64.
 The **compiler is written entirely in NASM assembly** (~19,000 lines across
-`compiler/` and `runtime/`). It emits NASM text, assembles with `nasm.exe` and
-links a Windows PE with MSVC `link.exe`.
+`compiler/` and `runtime/`). It emits NASM text, assembles with the `nasm.exe` of this
+repository and links a Windows PE with the linker that `toolchain.conf` names: MSVC `link.exe`
+or our own (`linker/`, in Astra), which is the one that users get.
 
 ```
 source.ast -> lexer -> parser -> AST -> sema -> NASM text -> nasm.exe -> link.exe -> .exe
@@ -31,7 +32,7 @@ source.ast -> lexer -> parser -> AST -> sema -> NASM text -> nasm.exe -> link.ex
 | | |
 |---|---|
 | Branch | `stage3-wip` |
-| Tests | **8609/8609** expected (about 25 minutes; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `bash tools/run_tests_parallel.sh` runs the same tests in parallel copies on all threads in about 6 minutes, with `2` behind it on two) |
+| Tests | **8770/8770** expected (about 25 minutes; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `bash tools/run_tests_parallel.sh` runs the same tests in parallel copies on all threads in about 6 minutes, with `2` behind it on two) |
 | Phase | Stage 3.9 — architecture review done (`docs/ARCHITECTURE_REVIEW_STAGE3_9.md`); aggregate params/returns, pointers, `new`/`delete` done. Stages 4 and 5: typed IR, validator and lowering of the whole accepted language, **not integrated** (`docs/STAGE4_PROGRESS.md`, `docs/STAGE5_PROGRESS.md`) |
 
 Working: Int/Float/Bool/Char/String/Void, typed declarations, `const`,
@@ -63,7 +64,7 @@ runtime info, async, exceptions, cross-block optimisation, inlining.
 Verify before you touch anything:
 
 ```bash
-bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 8609/8609
+bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 8770/8770
 ```
 
 The build script used to skip the link step under Git Bash and report a stale
@@ -74,7 +75,9 @@ The build script used to skip the link step under Git Bash and report a stale
 Stage 15, the everyday conveniences, is done (`docs/STAGE15.md`). No stage is planned behind
 it; Astra is not released yet. After it, in December 2026: memory frees itself, use after `delete`
 and an `Int` that overflows stop the program, addresses of local variables can be kept, long paths.
-Candidates: the known defects below, and what a first release needs (one download without NASM and the Microsoft linker, a licence, examples).
+Then the standalone download (`docs/STAGE15.md`, part 10). What is left for a public release:
+the author's choice of a licence and the notices of mingw-w64 (`docs/LICENSING.md`). Never choose
+a licence or publish a release without being asked to. Candidates after that: the known defects below.
 
 **Out of scope until explicitly asked:** classes, async, exceptions, `AnyType` runtime type info.
 
@@ -134,6 +137,13 @@ and checked only when something calls it; passes behind the type checker know ne
 several functions can have the same token as their place: never look a declaration up by its
 token alone. Names for messages go through `mod_shown`, `shown_name`.
 
+**Stage 15, the download (done)**: `linker/astra-link.ast` (`docs/LINKER.md`), `tools/make_dist.ps1`,
+`tools/make_release.sh` (`docs/RELEASING.md`), `tools/dist/`, `examples/beginner/`. A new function of
+kernel32 also goes into the list `KERNEL32` of the linker. `VERSION` is the one version;
+`docs/RELEASING.md` lists where else it stands. A path in `toolchain.conf` that is not absolute starts at that file; `libs=`
+with nothing behind it means our linker (no `.pdb`, no line numbers). After a change there or to a
+section, import or relocation of generated code: `bash tests/run_dist_tests.sh`.
+
 **Stage 10 (done)**: the optimizer and code generator of the self-hosted
 compiler (`docs/STAGE10.md`: passes, invariants, limits, measurements). The
 seed's code generator is unchanged. After a change there: `bash
@@ -189,6 +199,7 @@ compiler/diagnostics.asm table of diagnostic codes + Rust-style rendering
 compiler/main.asm       CLI, toolchain config, build/run/check/clean
 lsp/                    language server and formatter, in Astra, on the front end of selfhost/
 editors/vscode/         the VS Code extension: plain JavaScript, no packages
+linker/astra-link.ast   the linker, in Astra
 std/<name>/mod.ast      the standard library, in Astra; every function is in docs/STDLIB.md
 runtime/runtime.asm     freestanding runtime: printing, str_eq, alloc, panic
 runtime/heap.asm        the heap of a program: `new`, `delete`, texts, the collector, and the
@@ -306,6 +317,8 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
 * `tests/run_lsp_tests.sh` (section `self-lsp`): server, formatter and extension, in
   `build/lsp_tmp/` and `build/vscode_tmp/`; needs Node.js. `tests/lsp/format/*.ast` have the
   formatted text in `.expected`.
+* `tests/run_dist_tests.sh` (section `self-dist`): the linker, the ZIP file, installer and beginner
+  examples with only Windows in `PATH`, in `build/dist_tmp/`; `tests/dist/dist_tests.ast` is the program.
 * `tests/run_build_tests.sh` (section `self-build`): the build system, in
   `build/bs_tmp/`; `tests/build/config/{good,bad}/*.toml` with the lines the output
   must have.

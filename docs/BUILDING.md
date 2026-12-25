@@ -1,27 +1,36 @@
 # Building
 
+This is about building Astra itself from its repository. To use Astra none of it is needed:
+`INSTALLATION.md`.
+
 ## Requirements
 
-* Windows 10/11 x86-64
-* NASM 3.x
-* Visual Studio C++ build tools (`link.exe`)
-* Windows SDK 10 (`kernel32.lib`)
-* Python 3 (only for toolchain discovery)
+* Windows 10/11 x86-64, Git with its Bash
+* Python 3 (only for `tools/setup_toolchain.py`)
+* a linker, one of
+  * Microsoft's (`link.exe` of the Visual Studio C++ build tools, `kernel32.lib` of the
+    Windows 10 SDK): faster to debug with, because it makes `.pdb` files
+  * Astra's own, `tools\astra-link.exe` of an Astra download or an earlier
+    `build/self/astra-link.exe`
+* Node.js for the tests of the language server and to pack the VS Code extension
 
-NASM is installed repo-locally under `tools/nasm/`; the other two must already
-be present.
+NASM 3.02 is in the repository under `tools/nasm/`.
 
 ## One-time setup
 
 ```bash
-curl -L -o tools/nasm.zip https://www.nasm.us/pub/nasm/releasebuilds/3.02/win64/nasm-3.02-win64.zip
-unzip -q tools/nasm.zip -d tools/
-mv tools/nasm-3.02 tools/nasm
-python tools/setup_toolchain.py
+python tools/setup_toolchain.py                                         # Microsoft's linker
+python tools/setup_toolchain.py --link D:/Astra/tools/astra-link.exe    # Astra's
 ```
 
-`setup_toolchain.py` writes `toolchain.conf` with absolute paths to `nasm.exe`,
-`link.exe`, the SDK/MSVC import libraries, and the runtime object.
+It writes `toolchain.conf`: the paths of `nasm.exe`, of the linker, of its libraries (none
+for Astra's linker) and of the runtime object. A path that is not a full one starts at the
+folder of `toolchain.conf`. The compilers take tools from there only, never from `PATH`.
+
+`tools/nasm/` is the content of
+`https://www.nasm.us/pub/nasm/releasebuilds/3.02/win64/nasm-3.02-win64.zip`;
+`tools/nasm/SHA256SUMS` has the checksums that a release must have. Another version of NASM
+is a change of its own: new files, checksums, `THIRD_PARTY_NOTICES.md`, whole suite.
 
 ## Build the compiler
 
@@ -58,12 +67,23 @@ compile successfully while emitting the warning in `*.expected_warn`.
 ## Troubleshooting
 
 * `error: toolchain.conf not found` — run `python tools/setup_toolchain.py`.
-* `link failed` — check that `libs=` in `toolchain.conf` points at existing
-  `um/x64`, `ucrt/x64` and MSVC `lib/x64` directories.
+* `a part of Astra is missing` — the path behind it, from `toolchain.conf`, does not exist.
+* `link failed` — with Microsoft's linker check that `libs=` in `toolchain.conf` points at
+  existing `um/x64`, `ucrt/x64` and MSVC `lib/x64` directories.
+* `astra-link: error: 'Name' is not defined` for a function of kernel32 — it has to go into
+  the list `KERNEL32` in `linker/astra-link.ast`.
 * `error: NASM failed` — NASM prints the exact line of the generated `.asm`;
   the file is kept in `build/` for inspection.
 * If a stale `LINK` environment variable is set, MSVC's linker treats it as
   default options and fails. Unset it before building.
+
+## The linker, and the download
+
+```bash
+bash tools/build_linker.sh          # build/self/astra-link.exe (docs/LINKER.md)
+bash tests/run_dist_tests.sh        # makes a download and uses it without any other tool
+bash tools/make_release.sh          # the files of a release (docs/RELEASING.md)
+```
 
 ## Projects
 
