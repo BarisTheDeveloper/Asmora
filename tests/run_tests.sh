@@ -22,7 +22,7 @@
 # which runs every part and adds the results up; without them everything runs.
 #   SECTIONS  of: fixtures limits ir irbackend cli self-boot self-exec
 #             self-noopt self-diag self-stage1 self-stage1-diag self-stress
-#             self-checks self-build self-packages self-lsp
+#             self-checks self-build self-packages self-lsp self-dist
 #   SHARD=k/n every n-th test, or group of tests that belong together, from the k-th
 #             (0-based), of the sections fixtures, irbackend, self-exec, self-noopt,
 #             self-stage1, self-checks and self-build; the scripts they call read it too
@@ -522,7 +522,7 @@ size_of() { wc -c < "$1" | tr -d ' '; }
 hello "$CLI/cli_ok.ast" ok
 # argument count: at most 64 after the program name
 cli args_0 2 "usage:" --
-cli args_1 0 "astra 0.1.0" -- version
+cli args_1 0 "astra $(tr -d "\r\n" < VERSION) " -- version
 cli args_typical 0 "ok: " -- check "$CLI/cli_ok.ast"
 cli args_64 0 "ok: " -- check $(flags 62) "$CLI/cli_ok.ast"
 cli args_65 2 "too many arguments (max 64)" -- check $(flags 63) "$CLI/cli_ok.ast"
@@ -755,7 +755,8 @@ cp "$FD/toolchain.conf" "$FD/conf.orig"
 base=$(( $(link_len) + 12 ))
 pad_to() {      # pad_to LENGTH -- rewrite libs= so the link command has LENGTH bytes
   local z; z="$(printf '%*s' $(( $1 - base )) '' | tr ' ' Z)"
-  sed "s|^libs=.*|&;$z|" "$FD/conf.orig" > "$FD/toolchain.conf"
+  # behind the folders that are there; none are with astra-link
+  sed "s|^libs=\(..*\)|libs=\1;$z|; s|^libs=\$|libs=$z|" "$FD/conf.orig" > "$FD/toolchain.conf"
 }
 ok=0; pad_to 8189; fcli build p.ast; fwant 0 "built " || ok=1; verdict cmd_len_8189 $ok
 ok=0; pad_to 8190; fcli build p.ast; fwant 0 "built " || ok=1; verdict cmd_len_8190 $ok
@@ -1276,7 +1277,7 @@ self_suite() {  # label, compiler, parts, flags...
     note "self[$label]"
   fi
 }
-if want self-boot || want self-exec || want self-noopt || want self-diag || want self-stage1 || want self-stage1-diag || want self-stress || want self-checks || want self-build || want self-packages || want self-lsp; then
+if want self-boot || want self-exec || want self-noopt || want self-diag || want self-stage1 || want self-stage1-diag || want self-stress || want self-checks || want self-build || want self-packages || want self-lsp || want self-dist; then
 echo "== compiler written in Astra =="
 if [ -n "${SKIP_SELF:-}" ]; then
   echo "SKIPPED: SKIP_SELF is set; the compiler written in Astra is not verified"
@@ -1342,6 +1343,14 @@ else
     grep '^FAIL' build/lsp_tests.log
     read -r p f < <(sed -n 's/^passed: \([0-9]*\)   failed: \([0-9]*\)\r*$/\1 \2/p' build/lsp_tests.log | tail -1)
     if [ -z "$p" ]; then fail=$((fail + 1)); echo "FAIL self/lsp_tests did not complete"; tail -5 build/lsp_tests.log; fi
+    pass=$((pass + ${p:-0})); fail=$((fail + ${f:-0}))
+    fi
+    if want self-dist; then
+    # the ZIP file for users, on a computer without NASM and without Microsoft's linker
+    bash tests/run_dist_tests.sh > build/dist_tests.log 2>&1
+    grep '^FAIL' build/dist_tests.log
+    read -r p f < <(sed -n 's/^passed: \([0-9]*\)   failed: \([0-9]*\)\r*$/\1 \2/p' build/dist_tests.log | tail -1)
+    if [ -z "$p" ]; then fail=$((fail + 1)); echo "FAIL self/dist_tests did not complete"; tail -5 build/dist_tests.log; fi
     pass=$((pass + ${p:-0})); fail=$((fail + ${f:-0}))
     fi
     want self-exec && self_suite stage3 build/self/stage3.exe exec
