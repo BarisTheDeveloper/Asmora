@@ -28,7 +28,7 @@ declare -A shards=([fixtures]=8 [irbackend]=8 [self-exec]=4 [self-noopt]=4 [self
 parts_of() { local n k; for n in "$@"; do if [ -n "${shards[$n]:-}" ]; then for ((k = 0; k < shards[$n]; k++)); do echo "$n-$k"; done; else echo "$n"; fi; done; }
 # in the order in which they start: what takes long comes first
 first=(self-boot $(parts_of cli irbackend fixtures ir limits))
-second=($(parts_of self-packages self-checks self-build self-lsp self-noopt self-exec self-stage1 self-diag self-stage1-diag self-stress))
+second=($(parts_of self-packages self-checks self-build self-dist self-lsp self-noopt self-exec self-stage1 self-diag self-stage1-diag self-stress))
 
 # a copy of the tracked files, with the compiler under test. It is made once and copied
 # as a folder for every part, which takes a sixth of the time.
