@@ -99,7 +99,7 @@ msg_usage:
         db "  astra fmt [--check] [FILE.ast | FOLDER ...]", 10
         db "  astra lsp                   (the language server, on standard input and output)", 10, 10
         db "not implemented in this build: debug, lock, search, info", 10, 0
-msg_version: db "astra 0.1.0 (stage 2, x86-64 Windows, compiler written in NASM)", 10, 0
+msg_version: db "astra 0.15.0 (x86-64 Windows, compiler written in NASM)", 10, 0    ; as in VERSION
 msg_nofile:  db "error: no input file (expected main.ast)", 10
         db "       and no astra.toml here: name a project or a source file", 10, 0
 msg_noread:  db "error: cannot read source file: ", 0
@@ -124,7 +124,9 @@ c_owner:    db ".owner", 0
 msg_codepage: db "error: an argument has a character outside the system ANSI code page;", 10
               db "       astra supports only file names that the code page can represent", 10, 0
 msg_noconf:  db "error: toolchain.conf not found next to astra.exe", 10
-             db "       run: python tools/setup_toolchain.py", 10, 0
+msg_again:   db "       extract or install Astra again; in a checkout: python tools/setup_toolchain.py", 10, 0
+msg_missing: db "error: a part of Astra is missing: ", 0
+msg_dead:    db "error: cannot start a part of Astra (is it damaged?): ", 0
 msg_nonasm:  db "error: NASM failed", 10, 0
 msg_nobuild: db "error: cannot create the 'build' directory (is there a file with that name?)", 10, 0
 msg_nolink:  db "error: linker failed", 10, 0
@@ -182,6 +184,7 @@ f_rest:    db "--"
 f_cache:   db "--cache"
 f_pkgcache: db "--package-cache"
 f_help:    db "--help"
+f_version: db "--version"
 f_h:       db "-h"
 a_new:     db "new"
 opts_plain:                               ; options that only the new form has
@@ -1337,6 +1340,9 @@ build_steps:
         call    analyze
         test    eax, eax
         jnz     .compile_error
+        call    tools_there
+        test    eax, eax
+        jz      .no_tool
         lea     rcx, [rel p_build]
         call    sys_mkdir
         test    eax, eax
@@ -1399,7 +1405,13 @@ build_steps:
         mov     rcx, [sb_ptr]
         call    sys_run
         test    eax, eax
-        jnz     .nasm_fail
+        jz      .assembled
+        mov     rcx, [tc_nasm_p]
+        mov     rdx, [tc_nasm_l]
+        cmp     eax, -1
+        je      .dead_tool
+        jmp     .nasm_fail
+.assembled:
         ; link
         call    link_cmd                  ; also sets exe_path
         ; The old executable goes first: one that just ran may still be held for a
@@ -1411,6 +1423,10 @@ build_steps:
         jz      .exe_busy
         mov     rcx, [sb_ptr]
         call    sys_run
+        mov     rcx, [tc_link_p]
+        mov     rdx, [tc_link_l]
+        cmp     eax, -1
+        je      .dead_tool
         test    eax, eax
         jnz     .link_fail
         cmp     qword [mid_exe], 0
@@ -1465,6 +1481,19 @@ build_steps:
 .mkdir_fail:
         lea     rcx, [rel msg_nobuild]
         call    out_c
+        mov     eax, 3
+        leave
+        ret
+.dead_tool:                               ; rcx, rdx = its path
+        mov     [rbp-24], rcx
+        mov     [rbp-32], rdx
+        call    b2_reset
+        mov     rcx, [rbp-24]
+        mov     rdx, [rbp-32]
+        call    b2_puts
+        lea     rcx, [rel msg_dead]
+        call    tool_message
+.no_tool:
         mov     eax, 3
         leave
         ret
@@ -2216,8 +2245,8 @@ load_toolchain:
         jz      .parent
         mov     rcx, [sb_ptr]
         call    tc_load
-        leave
-        ret
+        xor     ecx, ecx
+        jmp     .loaded
 .parent:
         ; also accept the config one directory above the compiler binary
         call    sb_reset
@@ -2229,6 +2258,132 @@ load_toolchain:
         call    sb_cstr
         mov     rcx, [sb_ptr]
         call    tc_load
+        lea     rcx, [rel p_parent]
+.loaded:                                  ; rcx = 0 or the way from selfdir to the file
+        test    eax, eax
+        jz      .out
+        mov     [rbp-8], rcx
+        lea     rdx, [rel tc_nasm_p]
+        lea     r8, [rel tc_nasm_l]
+        call    tc_beside
+        mov     rcx, [rbp-8]
+        lea     rdx, [rel tc_link_p]
+        lea     r8, [rel tc_link_l]
+        call    tc_beside
+        mov     eax, 1
+.out:
+        leave
+        ret
+
+; ---------------------------------------------------------------------------
+; tc_beside(rcx = 0 or "..\", rdx = &path, r8 = &length): a path in toolchain.conf that
+; is not a full one starts at the folder of that file, so Astra can be moved
+; ---------------------------------------------------------------------------
+tc_beside:
+        push    rbp
+        mov     rbp, rsp
+        sub     rsp, 80
+        mov     [rbp-8], rcx
+        mov     [rbp-16], rdx
+        mov     [rbp-24], r8
+        mov     rax, [rdx]
+        cmp     qword [r8], 2
+        jb      .full
+        cmp     byte [rax], '\'
+        je      .full
+        cmp     byte [rax], '/'
+        je      .full
+        cmp     byte [rax+1], ':'
+        je      .full
+        call    b2_reset
+        mov     rcx, [selfdir]
+        call    b2_cstr
+        mov     rcx, [rbp-8]
+        test    rcx, rcx
+        jz      .name
+        call    b2_cstr
+.name:
+        mov     rax, [rbp-16]
+        mov     rcx, [rax]
+        mov     rax, [rbp-24]
+        mov     rdx, [rax]
+        call    b2_puts
+        mov     rcx, [b2_len]
+        call    arena_alloc
+        test    rax, rax
+        jz      .full                     ; then the tool is not found, which is reported
+        mov     rcx, [b2_len]
+        mov     rdx, [rbp-16]
+        mov     [rdx], rax
+        mov     rdx, [rbp-24]
+        mov     [rdx], rcx
+        mov     r8, [b2_ptr]
+.copy:
+        dec     rcx
+        js      .full
+        mov     dl, [r8+rcx]
+        mov     [rax+rcx], dl
+        jmp     .copy
+.full:
+        leave
+        ret
+
+; ---------------------------------------------------------------------------
+; tools_there() -> eax = 1 when the assembler, the linker and the runtime are files; if
+; not, it has said which is missing
+; ---------------------------------------------------------------------------
+tools_there:
+        push    rbp
+        mov     rbp, rsp
+        sub     rsp, 48
+        mov     rcx, [tc_nasm_p]
+        mov     rdx, [tc_nasm_l]
+        call    .look
+        test    eax, eax
+        jz      .missing
+        mov     rcx, [tc_link_p]
+        mov     rdx, [tc_link_l]
+        call    .look
+        test    eax, eax
+        jz      .missing
+        call    runtime_path
+        mov     rcx, [b2_ptr]
+        call    sys_file_exists
+        test    eax, eax
+        jz      .missing
+        leave
+        ret
+.missing:
+        lea     rcx, [rel msg_missing]
+        call    tool_message
+        xor     eax, eax
+        leave
+        ret
+.look:
+        sub     rsp, 56
+        mov     [rsp+32], rcx
+        mov     [rsp+40], rdx
+        call    b2_reset
+        mov     rcx, [rsp+32]
+        mov     rdx, [rsp+40]
+        call    b2_puts
+        mov     rcx, [b2_ptr]
+        call    sys_file_exists
+        add     rsp, 56
+        ret
+
+; rcx = a message; behind it goes the path in b2
+tool_message:
+        push    rbp
+        mov     rbp, rsp
+        sub     rsp, 32
+        call    out_c
+        mov     rcx, [b2_ptr]
+        call    out_c
+        lea     rcx, [rel NL]
+        call    out_c
+        lea     rcx, [rel msg_again]
+        call    out_c
         leave
         ret
 
@@ -2559,6 +2714,12 @@ comp_main:
         mov     ecx, 1
         lea     rdx, [rel a_version]
         mov     r8d, 7
+        call    arg_is
+        test    eax, eax
+        jnz     .version
+        mov     ecx, 1
+        lea     rdx, [rel f_version]
+        mov     r8d, 9
         call    arg_is
         test    eax, eax
         jnz     .version

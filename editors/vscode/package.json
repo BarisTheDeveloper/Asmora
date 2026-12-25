@@ -2,7 +2,7 @@
   "name": "astra-language",
   "displayName": "Astra",
   "description": "The Astra programming language: diagnostics, completion, navigation, rename, formatting and highlighting, from Astra's own compiler.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "publisher": "astra-lang",
   "private": true,
   "repository": { "type": "git", "url": "https://github.com/BarisTheDeveloper/AstraLang.git", "directory": "editors/vscode" },

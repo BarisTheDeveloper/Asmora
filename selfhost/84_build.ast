@@ -245,6 +245,7 @@ process assemble_unit(String key) -> String {
     }
     Int code = __run(__sb_str(6));
     if (inside && !__chdir(here)) { stop("error: cannot open ", here); }
+    need_started(code, CF_NASM);
     if (code != 0) { stop("error: NASM failed on ", asm_path); }
     __remove(asm_path);
     return obj;
@@ -313,7 +314,9 @@ process link_program(collections.StringList objects) {
         __sb_puts(6, " /PDBALTPATH:");
         quoted(6, cat2(base, ".pdb"));
     }
-    if (__run(__sb_str(6)) != 0 || !__exists(exe)) { stop("error: link failed for ", OUTPUT); }
+    Int code = __run(__sb_str(6));
+    need_started(code, CF_LINK);
+    if (code != 0 || !__exists(exe)) { stop("error: link failed for ", OUTPUT); }
     if (!replace_file(exe, OUTPUT)) { stop("error: cannot replace the executable (is it running?): ", OUTPUT); }
     if (LINE_INFO) { replace_file(pdb, debug_file()); }
 }
@@ -345,6 +348,7 @@ process build_program() {
     STARTED = __ticks();
     if (__is_dir(OUTPUT)) { stop("error: the output is a folder: ", OUTPUT); }
     load_config();
+    if (own_linker()) { LINE_INFO = false; }
     open_build();
     if (PROJECT) { load_packages(); }
     hash_setup();

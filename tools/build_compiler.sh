@@ -9,7 +9,8 @@ NASM="$ROOT/tools/nasm/nasm.exe"
 [ -n "$NASM" ] || { echo "nasm not found"; exit 1; }
 [ -f toolchain.conf ] || python tools/setup_toolchain.py
 
-LINK=$(grep '^link=' toolchain.conf | cut -d= -f2-)
+LINK=$(grep '^link=' toolchain.conf | cut -d= -f2- | tr -d '\015')
+case "$LINK" in ?:*|[\\/]*) ;; *) LINK="$ROOT/$LINK" ;; esac      # relative: from this folder
 OBJ="$ROOT/build/compiler"
 mkdir -p "$OBJ" "$ROOT/build"
 # Remove the old compiler first: a build that fails must not leave a stale
@@ -39,7 +40,7 @@ RSP="$OBJ/link.rsp"
   echo "/OUT:$ROOT/build/astra.exe"
   echo "/PDBALTPATH:%_PDB%"
   grep '^libs=' toolchain.conf | cut -d= -f2- | tr ';' '\n' | while read -r lib; do
-    [ -n "$lib" ] && echo "/LIBPATH:\"$lib\""
+    [ -z "$lib" ] || echo "/LIBPATH:\"$lib\""
   done
 } > "$RSP"
 

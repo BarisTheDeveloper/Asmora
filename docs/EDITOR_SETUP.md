@@ -20,7 +20,7 @@ bash tools/build_lsp.sh             # build/self/astra-lsp.exe
 node tools/package_vscode.js
 ```
 ```powershell
-code --install-extension build\astra-language-0.14.0.vsix
+code --install-extension build\astra-language-0.15.0.vsix
 ```
 
 If `code` is not found, in VS Code: Extensions, `...`, *Install from VSIX...*.

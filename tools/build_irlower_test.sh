@@ -10,6 +10,7 @@ NASM="$ROOT/tools/nasm/nasm.exe"
 [ -n "$NASM" ] || { echo "nasm not found"; exit 1; }
 
 LINK=$(grep '^link=' toolchain.conf | cut -d= -f2- | tr -d '\015')
+case "$LINK" in ?:*|[\\/]*) ;; *) LINK="$PWD/$LINK" ;; esac
 OBJ="$ROOT/build/irlower"
 mkdir -p "$OBJ"
 # never test a stale executable
@@ -31,7 +32,7 @@ RSP="$OBJ/link.rsp"
   for m in $MODULES lower_test; do echo "\"$OBJ/$m.obj\""; done
   echo "/OUT:\"$OBJ/lower_test.exe\""
   grep '^libs=' toolchain.conf | cut -d= -f2- | tr -d '\015' | tr ';' '\n' | while read -r lib; do
-    [ -n "$lib" ] && echo "/LIBPATH:\"$lib\""
+    [ -z "$lib" ] || echo "/LIBPATH:\"$lib\""
   done
 } > "$RSP"
 

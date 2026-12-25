@@ -160,7 +160,7 @@ process do_initialize(Int params) {
     out(TOKEN_MODIFIERS);
     out("},\"full\":true}");
     out(",\"workspace\":{\"workspaceFolders\":{\"supported\":true,\"changeNotifications\":true}}");
-    out("},\"serverInfo\":{\"name\":\"astra-lsp\",\"version\":\"0.14.0\"}}");
+    out("},\"serverInfo\":{\"name\":\"astra-lsp\",\"version\":\"0.15.0\"}}");
     answer_end();
     STARTED = true;
 }
@@ -445,7 +445,7 @@ process main() {
         find_home();
         format_command(2);
     }
-    if (__argc() > 1 && (__argv(1) == "--version" || __argv(1) == "version")) { io.println("astra-lsp 0.14.0"); return; }
+    if (__argc() > 1 && (__argv(1) == "--version" || __argv(1) == "version")) { io.println("astra-lsp 0.15.0"); return; }
     if (__argc() > 1 && __argv(1) != "lsp" && __argv(1) != "--stdio") {
         io.eprintln("usage: astra-lsp [--stdio]            the language server");
         io.eprintln("       astra-lsp fmt [--check] ...    see `astra fmt`");

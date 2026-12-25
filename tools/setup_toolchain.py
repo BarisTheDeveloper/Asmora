@@ -8,7 +8,13 @@ Keys written (absolute paths, no trailing slash on libs):
   runtime=runtime\\runtime.obj      (relative to the compiler directory)
 
 The compiler reads this file from its own directory, so the repository stays
-relocatable as long as the toolchain paths stay valid.
+relocatable as long as the toolchain paths stay valid. A nasm or link that is not a full
+path starts at the folder of toolchain.conf.
+
+  python tools/setup_toolchain.py                 Microsoft's linker, if there is one
+  python tools/setup_toolchain.py --link PATH     another one: astra-link.exe of an Astra
+                                                  download (tools\\astra-link.exe) or of
+                                                  tools/build_linker.sh; needs no libraries
 """
 import glob
 import os
@@ -65,21 +71,30 @@ def find_sdk_libs():
 
 def main():
     nasm = find_nasm()
-    link = find_link()
     if not nasm:
-        sys.exit("nasm.exe not found under tools/. Run tools/get_nasm.sh first.")
-    if not link:
-        sys.exit("MSVC link.exe not found. Install Visual Studio C++ build tools.")
-    msvc_lib = find_msvc_libdir(link)
-    um, ucrt = find_sdk_libs()
-    if not (msvc_lib and um and ucrt):
-        sys.exit("Could not locate MSVC/Windows SDK import libraries.")
+        sys.exit("nasm.exe not found under tools/ (docs/BUILDING.md says where it is from).")
+    if len(sys.argv) == 3 and sys.argv[1] == "--link":
+        link = os.path.abspath(sys.argv[2])
+        if not os.path.isfile(link):
+            sys.exit("no such file: " + link)
+        libs = ""
+    elif len(sys.argv) > 1:
+        sys.exit("usage: setup_toolchain.py [--link PATH]")
+    else:
+        link = find_link()
+        msvc_lib = find_msvc_libdir(link) if link else None
+        um, ucrt = find_sdk_libs()
+        if not (link and msvc_lib and um and ucrt):
+            sys.exit("Microsoft's linker and libraries were not found. Install the Visual Studio\n"
+                     "C++ build tools, or name the linker of an Astra download:\n"
+                     "  python tools/setup_toolchain.py --link PATH\\tools\\astra-link.exe")
+        libs = "%s;%s;%s" % (um, ucrt, msvc_lib)
 
     conf = os.path.join(ROOT, "toolchain.conf")
     with open(conf, "w", encoding="utf-8") as f:
         f.write("nasm=%s\n" % nasm)
         f.write("link=%s\n" % link)
-        f.write("libs=%s;%s;%s\n" % (um, ucrt, msvc_lib))
+        f.write("libs=%s\n" % libs)
         f.write("runtime=%s\n" % os.path.join("runtime", "runtime.obj"))
     print("wrote", conf)
     print("  nasm:", nasm)

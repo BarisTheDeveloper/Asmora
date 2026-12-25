@@ -47,12 +47,38 @@ process load_config() {
     if (!__exists(cat2(CF_DIR, "toolchain.conf"))) { CF_DIR = cat2(self, "..\\..\\"); }
     if (!__exists(cat2(CF_DIR, "toolchain.conf"))) { CF_DIR = ""; }
     String text = __read(cat2(CF_DIR, "toolchain.conf"));
-    if (!__ok()) { die("error: cannot read toolchain.conf; run tools/setup_toolchain.py", ""); }
-    CF_NASM = config_value(text, "nasm");
-    CF_LINK = config_value(text, "link");
+    if (!__ok()) { part_error("cannot read toolchain.conf", ""); }
+    CF_NASM = tool_path(config_value(text, "nasm"));
+    CF_LINK = tool_path(config_value(text, "link"));
     CF_LIBS = config_value(text, "libs");
     CF_RUNTIME = config_value(text, "runtime");
+    need_part(CF_NASM);
+    need_part(CF_LINK);
+    need_part(cat2(CF_DIR, CF_RUNTIME));
 }
+
+// a path in toolchain.conf that is not a full one starts at its folder, so Astra can be moved
+process tool_path(String path) -> String {
+    if (is_absolute(path)) { return path; }
+    return cat2(CF_DIR, path);
+}
+
+process part_error(String what, String path) {
+    io.eprintln(cat3("error: ", what, path));
+    io.eprintln("       extract or install Astra again; in a checkout: python tools/setup_toolchain.py");
+    __exit(3);
+}
+process need_part(String path) {
+    if (!__exists(path) || __is_dir(path)) { part_error("a part of Astra is missing: ", path); }
+}
+// a tool that Windows did not start gives -1
+process need_started(Int code, String tool) {
+    if (code == -1) { part_error("cannot start a part of Astra (is it damaged?): ", tool); }
+}
+
+// Is the linker ours (linker/astra-link.ast)? It is the one that needs no libraries. It
+// makes no .pdb, so code gets no line numbers for a debugger either.
+process own_linker() -> Bool { return CF_LIBS == "" || string.ends_with(string.to_lower(CF_LINK), "astra-link.exe"); }
 
 // A file of an earlier build may still be held for a moment (a virus scanner, for
 // one; an executable that just ran), and whatever writes it then fails: wait up to
@@ -72,7 +98,9 @@ process assemble(String asm_path, String obj) {
     quoted(6, obj);
     __sb_putc(6, 32);
     quoted(6, asm_path);
-    if (__run(__sb_str(6)) != 0) { die("error: NASM failed on ", asm_path); }
+    Int code = __run(__sb_str(6));
+    need_started(code, CF_NASM);
+    if (code != 0) { die("error: NASM failed on ", asm_path); }
 }
 
 // the link command without the objects and the output, in builder 6
@@ -102,7 +130,9 @@ process link_exe(String obj, String exe) {
     __sb_puts(6, " /OUT:");
     quoted(6, exe);
     if (!free_name(exe)) { die("error: cannot replace the running executable ", exe); }
-    if (__run(__sb_str(6)) != 0) { die("error: link failed for ", exe); }
+    Int code = __run(__sb_str(6));
+    need_started(code, CF_LINK);
+    if (code != 0) { die("error: link failed for ", exe); }
 }
 
 process read_source() {
@@ -176,7 +206,7 @@ process compile_exe() -> String {
 process main() -> Int {
     if (__argc() < 2) { usage(); return 2; }
     String cmd = __argv(1);
-    if (cmd == "version") { io.println("astrac 0.8 (written in Astra)"); return 0; }
+    if (cmd == "version" || cmd == "--version") { io.println("astrac 0.15.0 (x86-64 Windows, compiler written in Astra)"); return 0; }      // as in VERSION
     if (cmd == "build-test") { return build_test(); }
     if (cmd == "fmt" || cmd == "lsp") { return editor_command(); }
     if (is_project_command(cmd)) { return project_command(cmd); }

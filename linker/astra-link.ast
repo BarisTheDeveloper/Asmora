@@ -779,8 +779,9 @@ process response(String path) {
 }
 
 process main() -> Int {
+    if (__argc() == 2 && __argv(1) == "--version") { io.println("astra-link 0.15.0"); return 0; }     // as in VERSION
     if (__argc() < 2) {
-        io.println("astra-link 1.0: the linker of Astra");
+        io.println("astra-link 0.15.0: the linker of Astra");
         io.println("usage: astra-link /ENTRY:NAME /OUT:FILE.exe [/STACK:BYTES] [/SUBSYSTEM:CONSOLE|WINDOWS] kernel32.lib FILE.obj ... | @FILE");
         return 2;
     }
