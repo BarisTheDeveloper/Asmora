@@ -49,9 +49,13 @@ process fail(String name, String why) {
 
 process has_line(String text, String part) -> Bool { return string.contains(text, part); }
 
+process test_name(String src) -> String {
+    return string.replace(__sub(src, __len(PROOT) + 6, __len(src) - 5 - __len(PROOT) - 6), "\\", "/");
+}
+
 process run_one(String src) {
     String stem = __sub(src, 0, __len(src) - 5);
-    String name = string.replace(__sub(stem, __len(PROOT) + 6, __len(stem)), "\\", "/");
+    String name = test_name(src);
     String out_file = cat2(TEST_DIR, "out.txt");
     String err_file = cat2(TEST_DIR, "err.txt");
     String want_out = cat2(stem, ".expected");
@@ -126,6 +130,16 @@ process do_test() -> Int {
     collections.StringList tests = collections.string_list_new();
     find_tests(dir, &tests);
     if (tests.count == 0) { io.println(cat2("no tests in ", dir)); return 0; }
+    if (OPT.only != "") {
+        String one = "";
+        for (Int i = 0; i < tests.count; i++) {
+            String src = collections.string_list_get(&tests, i);
+            if (test_name(src) == string.replace(OPT.only, "\\", "/")) { one = src; }
+        }
+        if (one == "") { bad_usage("there is no test ", OPT.only); }
+        collections.string_list_clear(&tests);
+        collections.string_list_push(&tests, one);
+    }
     load_packages();                // says once what is wrong with them, not for every test
     TEST_DIR = cat2(BUILD, "test\\");
     need_dir(BUILD);

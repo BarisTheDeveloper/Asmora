@@ -33,7 +33,7 @@ Final HEAD: the commit that contains this line (see "Results").
 ## Command line
 
 ```
-asmora new NAME
+asmora new NAME [--lib]
 asmora build [PROJECT] [options]
 asmora run   [PROJECT] [options] [-- ARGUMENTS]
 asmora check [PROJECT]
@@ -232,12 +232,13 @@ without it, as in the older form: NASM needs minutes for more.
   named `lib`, by the rules of the compiler's own suite: `x.expected` (standard
   output), `x.expected_stderr`, `x.exit` (exit code, else 0), `x.expected_err` (must
   not compile and must report this), `x.expected_warn`. A test without any of these
-  fails. Tests share the project's cache. A program may run for 60 seconds.
+  fails. `--only NAME` runs one, named as in the output. Tests share the project's cache. A program may run for 60 seconds.
 * **clean** deletes the recorded executables, the cache's own files and folders
   that are empty then. Other files in `build\` stay, and so does an `--output`
   outside of it. `--debug`, `--release`, `--cache` select a part.
 * **new** makes `asmora.toml`, `src\main.asmo`, `src\greeting.asmo`, a test and
-  `.gitignore`. It never writes into an existing folder.
+  `.gitignore`. With `--lib` it makes a library: `src\lib.asmo`, a test, and no `[build]`.
+  It never writes into an existing folder.
 
 ## Safety
 

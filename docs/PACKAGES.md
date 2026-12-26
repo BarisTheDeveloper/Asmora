@@ -90,7 +90,7 @@ js     = { git = "owner/other-json", tag = "v1.0.0", package = "json" }
 
 ## Making a package
 
-A repository with an `asmora.toml` at its top and a library:
+`asmora new json --lib` makes a library. A package is a repository with an `asmora.toml` at its top and a library:
 
 ```
 asmora.toml          [package] name = "json", version = "1.2.0"

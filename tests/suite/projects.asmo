@@ -427,8 +427,23 @@ process testing() {
     fs.remove_file(nothing + "expected"); kit.put(nothing + "exit", "5\n"); test_it("test_wrong_exit", "n", 1, "exit code 0, expected 5");
     fs.remove_file(nothing + "exit"); kit.put(nothing + "expected_err", "E0101\n"); test_it("test_should_not_compile", "n", 1, "should not compile");
     kit.put("n\\tests\\sub\\wrong.expected_err", "E0102\n"); test_it("test_other_error", "n", 1, "FAIL sub/wrong");
+    test_it("test_only", "n --only sub/wrong", 1, "FAIL sub/wrong\npassed: 0   failed: 1");
+    test_it("test_only_good", "n --only code", 0, "passed: 1   failed: 0");
+    test_it("test_only_backslash", "--only sub\\wrong n", 1, "passed: 0   failed: 1");
+    test_it("test_only_unknown", "n --only nope", 2, "there is no test nope");
+    test_it("test_only_without_name", "n --only", 2, "needs the name of a test");
+    kit.r("build n --only code"); kit.t("test_only_is_for_test", 2, "has no option --only");
     kit.remove_tree("n\\tests"); test_it("test_none", "n", 0, "no tests");
     kit.is("test_leaves_nothing", kit.names_text("n\\build"), "cache debug");
+    kit.remove_tree("shapes");
+    kit.r("new shapes --lib"); kit.t("new_lib", 0, "created the library shapes\nasmora add --path ../shapes");
+    kit.is("new_lib_files", kit.names_text("shapes\\src"), "lib.asmo");
+    test_it("new_lib_tests", "shapes", 0, "passed: 1   failed: 0");
+    kit.r("check shapes"); kit.t("new_lib_checks", 0, "ok");
+    kit.r("build shapes"); kit.t("new_lib_is_no_program", 3, "this package is a library");
+    kit.r_in("n", "add --path ../shapes"); kit.t("new_lib_added", 0, "added shapes");
+    kit.put("n\\src\\main.asmo", "#use shapes\nprocess main() { io.println(shapes.greet(\"you\")); }\n");
+    run_it("new_lib_used", "n", 0, "Hello, you!");
 }
 
 process cleaning() {

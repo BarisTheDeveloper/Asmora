@@ -364,7 +364,8 @@ process main() -> Void {
   arguments in `rcx, rdx, r8, r9`, float-class arguments in `xmm0..xmm3`
   (counted per class, not by position), return value in
   `rax` (integer class) or `xmm0` (float class).
-* `test process` is a test: `asmora test` runs it (`STAGE12.md`), a program never does.
+* `test` in front of `process` is accepted and means nothing yet: such a function is one like any
+  other. What `asmora test` runs are the programs in `tests\` (`STAGE12.md`).
 
 ---
 

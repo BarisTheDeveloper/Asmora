@@ -12,6 +12,8 @@ struct Options {
     Bool cache;                     // clean --cache
     Bool archives;                  // clean --package-cache
     Bool help;
+    Bool library;                   // new --lib
+    String only;                    // test --only: the name of one test
     Int rest;                       // the argument `--`, 0: none
 }
 global Options OPT;
@@ -49,7 +51,7 @@ process help() {
     io.println("asmora -- the Asmora compiler and build system");
     io.println("");
     io.println("projects (a folder with asmora.toml; without a name: the current folder)");
-    io.println("  asmora new NAME                    make a project");
+    io.println("  asmora new NAME [--lib]            make a program, or a library for others");
     io.println("  asmora build [PROJECT] [options]   make build\\PROFILE\\NAME.exe");
     io.println("  asmora run [PROJECT] [options] [-- ARGUMENTS]");
     io.println("  asmora check [PROJECT]             report errors, build nothing");
@@ -67,6 +69,7 @@ process help() {
     io.println("  -o, --output FILE   name of the executable");
     io.println("  -g, --debug         not optimized, with source lines for a debugger");
     io.println("  -r, --release       optimized");
+    io.println("      --only TEST     test: only this one, named as in the output, like sub/name");
     io.println("  -v, --verbose       say what happens to every module");
     io.println("      --no-cache      compile everything, neither use nor fill the cache");
     io.println("");
@@ -100,6 +103,11 @@ process read_options(String cmd) {
         }
         else if ((a == "-r" || a == "--release") && (builds || cmd == "clean")) { OPT.release = true; }
         else if ((a == "-g" || a == "--debug") && (builds || cmd == "clean")) { OPT.debug = true; }
+        else if (a == "--lib" && cmd == "new") { OPT.library = true; }
+        else if (a == "--only" && cmd == "test") {
+            OPT.only = option_value(i, "the name of a test", OPT.only);
+            i += 1;
+        }
         else if (a == "--cache" && cmd == "clean") { OPT.cache = true; }
         else if (a == "--package-cache" && cmd == "clean") { OPT.archives = true; }
         else if (a == "-v" || a == "--verbose") { VERBOSE = true; }
@@ -334,6 +342,18 @@ process do_clean() {
 process make_file(String path, String text) {
     if (!__write(path, text)) { stop("error: cannot write ", path); }
 }
+// what `#use NAME` of another project imports
+process make_library(String dir, String name) {
+    make_file(cat2(dir, "\\asmora.toml"), string.concat("[package]\nname = \"", string.concat(name, "\"\nversion = \"0.1.0\"\n")));
+    make_file(cat2(dir, "\\src\\lib.asmo"), "// What `pub` stands in front of can be used by those who import this library.\npub process greet(String name) -> String {\n    return \"Hello, \" + name + \"!\";\n}\n");
+    make_file(cat2(dir, "\\tests\\greet.asmo"), "#use \"../src/lib.asmo\"\n\nprocess main() {\n    io.println(lib.greet(\"tests\"));\n}\n");
+    make_file(cat2(dir, "\\tests\\greet.expected"), "Hello, tests!\n");
+    make_file(cat2(dir, "\\.gitignore"), "build/\npackages/\n");
+    io.println(cat2("created the library ", dir));
+    io.println(cat2("try: asmora test ", dir));
+    io.println(cat3("to use it, in another project: asmora add --path ../", name, ""));
+}
+
 process do_new() {
     if (!OPT.named) { bad_usage("`new` needs a name", ""); }
     String dir = with_slash(OPT.project);
@@ -344,6 +364,7 @@ process do_new() {
     }
     if (__exists(dir)) { bad_usage("this exists already: ", dir); }
     if (!__mkdir(dir) || !__mkdir(cat2(dir, "\\src")) || !__mkdir(cat2(dir, "\\tests"))) { stop("error: cannot create ", dir); }
+    if (OPT.library) { make_library(dir, name); return; }
     make_file(cat2(dir, "\\asmora.toml"), string.concat("[package]\nname = \"", string.concat(name, "\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"src/main.asmo\"\n")));
     make_file(cat2(dir, "\\src\\main.asmo"), "#use std.io\n#use \"greeting.asmo\"\n\nprocess main() -> Int {\n    std.io.println(greeting.text(\"Asmora\"));\n    return 0;\n}\n");
     make_file(cat2(dir, "\\src\\greeting.asmo"), "#use std.string\n\npub process text(String name) -> String {\n    return string.concat(\"Hello, \", string.concat(name, \"!\"));\n}\n");
