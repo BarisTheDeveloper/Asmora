@@ -9,6 +9,7 @@
 # `if unit`, which need nothing from each other, and each program at "behave alike".
 cd "$(dirname "$0")/.." || exit 1
 TOP=$PWD
+OUR_LINKER=$(tr -d '\r' < toolchain.conf | grep -x 'libs=')     # the one of linker/, which makes no .pdb
 A=$TOP/build/astra.exe
 verbose=0
 for a in "$@"; do case $a in --verbose) verbose=1 ;; *) A=$(realpath "$a") ;; esac; done
@@ -249,7 +250,9 @@ other/build/astra.exe build p > out 2>&1 < /dev/null; rc=$?; t other_compiler 0;
 for i in 1 2 3 4 5 6 7 8 9 10; do cp "$SELF" other/build/self/astrac.exe 2> /dev/null && break; sleep 0.5; done
 if cmp -s "$SELF" other/build/self/astrac.exe; then ok same_compiler_copied; else bad same_compiler_copied "cannot copy"; fi
 other/build/astra.exe build p > out 2>&1 < /dev/null; rc=$?; t same_compiler_elsewhere 0
-compiled same_compiler_elsewhere_count 4+1    # io has another path, which a debugger is told
+# With Microsoft's linker io has another path, which a debugger is told. Ours (no `libs=`)
+# makes no .pdb, so nothing in the code depends on the path.
+if [ -n "$OUR_LINKER" ]; then compiled same_compiler_elsewhere_count 5+0; else compiled same_compiler_elsewhere_count 4+1; fi
 echo '// changed' >> other/std/io/mod.ast
 other/build/astra.exe build p --release > out 2>&1 < /dev/null; sed -i '$d' other/std/io/mod.ast
 other/build/astra.exe build p --release > out 2>&1 < /dev/null; rc=$?; t library_change 0; compiled library_change_count 4+1
@@ -451,6 +454,8 @@ fi
 if unit; then
 r build "$TOP/tests/build/long_paths.ast"; t long_paths_built 0
 "$W/build/long_paths.exe" "$(cygpath -w "$TOP/build/astra.exe")" "$(cygpath -w "$SELF")" 2>&1 < /dev/null | tr -d '\r' > "$W/out"
+# one file less to clean without the .pdb
+[ -z "$OUR_LINKER" ] || sed -i 's/^cleaned 13 files$/cleaned 14 files/; t; s/^cleaned 14 files$/not 13/' "$W/out"
 is long_paths "$(diff "$W/out" <(tr -d '\r' < "$TOP/tests/build/long_paths.expected") | head -5)" ""
 fi
 
