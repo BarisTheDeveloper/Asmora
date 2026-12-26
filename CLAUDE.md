@@ -76,7 +76,7 @@ Stage 15, the everyday conveniences, is done (`docs/STAGE15.md`). No stage is pl
 it; Astra is not released yet. After it, in December 2026: memory frees itself, use after `delete`
 and an `Int` that overflows stop the program, addresses of local variables can be kept, long paths.
 Then the standalone download (`docs/STAGE15.md`, part 10). What is left for a public release:
-the author's choice of a licence and the notices of mingw-w64 (`docs/LICENSING.md`). Never choose
+the author's choice of a licence (`docs/LICENSING.md`). Never choose
 a licence or publish a release without being asked to. Candidates after that: the known defects below.
 
 **Out of scope until explicitly asked:** classes, async, exceptions, `AnyType` runtime type info.

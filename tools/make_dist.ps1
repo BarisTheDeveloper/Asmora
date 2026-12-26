@@ -49,7 +49,7 @@ Add-File 'build/self/astrac.exe' 'bin/astrac.exe'
 Add-File 'build/self/astra-lsp.exe' 'bin/astra-lsp.exe'
 Add-File 'build/self/astra-link.exe' 'tools/astra-link.exe'
 Add-File 'tools/nasm/nasm.exe' 'tools/nasm/nasm.exe'
-Add-File 'tools/nasm/LICENSE' 'tools/nasm/LICENSE'
+foreach ($n in 'LICENSE', 'LICENSE.zlib', 'COPYING.MinGW-w64-runtime.txt') { Add-File "tools/nasm/$n" "tools/nasm/$n" }
 foreach ($n in 'toolchain.conf', 'install.ps1', 'install.cmd', 'uninstall.ps1', 'README.md') { Add-File "tools/dist/$n" $n }
 Add-File 'VERSION' 'VERSION'
 Add-File 'THIRD_PARTY_NOTICES.md' 'THIRD_PARTY_NOTICES.md'

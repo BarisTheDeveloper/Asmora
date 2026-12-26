@@ -10,8 +10,7 @@ nothing.
    names in `docs/EDITOR_SETUP.md` and `docs/INSTALLATION.md`. The scripts refuse programs
    that say another version than `VERSION`.
 2. Everything is committed, and the whole suite passes: `bash tests/run_tests.sh`.
-3. For the public: there is a `LICENSE`, and `tools/nasm/COPYING.MinGW-w64-runtime.txt`
-   (`docs/LICENSING.md`).
+3. For the public: there is a `LICENSE` (`docs/LICENSING.md`).
 
 ## Making it
 
@@ -49,7 +48,7 @@ bash tools/make_release.sh build/release2
 cmp build/release/*.zip build/release2/*.zip
 ```
 
-On another computer the ZIP file can differ if its PowerShell compresses differently; the
+The clone has Windows line ends whatever Git is set to. On another computer the ZIP file can still differ if its PowerShell compresses differently; the
 checksums of the files, in the manifest, should still be the same. That has not been tried on a
 second computer.
 

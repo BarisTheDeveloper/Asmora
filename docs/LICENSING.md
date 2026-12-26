@@ -13,7 +13,7 @@ what is needed to decide; the choice is the author's, and none is made here.
 | the standard library, `std/` | Astra | the same |
 | the VS Code extension, `editors/vscode/` | Astra | yes |
 | NASM 3.02 | the NASM Authors, 2-clause BSD | yes |
-| mingw-w64 start-up code inside `nasm.exe` | that project, several permissive licences | yes |
+| mingw-w64 start-up code and zlib 1.3.1 inside `nasm.exe` | those projects, permissive licences | yes |
 
 Checked on 2026-12-26: the repository has no licence file for Astra, no file of it says that
 it comes from another project, and all commits are by the author. The only foreign files are
@@ -22,9 +22,10 @@ those in `tools/nasm/`. `THIRD_PARTY_NOTICES.md` has the details.
 ## What third parties require
 
 * **NASM**: its licence text goes with it. It is in `tools\nasm\LICENSE` of every download.
-* **mingw-w64**: its notices go with programs that contain its code. **Open:** the file
-  `COPYING.MinGW-w64-runtime.txt` is not in the repository yet. It has to be put into
-  `tools/nasm/` before a public release; `tools/make_dist.ps1` then includes it by itself.
+* **mingw-w64**: its notices go with programs that contain its code. They are in
+  `tools\nasm\COPYING.MinGW-w64-runtime.txt`, from the project itself.
+* **zlib**: asks for nothing where only the program is given on; its text is there anyway,
+  `tools\nasm\LICENSE.zlib`.
 * **Microsoft**: nothing. Its linker and libraries are neither included nor used for a
   release, and a release cannot be made of what Microsoft's linker made
   (`docs/RELEASING.md`).
@@ -53,6 +54,13 @@ too, unless there is such an exception.
 Two licences are possible, too: one for the compiler and a freer one for `runtime/`, `std/`
 and `examples/`.
 
+The texts, from those who wrote them:
+[MIT](https://opensource.org/license/mit),
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) and the
+[LLVM exception](https://llvm.org/LICENSE.txt),
+[MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/),
+[GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html).
+
 This is an overview and no legal advice.
 
 ## When the decision is made
@@ -61,6 +69,5 @@ This is an overview and no legal advice.
 2. If `runtime/` and `std/` have other terms or an exception, put that into both folders and
    into the first section of `THIRD_PARTY_NOTICES.md`.
 3. Put the short name (`"license": "..."`) into `editors/vscode/package.json`.
-4. Add `COPYING.MinGW-w64-runtime.txt`, see above.
-5. Change the first paragraph here and in `README.md`, and make the release again: the
+4. Change the first paragraph here and in `README.md`, and make the release again: the
    `license` in `manifest.json` is then no longer `undecided`.

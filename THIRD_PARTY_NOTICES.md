@@ -19,11 +19,23 @@ terms.
 The licence allows giving the program to others when its text goes with it; that is what
 the file beside it is for.
 
-`nasm.exe` was built with mingw-w64 and contains start-up and support code of it. The
-notices of that project are at
-`https://github.com/mingw-w64/mingw-w64/blob/master/COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt`
-and belong into this folder as `tools\nasm\COPYING.MinGW-w64-runtime.txt`. If your copy of
-Astra does not have that file, it was not made for the public (`docs/LICENSING.md`).
+### Inside `nasm.exe`
+
+| | |
+|---|---|
+| What | start-up and support code of the mingw-w64 runtime, with which `nasm.exe` was built |
+| Licence | several permissive ones; all their notices are in `tools\nasm\COPYING.MinGW-w64-runtime.txt` |
+| Text from | `https://github.com/mingw-w64/mingw-w64`, `COPYING.MinGW-w64-runtime/`, unchanged, taken on 2026-12-26 |
+
+`nasm.exe` does not say which version of mingw-w64 it was built with, so these are the notices
+of the current one.
+
+| | |
+|---|---|
+| What | zlib 1.3.1, in the version that is part of the source of NASM 3.02 |
+| Copyright | 1995-2022 Jean-loup Gailly and Mark Adler |
+| Licence | zlib licence, the text is in `tools\nasm\LICENSE.zlib` |
+| Text from | `https://github.com/netwide-assembler/nasm`, tag `nasm-3.02`, `zlib/LICENSE`, unchanged |
 
 NASM is a separate program that Astra starts. It adds nothing of its own to the programs
 that you compile.

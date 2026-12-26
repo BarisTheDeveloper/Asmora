@@ -58,6 +58,9 @@ process first_steps(String root) {
     expect("linker_version", 0, "astra-link " + version);
     run(q(root + "\\tools\\nasm\\nasm.exe") + " -v");
     expect("nasm_version", 0, "NASM version 3.02 ");
+    for each (name in ["LICENSE", "LICENSE.zlib", "COPYING.MinGW-w64-runtime.txt"]) {
+        verdict("notice_" + name, string.contains(fs.read_file(root + "\\tools\\nasm\\" + name), "opyright"));
+    }
     astra("--help");
     expect("astra_help", 0, "astra new");
     astra("explain E0101");

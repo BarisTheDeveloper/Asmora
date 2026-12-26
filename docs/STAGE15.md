@@ -240,6 +240,7 @@ the extension have to agree with it, or no download is made. `PATH` is never sea
 * NASM writes the time into an object; the runtime of a download is assembled with
   `--reproducible`.
 * `.gitignore` hid the `toolchain.conf` of the download; the clean clone of `make_release.sh` found it.
+* `nasm.exe` has parts of two other projects in it, mingw-w64 and zlib; their notices are included.
 * Two CLI tests assumed the version and that there are library folders.
 
 ### Measurements
@@ -249,8 +250,6 @@ the extension have to agree with it, or no download is made. `PATH` is never sea
 ### Open before a public release
 
 * **A licence for Astra** has not been chosen (`docs/LICENSING.md`).
-* **The notices of mingw-w64**, whose start-up code is in `nasm.exe`, are not yet beside it
-  (`THIRD_PARTY_NOTICES.md`).
 * The programs are not signed, so Windows may warn about the download.
 * No `.pdb` with our linker, so a debugger shows no source lines.
 
