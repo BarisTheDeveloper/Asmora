@@ -88,7 +88,7 @@ Working today:
   `module.name` (`docs/LANGUAGE_SPEC.md`, section 8)
 * a **standard library** in Asmora: `std.io`, `std.string`, `std.math`,
   `std.convert`, `std.memory`, `std.collections`, `std.fs`, `std.sys` (`docs/STDLIB.md`)
-* 8818 automated tests (`bash tests/run_tests.sh`)
+* 8864 automated tests (`bash tests/run_tests.sh`)
 
 Not implemented: heap arrays (use `List[T]`), pointer arithmetic, classes,
 `AnyType`, namespaces, macros, async, threads,
@@ -121,7 +121,7 @@ Microsoft's linker or the `asmora-link.exe` of an Asmora download:
 ```bash
 python tools/setup_toolchain.py     # once: finds nasm/link/SDK
 bash tools/build_compiler.sh        # builds build/asmora.exe
-bash tests/run_tests.sh             # runs the suite
+bash tests/run_tests.sh             # runs the suite (tests/suite.asmo, itself in Asmora)
 ```
 
 Projects need the compiler written in Asmora as well, made once by

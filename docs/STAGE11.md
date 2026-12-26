@@ -124,8 +124,8 @@ element type; Stage 15 added them), no overloads (`max`, `maxf`), no error type 
 | What | Where |
 |---|---|
 | programs of several files | `tests/modules/run`, `tests/modules/diag` (whole output compared), `tests/modules/lib` |
-| library, every public function | `tests/std`, `tests/std/runtime`, `tools/test_std_io.sh` |
-| STDLIB.md against the modules | `tools/check_stdlib_docs.sh` |
+| library, every public function | `tests/std`, `tests/std/runtime`, `standard_input` in `tests/suite.asmo` |
+| STDLIB.md against the modules | `stdlib_docs_match` in `tests/suite/cli.asmo` |
 | where files and `std/` are found, limits | `tests/run_tests.sh`, "cli modules" and "generated limit tests" |
 | random programs split into modules against the single file, five ways of building each | `MODULES=1 tools/diff_test.sh`, `tools/split_modules.awk` |
 | damaged modules, both compilers | `MODULES=1 tools/diff_diag.sh` |

@@ -1,4 +1,4 @@
-// every line of standard input with its length; run by tools/test_std_io.sh
+// every line of standard input with its length; run by tests/suite.asmo
 #use std.io
 #use std.string
 process main() -> Int {

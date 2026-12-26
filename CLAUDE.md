@@ -32,7 +32,7 @@ source.asmo -> lexer -> parser -> AST -> sema -> NASM text -> nasm.exe -> link.e
 | | |
 |---|---|
 | Branch | `stage3-wip` |
-| Tests | **8818/8818** expected (about 25 minutes; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `bash tools/run_tests_parallel.sh` runs the same tests in parallel copies on all threads in about 6 minutes, with `2` behind it on two) |
+| Tests | **8864/8864** expected (about 9 minutes with 12 jobs at the lowest priority; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `build/suite.exe 2` uses two threads, `build/suite.exe 8 fixtures cli` runs only these sections) |
 | Phase | Stage 3.9 — architecture review done (`docs/ARCHITECTURE_REVIEW_STAGE3_9.md`); aggregate params/returns, pointers, `new`/`delete` done. Stages 4 and 5: typed IR, validator and lowering of the whole accepted language, **not integrated** (`docs/STAGE4_PROGRESS.md`, `docs/STAGE5_PROGRESS.md`) |
 
 Working: Int/Float/Bool/Char/String/Void, typed declarations, `const`,
@@ -51,8 +51,8 @@ self-hosted compiler places go through a pointer (`ON_HEAP`). Both must decide a
 **Stage 7**: the IR backend (`irlower` -> `irverify` -> `iropt` -> `irgen`,
 `irframe` for frame layout) is the default for `build|run|check`; `--ast` selects
 the old AST backend, `--no-opt` turns the optimiser off. Neither falls back.
-See `docs/STAGE7_*.md`. `tools/run_ir_tests.sh` runs every executable fixture
-through it (also `--no-opt`, `--ast`); `tools/diff_test.sh` compares the
+See `docs/STAGE7_*.md`. The section `irbackend` of `tests/suite.asmo` runs every executable
+fixture through it (also `--no-opt`, `--ast`); `tools/diff_test.sh` compares the
 backends on random programs; `tools/bench.sh` benchmarks.
 
 Methods, generics (`struct List[T]`, `process max[T]`), `x[i]` on structs and
@@ -64,7 +64,7 @@ runtime info, async, exceptions, cross-block optimisation, inlining.
 Verify before you touch anything:
 
 ```bash
-bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 8818/8818
+bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 8864/8864
 ```
 
 The build script used to skip the link step under Git Bash and report a stale
@@ -164,8 +164,8 @@ of the IR never leaves its block; passes mark, `rebuild()` rewrites.
 ```bash
 python tools/setup_toolchain.py     # once: finds nasm/link/SDK, writes toolchain.conf
 bash tools/build_compiler.sh        # -> build/asmora.exe
-bash tests/run_tests.sh             # full suite
-bash tests/run_tests.sh --verbose   # per-test names
+bash tests/run_tests.sh             # full suite: builds tests/suite.asmo and starts it
+build/suite.exe 8 fixtures limits   # 8 jobs, only these sections; VERBOSE=1 names every test
 ```
 
 CLI: `build/asmora.exe {build,run,check,clean,explain,tokens,version} <file.asmo>`,
@@ -206,7 +206,8 @@ runtime/heap.asm        the heap of a program: `new`, `delete`, texts, the colle
                         shadow in which generated code looks before it uses a pointer
 runtime/unicode.asm     writing UTF-8 to a console, and the manifest that makes the A functions
                         of Windows take UTF-8; part of the runtime and of the seed
-tests/run_tests.sh      runner (see below)
+tests/suite.asmo         the test runner, in Asmora, with tests/suite/ (see below)
+tests/run_tests.sh      the sections that are still bash; without SECTIONS it starts the runner
 docs/                   spec, architecture, memory model, roadmap, stage logs
   FUNCTION_ABI.md       calling convention, frame layout, registers
   SEMANTICS_AUDIT.md    edge-case semantics: findings, fixes, unresolved items
@@ -292,6 +293,9 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
 
 ## Test runner contract
 
+* `tests/suite.asmo` divides the suite into parts and runs as many at a time as there are
+  threads, in `build/par/`; the log of a part is `build/par/<part>.log`. New tests go into it or
+  into `tests/suite/` in Asmora, not into the bash scripts: bash made the suite slow.
 * `tests/run/*.asmo` — needs `.expected` (stdout). Optional `.expected_stderr`.
   Unexpected stderr fails the test.
 * `tests/runtime/*.asmo` — needs `.exit` (exact exit code) and optional
@@ -310,10 +314,10 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
   first four lines of output must match it exactly.
 * `tests/diagnostics/*.asmo` — needs `.expected_err`; must exit 1, emit that
   line, **and** `asmora build` must fail leaving no `.exe`.
-* `== generated limit tests ==` builds sources on the fly (chain length, nesting,
-  arena exhaustion) under `build/gen_*`.
-* `== cli ==` checks argument, name and path limits and the parser error cap,
-  using `build/cli_tmp/` and `build/cli_*`.
+* The sections `limits` and `self-limits` build generated sources (chain length, nesting,
+  arena exhaustion, the capacities of the self-hosted compiler).
+* The section `cli` (`tests/suite/cli.asmo`): arguments, names, `clean`, encodings, where files
+  are looked for, builds at the same time; most tests in an empty folder in `%TEMP%`.
 * `tests/run_package_tests.sh` (section `self-packages`): the package manager, in
   `build/pk_tmp/`, without a network.
 * `tests/run_lsp_tests.sh` (section `self-lsp`): server, formatter and extension, in

@@ -1,0 +1,590 @@
+// The whole test suite, on all processor threads. From the root of the repository:
+//
+//     build/asmora.exe build tests/suite.asmo
+//     build/suite.exe                   everything
+//     build/suite.exe 2                 the same with two jobs, which leaves the computer usable
+//     build/suite.exe 8 fixtures limits only these sections
+// SKIP_SELF=1 leaves out the compiler written in Asmora: the sections self-... are not
+// verified then.
+// With the variable VERBOSE set, the log of a part names every test that passed.
+//
+// The suite is divided into parts, and as many as there are jobs run at the same time, each
+// one a program of its own with a folder of its own under build/par/. This program runs the
+// large sections itself (`part` below):
+//     fixtures                       every fixture of tests/ with build/asmora.exe
+//     irbackend                      the executable ones in every mode of it
+//     self-exec self-noopt self-stage1   the same with the compiler written in Asmora
+//     self-diag                      its diagnostics, which must be those of asmora.exe
+//     cli                            the command line (tests/suite/cli.asmo)
+//     self-held                      builds while another program holds their files
+//     limits self-limits             generated programs at and past the limits of both
+// The other sections are in tests/run_tests.sh, and get a copy of the repository each.
+//
+// A part ends with the line "passed: N   failed: M". One that does not, or whose exit code
+// says something else, is a failure. Logs: build/par/<part>.log. Ends with 0 only if
+// nothing failed.
+#use std.fs
+#use std.string
+#use std.sys
+#use std.convert
+#use std.collections
+#use "suite/kit.asmo"
+#use "suite/cli.asmo"
+
+process __list(String directory) -> String;
+
+
+process name_of(String path) -> String {
+    Int from = string.find_last(path, "\\") + 1;
+    return string.substring(path, from, string.length(path) - from - 5);
+}
+
+// the .asmo files of some folders under tests\, as paths from the root
+process sources(String folders) -> collections.List[String] {
+    collections.List[String] all;
+    for each (folder in collections.parts(folders, " ")) {
+        Int before = all.len();
+        for each (name in collections.parts(__list("${kit.ROOT}\\tests\\${folder}"), "\n")) {
+            if (string.ends_with(name, ".asmo")) { all.push("tests\\${folder}\\${name}"); }
+        }
+        if (all.len() == before) { kit.bad(folder, "no tests in this folder"); }
+    }
+    return all;
+}
+
+process marker(String name, String base, String end) -> Bool {
+    if (fs.exists(base + end)) { return true; }
+    kit.bad(name, "missing ${end}");
+    return false;
+}
+
+// ---------------------------------------------------------------- fixtures ---
+
+// The output of the program that was just run against the files beside its source.
+process as_expected(String name, String base, Bool output_needed) {
+    Int want = 0;
+    if (fs.exists(base + ".exit")) { want = convert.string_to_int(kit.text_of(base + ".exit"), -99); }
+    if (kit.CODE != want) { kit.bad(name, "exit ${kit.CODE}, expected ${want}: ${kit.first_lines(kit.ERR + kit.OUT, 2)}"); return; }
+    if (output_needed || fs.exists(base + ".expected")) {
+        String expected = kit.text_of(base + ".expected");
+        if (kit.OUT != expected) { kit.bad(name, "output, " + kit.difference(kit.OUT, expected)); return; }
+    }
+    String errors = kit.text_of(base + ".expected_stderr");
+    if (kit.ERR != errors) { kit.bad(name, "errors, " + kit.difference(kit.ERR, errors)); return; }
+    kit.verdict(name, true, "");
+}
+
+// `asmora run`: a line "built ...", then what the program writes
+process run_fixture(String source) {
+    String name = name_of(source);
+    String base = string.substring(kit.ROOT + "\\" + source, 0, string.length(kit.ROOT + source) - 4);
+    String need = ".expected";
+    if (string.contains(source, "runtime\\")) { need = ".exit"; }
+    if (!marker(name, base, need)) { return; }
+    kit.fresh(name);
+    kit.run("${sys.quote(kit.SEED)} run ${sys.quote(kit.ROOT + "\\" + source)}");
+    if (!string.starts_with(kit.OUT, "built ")) { kit.bad(name, "not built: ${kit.first_lines(kit.OUT + kit.ERR, 4)}"); return; }
+    kit.OUT = kit.after_lines(kit.OUT, 1);
+    as_expected("${source}", base, need == ".expected");
+}
+
+// Paths are part of a diagnostic, so `check` is started in the root of the repository.
+process check(String compiler, String source) {
+    kit.go(kit.ROOT);
+    kit.run_together("${sys.quote(compiler)} check ${string.replace(source, "\\", "/")}");
+    kit.go(kit.HERE);
+}
+
+process diagnostic_fixture(String source) {
+    String name = name_of(source);
+    String base = string.substring(kit.ROOT + "\\" + source, 0, string.length(kit.ROOT + source) - 4);
+    if (!marker(source, base, ".expected_err")) { return; }
+    String want = kit.first_lines(kit.text_of(base + ".expected_err"), 1);
+    check(kit.SEED, source);
+    if (kit.CODE != 1 || want == "" || !string.contains(kit.OUT, want)) {
+        kit.bad(source, "exit ${kit.CODE}, expected 1 with '${want}': ${kit.first_lines(kit.OUT, 4)}");
+        return;
+    }
+    if (fs.exists(base + ".expected_err_full")) {
+        String block = kit.text_of(base + ".expected_err_full");
+        if (kit.first_lines(kit.OUT, 4) != block) { kit.bad(source, "first error, " + kit.difference(kit.first_lines(kit.OUT, 4), block)); return; }
+    }
+    if (fs.exists(base + ".expected_out_full")) {
+        String whole = kit.text_of(base + ".expected_out_full");
+        if (kit.OUT != whole) { kit.bad(source, "whole output, " + kit.difference(kit.OUT, whole)); return; }
+    }
+    // no code may be made after an error
+    kit.fresh(name);
+    kit.run_together("${sys.quote(kit.SEED)} build ${sys.quote(kit.ROOT + "\\" + source)}");
+    if (kit.CODE == 0 || kit.CODE == -1) { kit.bad(source, "build ended with ${kit.CODE} despite the errors"); return; }
+    kit.verdict(source, !fs.exists("build\\${name}.exe"), "an executable despite the errors");
+}
+
+process warning_fixture(String source) {
+    String name = name_of(source);
+    String base = string.substring(kit.ROOT + "\\" + source, 0, string.length(kit.ROOT + source) - 4);
+    if (!marker(source, base, ".expected_warn")) { return; }
+    String want = kit.first_lines(kit.text_of(base + ".expected_warn"), 1);
+    check(kit.SEED, source);
+    if (kit.CODE != 0 || want == "" || !string.contains(kit.OUT, want)) {
+        kit.bad(source, "exit ${kit.CODE}, expected 0 with '${want}': ${kit.first_lines(kit.OUT, 4)}");
+        return;
+    }
+    if (fs.exists(base + ".expected_warn_full")) {
+        String whole = kit.text_of(base + ".expected_warn_full");
+        if (kit.OUT != whole) { kit.bad(source, "whole output, " + kit.difference(kit.OUT, whole)); return; }
+    }
+    if (!fs.exists(base + ".expected")) { kit.verdict(source, true, ""); return; }
+    kit.fresh(name);
+    kit.run("${sys.quote(kit.SEED)} run ${sys.quote(kit.ROOT + "\\" + source)}");
+    Int built = string.find("\n" + kit.OUT, "\nbuilt ");
+    if (built < 0) { kit.bad(source, "not built"); return; }
+    kit.OUT = kit.after_lines(string.substring(kit.OUT, built, string.length(kit.OUT)), 1);
+    as_expected(source, base, true);
+}
+
+process fixtures() {
+    for each (s in sources("run modules\\run std runtime std\\runtime lifetime\\pos")) { if (kit.mine()) { run_fixture(s); } }
+    for each (s in sources("warnings")) { if (kit.mine()) { warning_fixture(s); } }
+    for each (s in sources("diagnostics modules\\diag lifetime\\neg")) { if (kit.mine()) { diagnostic_fixture(s); } }
+}
+
+// ---------------------------------------------------------------- every mode ---
+
+// `build`, then the program by itself
+process build_and_run(String label, String compiler, String flags, String source) {
+    String name = name_of(source);
+    String base = string.substring(kit.ROOT + "\\" + source, 0, string.length(kit.ROOT + source) - 4);
+    kit.fresh(name);
+    kit.run_together("${sys.quote(compiler)} build ${flags} ${sys.quote(kit.ROOT + "\\" + source)}");
+    if (kit.CODE != 0) { kit.bad("${label}/${source}", "build: ${kit.first_lines(kit.OUT, 3)}"); return; }
+    kit.run("build\\${name}.exe");
+    as_expected("${label}/${source}", base, false);
+}
+
+const EXECUTABLE = "run modules\\run std std\\runtime runtime lifetime\\pos warnings irrun";
+
+process every_mode() {
+    let all = sources(EXECUTABLE);
+    for each (flags in ["--ir", "--ir --no-opt", "--ast"]) {
+        for each (s in all) {
+            if (kit.mine()) { build_and_run("ir[${flags}]", kit.SEED, flags, s); }
+            // these compare the two backends, so the other one runs beside the first
+            if (flags != "--ast" && string.contains(s, "\\irrun\\") && kit.mine()) { build_and_run("ir[${flags}, --ast]", kit.SEED, "--ast", s); }
+        }
+    }
+}
+
+// std.io with input from a pipe, a file and nowhere
+process input_case(String name, String input, String want) -> String {
+    String result = "";
+    fs.write_file("build\\input.txt", input);
+    for each (command in ["type build\\input.txt | build\\std_io_lines.exe", "build\\std_io_lines.exe < build\\input.txt"]) {
+        kit.run("cmd.exe /d /s /c \"${command}\"");
+        if (kit.OUT != want || kit.ERR != "done") { result += "${name}: ${kit.first_lines(kit.OUT, 3)}; "; }
+    }
+    return result;
+}
+
+process standard_input(String label, String compiler, String flags) {
+    kit.fresh("std_io_lines");
+    kit.run_together("${sys.quote(compiler)} build ${flags} ${sys.quote(kit.ROOT + "\\tests\\std\\input\\std_io_lines.asmo")}");
+    String wrong = input_case("none", "", "0 0 true");
+    wrong += input_case("one", "abc\n", "1:[abc]\n1 0 true");
+    wrong += input_case("no_line_end", "abc\nlast", "1:[abc]\n2:[last]\n2 0 true");
+    wrong += input_case("crlf", "a\r\nb\r\n", "1:[a]\n2:[b]\n2 0 true");
+    wrong += input_case("empty_lines", "\n\r\n\nx\n", "1:[]\n2:[]\n3:[]\n4:[x]\n4 0 true");
+    wrong += input_case("lone_cr_kept_last", "a\r", "1:[a]\n1 0 true");
+    String long = string.repeat("0", 5000) + "\n" + string.repeat("0", 4095) + "\n" + string.repeat("0", 4094) + "\r\nend\n";
+    wrong += input_case("longer_than_buffer", long, "1:[long]\n2:[long]\n3:[long]\n4:[end]\n4 0 true");
+    kit.verdict("${label}/standard input", wrong == "", wrong);
+}
+
+// an executable that just ran can be made again at once
+process again_and_again(String label, String compiler, String flags) {
+    String source = sys.quote(kit.ROOT + "\\" + sources("run")[0]);
+    Bool good = true;
+    for (Int i = 0; i < 5; i++) {
+        kit.run_together("${sys.quote(compiler)} run ${flags} ${source}");
+        good = good && kit.CODE == 0;
+        kit.run_together("${sys.quote(compiler)} build ${flags} ${source}");
+        good = good && kit.CODE == 0;
+    }
+    kit.verdict("${label}/built again after it ran", good, kit.OUT);
+}
+
+process self_hosted(String label, String compiler, String flags) {
+    for each (s in sources(EXECUTABLE)) { if (kit.mine()) { build_and_run(label, compiler, flags, s); } }
+    if (kit.mine()) { again_and_again(label, compiler, flags); }
+    if (kit.mine()) { standard_input(label, compiler, flags); }
+}
+
+// what the compilers say about a source must be the same to the byte
+process same_diagnostics() {
+    for each (s in sources("diagnostics modules\\diag lifetime\\neg warnings")) {
+        if (!kit.mine()) { continue; }
+        check(kit.SEED, s);
+        String want = kit.OUT;
+        Int code = kit.CODE;
+        for each (compiler in [kit.STAGE3, kit.STAGE1]) {
+            check(compiler, s);
+            kit.verdict("self-diag/${s}", kit.OUT == want && kit.CODE == code && code != -1, "${compiler}: exit ${kit.CODE}, the seed ${code}; ${kit.difference(kit.OUT, want)}");
+        }
+    }
+}
+
+// ---------------------------------------------------------------- limits ---
+
+process numbered(Int count, String before, String after) -> String {
+    collections.List[String] all;
+    for (Int i = 0; i < count; i++) { all.push("${before}${i}${after}"); }
+    return collections.joined(&all, "");
+}
+
+process limit_file(String name, String text) -> String {
+    kit.fresh(name);
+    String path = "build/${name}.asmo";
+    if (!fs.write_file(path, text)) { kit.bad(name, "cannot write ${path}"); }
+    return path;
+}
+
+process limit_done(String name) {
+    for each (end in ["asmo", "asm", "obj", "exe", "owner", "pdb"]) { fs.remove_file("build\\${name}.${end}"); }
+}
+
+process limit_runs(String name, String want, String text) {
+    String path = limit_file(name, text);
+    kit.run("${sys.quote(kit.SEED)} run ${path}");
+    kit.verdict("limits/" + name, kit.CODE == 0 && kit.ERR == "" && kit.after_lines(kit.OUT, 1) == want, "exit ${kit.CODE}: ${kit.first_lines(kit.OUT + kit.ERR, 3)}");
+    limit_done(name);
+}
+
+process limit_accepts(String name, String compiler, String modes, String text) {
+    String path = limit_file(name, text);
+    Bool good = true;
+    for each (mode in collections.parts(modes, " ")) {
+        kit.run_together("${sys.quote(compiler)} ${mode} ${path}");
+        good = good && kit.CODE == 0;
+    }
+    kit.verdict("limits/" + name, good, "exit ${kit.CODE}: ${kit.first_lines(kit.OUT, 3)}");
+    limit_done(name);
+}
+
+// refused with this text and a place in the source, and no executable is left
+process limit_refuses(String name, String compiler, String modes, String want, Bool place, String text) {
+    String path = limit_file(name, text);
+    String wrong = "";
+    for each (mode in collections.parts(modes, ",")) {
+        kit.run_together("${sys.quote(compiler)} ${mode} ${path}");
+        if (kit.CODE != 1 || !string.contains(kit.OUT, want)) { wrong += "${mode}: exit ${kit.CODE}, expected 1 with '${want}': ${string.substring(kit.OUT, 0, 300)}"; }
+        if (compiler == kit.STAGE3 && !string.contains(kit.OUT, "error[E0203]")) { wrong += "${mode}: not error E0203"; }
+        // in a chain of modules the place is in one of the others
+        if (place && !string.contains(kit.OUT, "--> ${path}:") && !string.contains(kit.OUT, "--> build/gen_chain/")) { wrong += "${mode}: no place in the source"; }
+        if (fs.exists("build\\${name}.exe")) { wrong += "${mode}: an executable"; }
+    }
+    kit.verdict("limits/" + name, wrong == "", wrong);
+    limit_done(name);
+}
+
+process sum_of(Int terms) -> String {
+    return "#use std.io\nprocess main() -> Void { Int a = 3; Int r = a${string.repeat(" + a", terms - 1)}; io.println(r); }\n";
+}
+
+process nested(Int calls, Int indexes) -> String {
+    String e = string.repeat("v[a + ", indexes) + string.repeat("f(a, v[a + ", calls) + "a" + string.repeat("])", calls) + string.repeat("]", indexes);
+    return "#use std.io\nprocess f(Int a, Int b) -> Int { return a + b; }\nprocess main() -> Void { Int[4] v; Int a = 0; Int r = ${e}; io.println(r); }\n";
+}
+
+process statements(Int count) -> String {
+    return "#use std.io\nprocess main() -> Void {\n Int a = 1;\n${string.repeat(" a = a + 1;\n", count)} io.println(a);\n}\n";
+}
+
+// so many modules, each importing the next; the program that starts the first
+process chain(Int modules) -> String {
+    fs.make_directory("build\\gen_chain");
+    for (Int i = 1; i < modules; i++) {
+        fs.write_file("build\\gen_chain\\m${i}.asmo", "#use \"m${i + 1}.asmo\"\npub process f${i}() -> Int { return 1 + m${i + 1}.f${i + 1}(); }\n");
+    }
+    fs.write_file("build\\gen_chain\\m${modules}.asmo", "pub process f${modules}() -> Int { return 1; }\n");
+    return "#use \"gen_chain/m1.asmo\"\nprocess main() -> Int { io.println(m1.f1()); return 0; }\n";
+}
+
+process imports(Int count) -> String {
+    fs.make_directory("build\\gen_chain");
+    fs.write_file("build\\gen_chain\\leaf.asmo", "pub process f() -> Int { return 7; }\n");
+    return string.repeat("#use \"gen_chain/leaf.asmo\"\n", count) + "process main() -> Int { io.println(leaf.f()); return 0; }\n";
+}
+
+process limits() {
+    // a flat sum needs a tree as deep as it is long, and the tree has 1000 levels
+    for each (n in [100, 256, 444, 445, 446, 512, 997]) { limit_runs("flat_${n}", "${3 * n}", sum_of(n)); }
+    String past = "compiler limit exceeded";
+    limit_refuses("flat_998", kit.SEED, "check,build", past, true, sum_of(998));
+    // the AST backend has 444 temporaries for what is pending; the IR backend has no such limit
+    limit_accepts("nest_ok", kit.SEED, "check build", nested(40, 40));
+    limit_refuses("nest_over_ast", kit.SEED, "check --ast,build --ast", past, true, nested(64, 40));
+    limit_runs("nest_over", "0", nested(64, 40));
+    limit_runs("stmts_50000", "50001", statements(50000));
+    limit_refuses("stmts_100000", kit.SEED, "check,build", "128 MB working memory", false, statements(100000));
+    limit_runs("modules_249", "249", chain(249));
+    limit_refuses("modules_250", kit.SEED, "check,build", "more than 250 modules in one program", true, chain(250));
+    limit_runs("imports_4095", "7", imports(4095));
+    limit_refuses("imports_4096", kit.SEED, "check,build", "more than 4095 imports in one program", true, imports(4096));
+}
+
+process self_refuses(String name, String want, String text) {
+    limit_refuses(name, kit.STAGE3, "build", want, true, text);
+}
+
+process in_main(String head, Int count, String line) -> String {
+    return "process main() {\n${head}${string.repeat(line, count)}}\n";
+}
+
+process constants(Int functions, Int each_one) -> String {
+    String all = "";
+    for (Int f = 0; f < functions; f++) {
+        collections.List[String] lines;
+        for (Int i = 0; i < each_one; i++) { lines.push("    x = ${f * each_one + i + 2};\n"); }
+        all += "process f${f}() {\n    Int x = 0;\n${collections.joined(&lines, "")}}\n";
+    }
+    return all + "process main() { }\n";
+}
+
+process self_limits() {
+    self_refuses("lim_tokens", "capacity 262144", string.repeat(";\n", 262200));
+    self_refuses("lim_names", "capacity 49152", numbered(49200, "n", "\n"));
+    self_refuses("lim_lexstr", "capacity 32768", string.repeat("\"s\"\n", 32800));
+    limit_accepts("lim_ident_ok", kit.STAGE3, "check", in_main("    Int ${string.repeat("a", 1000)} = 1;\n", 0, ""));
+    self_refuses("lim_ident", "max 1000 bytes", in_main("    Int ${string.repeat("a", 1001)} = 1;\n", 0, ""));
+    // an `if` makes two blocks
+    limit_accepts("lim_blocks_ok", kit.STAGE3, "build", in_main("    Bool b = false;\n", 30000, "    if (b) { }\n"));
+    self_refuses("lim_blocks", "capacity 65536", in_main("    Bool b = false;\n", 33000, "    if (b) { }\n"));
+    // the loop keeps f from being put into its callers: then there would be no calls
+    String f = "process f(Int a, Int b, Int c, Int d) { while (a > d) { a -= 1; } }\n";
+    limit_accepts("lim_args_ok", kit.STAGE3, "build", f + in_main("    Int x = 1;\n", 16000, "    f(x, x, x, x);\n"));
+    self_refuses("lim_args", "capacity 65536 call arguments", f + in_main("    Int x = 1;\n", 16500, "    f(x, x, x, x);\n"));
+    limit_accepts("lim_consts_ok", kit.STAGE3, "build", constants(2, 25000));
+}
+
+// ---------------------------------------------------------------- one part ---
+
+process part(String section) -> Int {
+    kit.SHARD = convert.string_to_int(sys.argument(2), 0);
+    kit.SHARDS = convert.string_to_int(sys.argument(3), 1);
+    kit.HERE = sys.current_directory();
+    kit.ROOT = string.substring(kit.HERE, 0, string.find_last(kit.HERE, "\\build\\par\\"));
+    kit.SEED = kit.ROOT + "\\build\\asmora.exe";
+    // beside the sources that they were made of, in the folder of the bootstrap
+    String self = kit.ROOT + "\\build\\par\\self-boot\\build\\self\\";
+    kit.STAGE1 = self + "stage1.exe";
+    kit.STAGE3 = self + "stage3.exe";
+    fs.make_directory("build");
+    if (section == "fixtures") { fixtures(); }
+    if (section == "irbackend") { every_mode(); }
+    if (section == "cli") {
+        cli.all();
+        if (kit.mine()) { standard_input("cli", kit.SEED, ""); }
+    }
+    if (section == "self-held") { cli.self_held(); }
+    if (section == "limits") { limits(); }
+    if (section == "self-limits") { self_limits(); }
+    if (section == "self-exec") { self_hosted("self", kit.STAGE3, ""); }
+    if (section == "self-noopt") { self_hosted("self[--no-opt]", kit.STAGE3, "--no-opt"); }
+    if (section == "self-stage1") { self_hosted("self[stage1]", kit.STAGE1, ""); }
+    if (section == "self-diag") { same_diagnostics(); }
+    io.println("passed: ${kit.PASSED}   failed: ${kit.FAILED}");
+    if (kit.FAILED > 0) { return 1; }
+    return 0;
+}
+
+// ---------------------------------------------------------------- all parts ---
+
+struct Part {
+    String section;
+    String name;                        // with -0, -1, ... when the section is divided
+    Int shard;
+    Int shards;
+    Bool here;                          // by this program, not by tests/run_tests.sh
+    Bool after_boot;
+    sys.App app;
+    Int started;
+}
+
+global collections.List[Part] PARTS;    // in the order in which they start
+
+process add(String section, Int shards, Bool here) {
+    for (Int k = 0; k < shards; k++) {
+        Part p;
+        p.section = section;
+        p.name = section;
+        if (shards > 1) { p.name = "${section}-${k}"; }
+        p.shard = k;
+        p.shards = shards;
+        p.here = here;
+        p.after_boot = string.starts_with(section, "self-") && section != "self-boot";
+        PARTS.push(p);
+    }
+}
+
+process stop(String why) {
+    fs.remove_directory("build\\.par-lock");
+    io.eprintln(why);
+    sys.exit(2);
+}
+
+// The bash of Git: a plain `bash` may be the one of WSL.
+process git_bash() -> String {
+    String path = sys.output("git --exec-path");
+    if (!sys.ok()) { stop("git is not in PATH"); }
+    for (Int i = 0; i < 3; i++) {
+        path = string.replace(path, "\\", "/");
+        path = string.substring(path, 0, string.find_last(path, "/"));
+    }
+    return sys.quote(path + "/bin/bash.exe");
+}
+
+const PAR = "build\\par\\";
+const BASE = "build\\par\\.base";
+
+// a copy of the repository without build\ and .git\, and with the compiler under test
+process make_base(String root) {
+    kit.copy_folder(root, BASE, "/XD ${sys.quote(root + "\\build")} ${sys.quote(root + "\\.git")}");
+    fs.make_directory(BASE + "\\build");
+    kit.copy_file("build\\asmora.exe", BASE + "\\build\\asmora.exe");
+}
+
+process start(Ptr[Part] p, String root, String bash, Int jobs) {
+    String folder = PAR + p.name;
+    p.started = sys.ticks();
+    String command;
+    if (p.here) {
+        fs.make_directory(folder);
+        command = "${sys.quote(sys.program_path())} part ${p.section} ${p.shard} ${p.shards}";
+    } else {
+        kit.copy_folder(BASE, folder, "");
+        if (p.after_boot) {
+            fs.make_directory(folder + "\\build\\self");
+            for each (file in ["stage1.exe", "stage3.exe", "asmorac.exe", "asmorac.asmo"]) {
+                kit.copy_file("${PAR}self-boot\\build\\self\\${file}", "${folder}\\build\\self\\${file}");
+            }
+        }
+        sys.set_env("SECTIONS", p.section);
+        sys.set_env("SHARD", "${p.shard}/${p.shards}");
+        sys.set_env("WORKERS", "1");
+        if (jobs > 4) { jobs = 4; }
+        sys.set_env("JOBS", "${jobs}");
+        command = bash + " tests/run_tests.sh";
+    }
+    kit.go(folder);
+    p.app = sys.execute_to(command, "${root}\\${PAR}${p.name}.log", "");
+    kit.go(root);
+}
+
+// the number behind `word` in the last line of a log, or -1
+process number_after(String log, String word) -> Int {
+    Int from = string.find_last(log, "\n") + 1;
+    String line = string.substring(log, from, string.length(log));
+    Int at = string.find(line, word);
+    if (!string.starts_with(line, "passed: ") || at < 0) { return -1; }
+    line = string.trim(string.substring(line, at + string.length(word), 100)) + " ";
+    return convert.string_to_int(string.substring(line, 0, string.find(line, " ")), -1);
+}
+
+process finish(Ptr[Part] p) {
+    String log = kit.text_of("${PAR}${p.name}.log");
+    Int code = sys.exit_code(p.app);
+    Int passed = number_after(log, "passed:");
+    Int failed = number_after(log, "failed:");
+    for each (line in collections.parts(log, "\n")) {
+        if (string.starts_with(line, "FAIL")) { io.println("[${p.name}] ${line}"); }
+    }
+    if (passed < 0 || failed < 0 || passed + failed == 0 || (failed == 0) != (code == 0)) {
+        kit.bad("[${p.name}]", "did not complete, exit ${code}");
+    }
+    if (passed > 0) { kit.PASSED += passed; }
+    if (failed > 0) { kit.FAILED += failed; }
+    io.println("${p.name}: ${passed} passed, ${failed} failed (${(sys.ticks() - p.started) / 1000} s)");
+}
+
+process wanted(String section, Int first_word) -> Bool {
+    if (sys.has_env("SKIP_SELF") && string.starts_with(section, "self-")) { return false; }
+    if (sys.argument_count() <= first_word) { return true; }
+    for (Int i = first_word; i < sys.argument_count(); i++) { if (sys.argument(i) == section) { return true; } }
+    return false;
+}
+
+process main() -> Int {
+    if (sys.argument(0) == "part") { return part(sys.argument(1)); }
+    Int jobs = convert.string_to_int(sys.argument(0), 0);
+    Int words = 1;
+    if (jobs <= 0) { jobs = sys.cpu_count(); words = 0; }
+    if (jobs > 64) { jobs = 64; }
+
+    String root = sys.current_directory();
+    if (!fs.exists("tests\\suite.asmo") || !fs.exists("build\\asmora.exe")) {
+        io.eprintln("start it in the root of the repository, after tools/build_compiler.sh");
+        return 2;
+    }
+    if (!fs.make_directory("build\\.par-lock")) {
+        io.eprintln("another run holds build\\.par-lock (remove it if none is running)");
+        return 2;
+    }
+    // never test a compiler that is older than its sources
+    String newer = sys.output("powershell.exe -NoProfile -Command \"$t = (Get-Item build/asmora.exe).LastWriteTime; (Get-ChildItem compiler, runtime -Recurse -Include *.asm, *.inc | Where-Object LastWriteTime -gt $t | Select-Object -First 1).Name\"");
+    if (!sys.ok() || newer != "") { stop("build/asmora.exe is older than ${newer}: run tools/build_compiler.sh"); }
+
+    // what others wait for and what takes long comes first
+    add("self-boot", 1, false);
+    add("cli", 8, true);
+    add("ir", 1, false);
+    add("limits", 1, true);
+    add("self-packages", 1, false);
+    add("self-dist", 1, false);
+    add("self-checks", 3, false);
+    add("self-held", 1, true);
+    add("self-build", 8, false);
+    add("self-lsp", 1, false);
+    add("self-stress", 1, false);
+    add("self-limits", 1, true);
+    add("self-diag", 6, true);
+    add("self-exec", 6, true);
+    add("self-noopt", 6, true);
+    add("self-stage1", 6, true);
+    add("irbackend", 18, true);
+    add("fixtures", 12, true);
+    collections.List[Part] waiting;
+    Bool boot = false;
+    for each (p in PARTS) { if (wanted(p.section, words)) { boot = boot || p.after_boot; } }
+    for each (p in PARTS) { if (wanted(p.section, words) || (boot && p.section == "self-boot")) { waiting.push(p); } }
+    if (waiting.len() == 0) { stop("no such section"); }
+
+    if (sys.has_env("SKIP_SELF")) { io.println("SKIP_SELF is set: the compiler written in Asmora is NOT verified"); }
+    Int began = sys.ticks();
+    sys.shell("if exist build\\par rd /s /q build\\par");
+    if (!fs.make_directory("build\\par")) { stop("cannot empty build\\par"); }
+    String bash = "";
+    for each (p in waiting) { if (!p.here && bash == "") { bash = git_bash(); make_base(root); } }
+    collections.List[Part] running;
+    Bool booted = false;
+    while (waiting.len() + running.len() > 0) {
+        Int next = 0;
+        while (next < waiting.len() && waiting[next].after_boot && !booted) { next++; }
+        if (running.len() < jobs && next < waiting.len()) {
+            Part p = waiting.remove(next);
+            start(&p, root, bash, jobs);
+            running.push(p);
+            continue;
+        }
+        for (Int i = running.len() - 1; i >= 0; i--) {
+            if (sys.running(running[i].app)) { continue; }
+            Part p = running.remove(i);
+            finish(&p);
+            if (p.section == "self-boot") { booted = true; }
+        }
+        sys.sleep(50);
+    }
+    fs.remove_directory("build\\.par-lock");
+    io.println("\npassed: ${kit.PASSED}   failed: ${kit.FAILED}   (${(sys.ticks() - began) / 1000} s)");
+    if (kit.FAILED > 0) { return 1; }
+    return 0;
+}

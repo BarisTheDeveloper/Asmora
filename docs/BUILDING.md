@@ -54,7 +54,7 @@ build/asmora.exe clean
 ## Tests
 
 ```bash
-bash tests/run_tests.sh --verbose
+bash tests/run_tests.sh
 ```
 
 `tests/run/*.asmo` are executed and their stdout compared with `*.expected`

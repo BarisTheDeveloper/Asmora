@@ -11,3 +11,5 @@ build/irlower/
 build/irshard-*/
 /toolchain.conf
 build/.asmora-artifacts.txt
+build/par/
+build/.par-lock/

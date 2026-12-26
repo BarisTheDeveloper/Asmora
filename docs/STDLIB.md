@@ -22,7 +22,7 @@ process main() -> Int {
 `std.string.trim` and, when no other import has it, `trim`. Rules:
 `LANGUAGE_SPEC.md`, section 8. `std/` must be beside the compiler or up to two
 folders above it. Every function below has a test in `tests/std/`, and
-`tools/check_stdlib_docs.sh` checks that this file lists exactly what exists.
+The test `stdlib_docs_match` (`tests/suite/cli.asmo`) checks that this file lists exactly what exists.
 
 ## Conventions
 

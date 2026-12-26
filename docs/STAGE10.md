@@ -403,10 +403,13 @@ again (315 repetitions). Its message was lost, so the cause **is not proven**.
 What was shown: both compilers failed when another process, such as a virus
 scanner, held `build\x.asm` or `build\x.obj` of the previous build for a moment;
 only the `.exe` was waited for. Both now wait up to 5 s for all three
-(`tools/test_held_files.sh`, part of the suite). If it was something else, it can
+(`held_files` in `tests/suite/cli.asmo`, part of the suite). If it was something else, it can
 come back; `tools/diff_test.sh` now reports the error text.
 
 ### The parallel runner
+
+Since December 2026 this is `tests/suite.asmo`, a program in Asmora, which also took the place of
+`tools/run_ir_tests.sh` and `tools/test_selfhost.sh`. What follows is how it was then.
 
 `tools/run_tests_parallel.sh` runs the same tests in parts, each in its own copy
 of the repository. A part must end with its totals, and they must agree with its

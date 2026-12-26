@@ -1,0 +1,132 @@
+// What the parts of the test suite share (tests/suite.asmo).
+#use std.io
+#use std.fs
+#use std.string
+#use std.sys
+#use std.collections
+
+pub const Int MINUTE = 60000;
+pub global Int PASSED = 0;
+pub global Int FAILED = 0;
+pub global String ROOT;                 // of the repository
+pub global String SEED;                 // build\asmora.exe
+pub global String STAGE1;               // the compiler written in Asmora, made by the seed,
+pub global String STAGE3;               // and made by itself
+pub global String HERE;                 // the folder of this part
+pub global Int SHARD = 0;               // this part does every SHARDS-th test, from this one
+pub global Int SHARDS = 1;
+global Int COUNTED = 0;
+
+pub process bad(String name, String why) {
+    FAILED++;
+    io.println("FAIL ${name} (${why})");
+}
+
+pub process verdict(String name, Bool good, String why) {
+    if (!good) { bad(name, why); return; }
+    PASSED++;
+    if (sys.has_env("VERBOSE")) { io.println("ok   ${name}"); }
+}
+
+pub process mine() -> Bool {
+    COUNTED++;
+    return (COUNTED - 1) % SHARDS == SHARD;
+}
+
+// ---------------------------------------------------------------- texts and files ---
+
+// without CR, so that a checkout with CR LF does not fail, and without line ends at the end
+pub process plain(String s) -> String {
+    String t = string.replace(s, "\r", "");
+    Int n = string.length(t);
+    while (n > 0 && string.byte_at(t, n - 1) == 10) { n--; }
+    return string.substring(t, 0, n);
+}
+
+pub process text_of(String path) -> String { return plain(fs.read_file(path)); }
+
+// s without its first `count` lines, or only those
+pub process after_lines(String s, Int count) -> String {
+    Int from = 0;
+    for (Int i = 0; i < count; i++) {
+        Int end = string.find_from(s, "\n", from);
+        if (end < 0) { return ""; }
+        from = end + 1;
+    }
+    return string.substring(s, from, string.length(s));
+}
+
+pub process first_lines(String s, Int count) -> String {
+    Int from = 0;
+    for (Int i = 0; i < count; i++) {
+        Int end = string.find_from(s, "\n", from);
+        if (end < 0) { return s; }
+        from = end + 1;
+    }
+    return plain(string.substring(s, 0, from));
+}
+
+// where they part, for the message of a failure
+pub process difference(String got, String want) -> String {
+    let a = collections.parts(got, "\n");
+    let b = collections.parts(want, "\n");
+    Int i = 0;
+    while (i < a.len() && i < b.len() && a[i] == b[i]) { i++; }
+    String left = "nothing";
+    String right = "nothing";
+    if (i < a.len()) { left = "'" + string.substring(a[i], 0, 200) + "'"; }
+    if (i < b.len()) { right = "'" + string.substring(b[i], 0, 200) + "'"; }
+    return "line ${i + 1}: got ${left}, expected ${right}";
+}
+
+// ---------------------------------------------------------------- running things ---
+
+pub global Int CODE = 0;                    // of the last command, -1 if it took too long
+pub global String OUT;
+pub global String ERR;
+
+pub process go(String folder) {
+    if (sys.change_directory(folder)) { return; }
+    io.eprintln("no folder ${folder}");
+    sys.exit(2);
+}
+
+pub process run(String command) {
+    sys.Result r = sys.capture(command, 2 * MINUTE);
+    CODE = r.code;
+    OUT = plain(r.out);
+    ERR = plain(r.err);
+}
+
+// Output and errors in one text, in the order in which they were written.
+pub process run_together(String command) {
+    String file = HERE + "\\together.txt";
+    sys.App app = sys.execute_to(command, file, "");
+    CODE = -1;
+    if (sys.wait_for(app, 5 * MINUTE)) { CODE = sys.exit_code(app); } else { sys.stop(app); }
+    OUT = plain(fs.read_file(file));
+    ERR = "";
+}
+
+// Fixtures of different folders may have the same name, and the compiler does not give
+// the output of one source to another.
+pub process fresh(String name) {
+    fs.remove_file("build\\${name}.owner");
+    fs.remove_file("build\\${name}.exe");
+}
+
+pub process die(String why) {
+    io.eprintln(why);
+    sys.exit(2);
+}
+
+pub process copy_folder(String from, String to, String options) {
+    // 8 and above are errors, below it says what was copied
+    sys.Result r = sys.capture("robocopy ${sys.quote(from)} ${sys.quote(to)} /E /MT:8 /R:2 /W:1 /NFL /NDL /NJH /NJS /NP ${options}", 5 * MINUTE);
+    if (r.code < 0 || r.code >= 8) { die("cannot copy ${from} to ${to}: ${r.out}"); }
+}
+
+pub process copy_file(String from, String to) {
+    String data = fs.read_file(from);
+    if (!fs.ok() || !fs.write_file(to, data)) { die("cannot copy ${from} to ${to}"); }
+}

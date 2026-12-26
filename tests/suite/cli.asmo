@@ -1,0 +1,1014 @@
+// The command line of build/asmora.exe: arguments, file names, limits, `clean`, encodings of
+// a source, where files are looked for, builds at the same time. A section of tests/suite.asmo.
+//
+// Most tests have an empty folder of their own outside the repository, FD, with a copy of the
+// compiler: there is no build\ in it, and no std\ above it.
+#use std.io
+#use std.fs
+#use std.string
+#use std.sys
+#use std.convert
+#use std.collections
+#use "kit.asmo"
+
+process __list(String directory) -> String;
+process __sb_reset(Int h);
+process __sb_putc(Int h, Int byte);
+process __sb_str(Int h) -> String;
+
+global String FD;                       // the folder of the test
+global String ALL;                      // where these folders are
+global String WRONG = "";               // what the test that runs has found so far
+global Int STEP = 0;
+
+// ---------------------------------------------------------------- one test ---
+
+process q(String s) -> String { return sys.quote(s); }
+
+process must(Bool good) {
+    STEP++;
+    if (!good && WRONG == "") { WRONG = "step ${STEP}: exit ${kit.CODE}: ${string.substring(kit.OUT + kit.ERR, 0, 400)}"; }
+}
+
+process done(String name) {
+    kit.verdict("cli/" + name, WRONG == "", WRONG);
+    WRONG = "";
+    STEP = 0;
+}
+
+process has(String part) -> Bool { return string.contains(kit.OUT, part); }
+
+// Did the last command end so and write this?
+process want(Int code, String part) { must(kit.CODE == code && has(part)); }
+
+process put(String name, String text) {
+    if (!fs.write_file(FD + "\\" + name, text)) { kit.bad("cli/" + name, "cannot write it"); }
+}
+
+process at(String name) -> String { return FD + "\\" + name; }
+process folder(String name) { fs.make_directory(at(name)); }
+process there(String name) -> Bool { return fs.exists(at(name)); }
+
+process says(String text) -> String { return "process main() -> Void { io.println(\"${text}\"); }\n"; }
+
+// A new folder with a compiler of its own.
+process fresh(String name) {
+    FD = "${ALL}\\${name}";
+    fs.make_directory(FD);
+    folder("runtime");
+    kit.copy_file(kit.SEED, at("asmora.exe"));
+    kit.copy_file(kit.ROOT + "\\runtime\\runtime.obj", at("runtime\\runtime.obj"));
+    String conf = "";
+    for each (line in collections.parts(kit.text_of(kit.ROOT + "\\toolchain.conf"), "\n")) {
+        if (!string.starts_with(line, "runtime=")) { conf += line + "\n"; }
+    }
+    put("toolchain.conf", conf + "runtime=runtime\\runtime.obj\n");
+    put("p.asmo", says("fresh"));
+    kit.go(FD);
+}
+
+process asmora(String arguments) { kit.run_together("${q(at("asmora.exe"))} ${arguments}"); }
+
+process count_lines(String start) -> Int {
+    Int n = 0;
+    for each (line in collections.parts(kit.OUT, "\n")) { if (string.starts_with(line, start)) { n++; } }
+    return n;
+}
+
+process has_line(String line) { must(string.contains("\n${kit.OUT}\n", "\n${line}\n")); }
+
+process bytes(collections.List[Int] codes) -> String {
+    __sb_reset(5);
+    for each (code in codes) { __sb_putc(5, code); }
+    return __sb_str(5);
+}
+
+// "255 254 0" as three bytes
+process raw(String numbers) -> String {
+    collections.List[Int] codes;
+    for each (n in collections.parts(numbers, " ")) { codes.push(convert.string_to_int(n, 0)); }
+    return bytes(codes);
+}
+
+// ---------------------------------------------------------------- arguments and names ---
+
+const TMP = "build/cli_tmp/";
+
+process cli(String name, Int code, String part, String arguments) {
+    kit.run_together("${q(kit.SEED)} ${arguments}");
+    want(code, part);
+    done(name);
+}
+
+process flags(Int count) -> String {
+    String all = "";
+    for (Int i = 0; i < count; i++) { all += "--j${i} "; }
+    return all;
+}
+
+process tmp(String name, String text) { put("build\\cli_tmp\\" + name, text); }
+process size_of(String path) -> Int { return string.length(fs.read_file(at(path))); }
+
+// in the folder of this part, with the compiler of the repository
+process in_place() {
+    FD = kit.HERE;
+    kit.go(FD);
+    folder("build");
+    folder("build\\cli_tmp");
+    tmp("cli_ok.asmo", says("ok"));
+}
+
+process argument_tests() {
+    in_place();
+    cli("args_0", 2, "usage:", "");
+    // no file named: main.asmo of the current folder, else src\main.asmo
+    folder("build\\cli_tmp\\here"); folder("build\\cli_tmp\\below"); folder("build\\cli_tmp\\below\\src");
+    tmp("here\\main.asmo", says("found_here"));
+    tmp("below\\src\\main.asmo", says("found_below"));
+    for each (place in ["here", "below"]) {
+        kit.go(at("build\\cli_tmp\\" + place));
+        kit.run_together("${q(kit.SEED)} run");
+        want(0, "");
+        has_line("found_" + place);
+        done("default_main_" + place);
+    }
+    kit.go(FD);
+    cli("args_1", 0, "asmora ${kit.text_of(kit.ROOT + "\\VERSION")} ", "version");
+    // at most 64 behind the name of the program
+    String ok = TMP + "cli_ok.asmo";
+    cli("args_typical", 0, "ok: ", "check ${ok}");
+    cli("args_64", 0, "ok: ", "check ${flags(62)}${ok}");
+    cli("args_65", 2, "too many arguments (max 64)", "check ${flags(63)}${ok}");
+    cli("args_300", 2, "too many arguments (max 64)", "check ${flags(298)}${ok}");
+    cli("args_65_build", 2, "too many arguments (max 64)", "build ${ok} ${flags(63)}");
+    must(!there("build\\cli_ok.exe") && !there("build\\cli_ok.asm") && !there("build\\cli_ok.obj"));
+    done("args_65_nothing_built");
+
+    // the flag at place 64 counts too: a release object has no debug information
+    cli("mode_debug", 0, "built ", "build ${ok}");
+    Int debug = size_of("build\\cli_ok.obj");
+    cli("mode_release", 0, "built ", "build ${ok} --release");
+    Int release = size_of("build\\cli_ok.obj");
+    cli("flag_at_64", 0, "built ", "build ${ok} ${flags(61)}--release");
+    must(size_of("build\\cli_ok.obj") == release && release != debug && release > 0);
+    done("flag_at_64_honoured");
+
+    folder("build\\cli_tmp\\dir with space");
+    tmp("dir with space\\cli_sp ace.asmo", says("spaced"));
+    String space = q(TMP + "dir with space/cli_sp ace.asmo");
+    cli("space_check", 0, "ok: ", "check ${space}");
+    cli("space_run", 0, "spaced", "run ${space}");
+    cli("space_release", 0, "spaced", "run --release ${space}");
+    must(there("build\\cli_sp ace.exe"));
+    done("space_exe");
+}
+
+process main_of(String head, Int count, String line, String end) -> String {
+    return "process main() -> Int {\n${head}${string.repeat(line, count)}${end}    return 0;\n}\n";
+}
+
+const IR_TAG = "generated by the Asmora IR backend";
+
+process backend_tests() {
+    in_place();
+    // the IR backend is the default, --ast selects the old one, and neither falls back
+    tmp("cli_ir.asmo", says("viair"));
+    String ir = TMP + "cli_ir.asmo";
+    cli("ir_build", 0, "(ir backend)", "build --ir ${ir}");
+    must(string.contains(fs.read_file("build\\cli_ir.asm"), IR_TAG));
+    done("ir_build_tagged");
+    cli("ir_run", 0, "viair", "run --ir ${ir}");
+    cli("ir_run_release", 0, "viair", "run --ir --release ${ir}");
+    cli("ir_check", 0, "ok: ", "check --ir ${ir}");
+    cli("ir_default_tagged", 0, "(ir backend)", "build ${ir}");
+    must(string.contains(fs.read_file("build\\cli_ir.asm"), IR_TAG));
+    done("ir_default_is_ir");
+    cli("ast_build", 0, "(ast backend)", "build --ast ${ir}");
+    must(there("build\\cli_ir.asm") && !string.contains(fs.read_file("build\\cli_ir.asm"), IR_TAG));
+    done("ast_not_ir");
+    cli("ast_run", 0, "viair", "run --ast ${ir}");
+    cli("ast_check", 0, "ok: ", "check --ast ${ir}");
+    cli("ast_not_for_clean", 2, "--ast", "clean --ast");
+    cli("ir_not_for_clean", 2, "--ir", "clean --ir");
+    cli("ir_not_for_explain", 2, "--ir", "explain E0101 --ir");
+}
+
+process large_function_tests() {
+    in_place();
+    String b = "    Bool b = true;\n";
+    // 8188 variables and 8 temporaries of &&, an old limit
+    collections.List[String] lines;
+    for (Int i = 1; i <= 8188; i++) { lines.push("    Int _v${i};\n"); }
+    tmp("cli_ovr.asmo", main_of(b + collections.joined(&lines, ""), 8, "    b = b && b;\n", "    io.println(b);\n"));
+    cli("ir_locals_over_old_limit", 0, "true", "run --ir ${TMP}cli_ovr.asmo");
+    // more locals in one function than the IR has room for: every && makes one
+    String hundred = "    b = b${string.repeat(" && b", 100)};\n";
+    String big = TMP + "cli_big.asmo";
+    tmp("cli_big.asmo", says("small"));
+    cli("ir_big_small_ok", 0, "built ", "build ${big}");
+    must(there("build\\cli_big.exe"));
+    done("ir_big_ast_exe");
+    tmp("cli_big.asmo", main_of(b, 1400, hundred, ""));
+    cli("ir_big_fails", 1, "error: ir backend: builder-limit at line 1313 column 9", "build --ir ${big}");
+    must(!there("build\\cli_big.exe"));
+    done("ir_big_no_stale_exe");
+    cli("ir_big_check_fails", 1, "error: ir backend: builder-limit", "check --ir ${big}");
+    // about 5 MB of text for NASM, which is given to it without -g (with it, it took minutes)
+    tmp("cli_text.asmo", main_of(b, 300, hundred, "    io.println(b);\n"));
+    cli("ir_text_5mb_run", 0, "true", "run --ir ${TMP}cli_text.asmo");
+    must(size_of("build\\cli_text.asm") > 4000000);
+    done("ir_text_5mb_size");
+}
+
+process program_says(String path) -> String {
+    kit.run(q(path));
+    return kit.OUT;
+}
+
+process name_tests() {
+    in_place();
+    // only one .asmo at the end is left out; other names are refused, never made the same
+    tmp("cli_dot.asmo", says("plain"));
+    tmp("cli_dot.b.asmo", says("dotted"));
+    tmp("cli_dot.asmo.asmo", says("doubled"));
+    tmp("cli_up.ASMO", says("upper"));
+    cli("dot_plain", 0, "built ", "build ${TMP}cli_dot.asmo");
+    cli("dot_b", 0, "built ", "build ${TMP}cli_dot.b.asmo");
+    cli("dot_doubled", 0, "built ", "build ${TMP}cli_dot.asmo.asmo");
+    must(program_says("build\\cli_dot.exe") == "plain");
+    must(program_says("build\\cli_dot.b.exe") == "dotted");
+    must(program_says("build\\cli_dot.asmo.exe") == "doubled");
+    done("dot_outputs_distinct");
+    cli("upper_ext", 0, "upper", "run ${TMP}cli_up.ASMO");
+    tmp("cli_zz1", says("one"));
+    tmp("cli_zz2", says("two"));
+    cli("noext_build", 2, "must be <name>.asmo", "build ${TMP}cli_zz1");
+    cli("noext_run", 2, "must be <name>.asmo", "run ${TMP}cli_zz2");
+    cli("noext_check", 0, "ok: ", "check ${TMP}cli_zz1");
+    cli("other_ext", 2, "must be <name>.asmo", "build ${TMP}cli_zz.txt");
+    cli("bare_ext", 2, "must be <name>.asmo", "build ${TMP}.asmo");
+    must(!there("build\\cli.exe") && !there("build\\cli_zz1.exe") && !there("build\\cli_zz2.exe"));
+    done("noext_nothing_built");
+
+    // names too long for an output are errors and are never cut, also where the full path
+    // has more than 259 characters (tests/build/long_paths.asmo)
+    String long = "cli_" + string.repeat("0", 196);
+    put("build\\${long}.asmo", says("long200"));
+    put("build\\${long}1.asmo", says("long201"));
+    cli("name_200", 0, "long200", "run build/${long}.asmo");
+    cli("name_201", 2, "file name too long", "build build/${long}1.asmo");
+    kit.copy_file(at("build\\${long}.exe"), at("build\\cli_n200.exe"));
+    must(program_says("build\\cli_n200.exe") == "long200");
+    done("name_200_not_overwritten");
+    cli("path_1000", 1, "cannot read source file", "check ${string.repeat("0", 1001)}.asmo");
+}
+
+process many_errors(String name, String line, Int count, Int reported, Bool notice) {
+    String file = "cli_" + name;
+    collections.List[String] lines;
+    for (Int i = 0; i < count; i++) { lines.push(string.replace(line, "#", "${i}")); }
+    tmp(file + ".asmo", "process main() -> Void {\n${collections.joined(&lines, "")}}\n");
+    for each (mode in ["check", "build"]) {
+        kit.run_together("${q(kit.SEED)} ${mode} ${TMP}${file}.asmo");
+        want(1, "due to ${reported} previous error");
+        must(count_lines("error[") == reported);
+        must(has("parsing stopped after 20 syntax errors") == notice);
+        must(!there("build\\${file}.exe"));
+    }
+    done(name);
+}
+
+process error_count_tests() {
+    in_place();
+    // the parser stops after 20 errors and says so
+    String syntax = " Int a# = ;\n";
+    many_errors("syntax_1", syntax, 1, 1, false);
+    many_errors("syntax_19", syntax, 19, 19, false);
+    many_errors("syntax_20", syntax, 20, 20, true);
+    many_errors("syntax_21", syntax, 21, 20, true);
+    many_errors("syntax_100", syntax, 100, 20, true);
+    many_errors("type_256", " Int _a# = true;\n", 256, 256, false);
+    many_errors("type_512", " Int _a# = true;\n", 512, 512, false);
+}
+
+// ---------------------------------------------------------------- build\ and clean ---
+
+const LIST = "build\\.asmora-artifacts.txt";
+
+process build_folder_tests() {
+    fresh("mkdir_missing");
+    asmora("run p.asmo"); want(0, "fresh");
+    must(there("build\\p.exe"));
+    done("build_dir_created");
+    fresh("mkdir_file");
+    put("build", "keep\n");
+    asmora("build p.asmo"); want(3, "cannot create the 'build' directory");
+    must(!has("NASM failed") && fs.read_file(at("build")) == "keep\n");
+    done("build_is_a_file");
+}
+
+process clean_tests() {
+    fresh("clean_crlf");
+    asmora("build p.asmo"); want(0, "");
+    put(LIST, string.replace(kit.text_of(at(LIST)) + "\n", "\n", "\r\n"));
+    asmora("clean"); want(0, "cleaned Asmora artifacts");
+    must(!there("build\\p.exe") && !there("build\\p.obj") && !there("build\\p.asm") && !there(LIST));
+    done("clean_crlf_manifest");
+
+    fresh("clean_outside");
+    folder("build"); folder("build\\sub");
+    for each (file in ["victim.txt", "build\\sub\\deep.txt", "build\\own.txt"]) { put(file, "v\n"); }
+    put(LIST, "victim.txt\nbuild\\..\\victim.txt\nbuild/../victim.txt\n${at("victim.txt")}\nbuild\\sub\\deep.txt\nbuild\\..\nbuild\\own.txt\n");
+    asmora("clean"); want(0, "warning: clean skipped");
+    must(there("victim.txt") && there("build\\sub\\deep.txt") && !there("build\\own.txt"));
+    must(string.count(kit.OUT, "warning: clean skipped") == 6);
+    done("clean_only_inside_build");
+
+    fresh("clean_dups");
+    asmora("build p.asmo"); want(0, "");
+    asmora("build p.asmo"); want(0, "");
+    must(string.count(fs.read_file(at(LIST)), "\n") == 3);
+    put("r.asmo", "process main() -> Void { }\n");
+    asmora("build r.asmo"); want(0, "");
+    asmora("build p.asmo"); want(0, "");
+    must(string.count(fs.read_file(at(LIST)), "\n") == 6);
+    done("manifest_no_duplicates");
+
+    fresh("clean_fail");
+    folder("build"); folder("build\\stuck.exe");        // a folder cannot be deleted as a file
+    put(LIST, "build\\stuck.exe\n");
+    asmora("clean"); want(1, "could not delete");
+    must(!has("cleaned Asmora artifacts") && there(LIST));
+    done("clean_reports_failure");
+
+    fresh("clean_args");
+    asmora("build p.asmo"); want(0, "");
+    for each (word in ["--dry-run", "-n", "p.asmo"]) { asmora("clean " + word); want(2, "error: "); }
+    must(there("build\\p.exe") && there(LIST));
+    done("clean_refuses_arguments");
+}
+
+// ---------------------------------------------------------------- toolchain.conf ---
+
+process setting(String conf, String name) -> String {
+    for each (line in collections.parts(conf, "\n")) {
+        if (string.starts_with(line, name + "=")) { return string.substring(line, string.length(name) + 1, string.length(line)); }
+    }
+    return "";
+}
+
+// The command for the linker may have 8190 bytes. One long folder in libs= makes it as long
+// as the test needs it.
+process command_length(String conf, Int before, Int length, Int code, String part) {
+    String libs = setting(conf, "libs");
+    String long = string.repeat("Z", length - before);
+    String more = libs + ";" + long;
+    if (libs == "") { more = long; }    // none are there with asmora-link
+    put("toolchain.conf", string.replace(conf, "libs=" + libs + "\n", "libs=" + more + "\n"));
+    asmora("build p.asmo"); want(code, part);
+    done("cmd_len_${length}");
+}
+
+process configuration_tests() {
+    fresh("conf_bom");
+    put("toolchain.conf", raw("239 187 191") + fs.read_file(at("toolchain.conf")));
+    asmora("run p.asmo"); want(0, "fresh");
+    done("toolchain_conf_bom");
+
+    fresh("cmd_limit");
+    String conf = fs.read_file(at("toolchain.conf"));
+    String libs = setting(conf, "libs");
+    String command = q(setting(conf, "link")) + " /NOLOGO /STACK:67108864 /SUBSYSTEM:CONSOLE /ENTRY:asmora_entry /NODEFAULTLIB kernel32.lib "
+        + "\"${FD}\\runtime\\runtime.obj\" \"build\\p.obj\" /OUT:\"build\\p.exe\"";
+    Int length = string.length(command);
+    if (libs != "") { for each (dir in collections.parts(libs, ";")) { length += string.length(dir) + 12; } }     //  /LIBPATH:""
+    length += 12;
+    String refused = "command line too long (max 8190 bytes)";
+    command_length(conf, length, 8189, 0, "built ");
+    command_length(conf, length, 8190, 0, "built ");
+    command_length(conf, length, 8191, 3, refused);
+    command_length(conf, length, 12000, 3, refused);
+}
+
+// ---------------------------------------------------------------- words behind a command ---
+
+process word_tests() {
+    fresh("explain");
+    asmora("explain E0101"); want(0, "E0101: ");
+    for each (code in ["\"\"", "E", "E01", "E010", "E01011", "e0101"]) { asmora("explain " + code); want(2, "no such diagnostic code"); }
+    done("explain_exact");
+
+    fresh("tokens");
+    put("t.asmo", "x 12 1.5 \"ab\" 'c' ;");
+    asmora("tokens t.asmo");
+    must(kit.CODE == 0 && kit.OUT == "1:1 identifier x\n1:3 integer literal 12\n1:6 float literal\n1:10 string literal ab\n1:15 char literal\n1:19 punctuation\n1:20 end of file");
+    done("token_names");
+
+    fresh("partial_quote");             // "my dir"\q.asmo is one path
+    folder("my dir");
+    put("my dir\\q.asmo", says("fresh"));
+    asmora("check \"my dir\"\\q.asmo"); want(0, "ok: my dir\\q.asmo");
+    done("partial_quoting");
+
+    fresh("flags_bad");
+    put("o.asmo", says("fresh"));
+    for each (line in ["build --release --ultra p.asmo", "build --debug --release p.asmo", "run --ultra --debug p.asmo",
+            "build p.asmo o.asmo", "run p.asmo o.asmo", "check p.asmo o.asmo", "build -r p.asmo", "check -r", "run --release p.asmo x"]) {
+        asmora(line); want(2, "error: ");
+    }
+    must(!there("build"));
+    for each (line in ["check --release p.asmo", "check --ultra p.asmo", "tokens --release p.asmo", "tokens --x p.asmo",
+            "version --x", "version x", "help x", "explain E0101 E0102", "tokens p.asmo o.asmo"]) {
+        asmora(line); want(2, "error: ");
+    }
+    done("args_refused");
+    fresh("flags_good");
+    for each (line in ["build --release --release p.asmo", "build --debug p.asmo", "build --ultra p.asmo --ultra", "run --release p.asmo",
+            "version", "help", "explain", "explain E0101", "tokens p.asmo"]) {
+        asmora(line); want(0, "");
+    }
+    done("args_accepted");
+}
+
+process unknown_flag_tests() {
+    fresh("enc_flags");
+    put("e.asmo", says("f"));
+    String compiler = q(at("asmora.exe"));
+    for each (flag in ["--relese", "--Release", "--"]) {
+        for each (mode in ["check", "build", "run"]) {
+            kit.run("${compiler} ${mode} ${flag} e.asmo");
+            must(kit.CODE == 0 && !has("warning") && kit.ERR == "warning: unknown flag '${flag}' ignored");
+        }
+        done("unknown_flag_warns_" + string.substring(flag, 2, 20));
+    }
+    for each (line in ["check", "build", "build --debug", "build --release", "build --ultra", "run --release"]) {
+        kit.run("${compiler} ${line} e.asmo");
+        must(kit.CODE == 0 && kit.ERR == "");
+    }
+    done("known_flags_silent");
+    // the warning never changes the outcome
+    put("bad.asmo", "process main() -> Void { nope(); }\n");
+    for each (mode in ["check", "build", "run"]) {
+        asmora("${mode} --relese bad.asmo");
+        want(1, "warning: unknown flag '--relese' ignored");
+        want(1, "error[E");
+    }
+    must(!there("build\\bad.exe"));
+    done("unknown_flag_keeps_compile_error");
+    put("dz.asmo", "process main() -> Void { Int z = 0; io.println(1 / z); }\n");
+    asmora("run --release=1 dz.asmo"); want(101, "warning: unknown flag '--release=1' ignored");
+    done("unknown_flag_keeps_exit_status");
+    asmora("check --one --two e.asmo");
+    want(0, "warning: unknown flag '--one' ignored");
+    want(0, "warning: unknown flag '--two' ignored");
+    done("unknown_flags_each_named");
+}
+
+// ---------------------------------------------------------------- names in any script ---
+
+const S_CEDILLA = "ş";                  // Windows makes an "s" of it in code page 1252
+const SMILE = "😀";                      // in no code page
+
+process script_tests() {
+    // s.asmo is right, and the names that look like it have an error in them
+    fresh("non_ansi");
+    put("s.asmo", says("plain"));
+    for each (name in [S_CEDILLA, SMILE]) { put(name + ".asmo", "process main() -> Void { nope(); }\n"); }
+    for each (mode in ["check", "build", "run"]) {
+        for each (name in [S_CEDILLA, SMILE]) {
+            asmora("${mode} ${name}.asmo");
+            want(1, "undefined function");
+            want(1, "--> ${name}.asmo:1:");
+            must(!has("ok: s.asmo") && !has("built ") && !has("plain"));
+        }
+    }
+    must(!there("build\\s.exe") && !there("build\\${S_CEDILLA}.exe") && !there("build\\${SMILE}.exe"));
+    done("name_not_in_code_page");
+
+    fresh("any_name");
+    String dir = S_CEDILLA + SMILE;
+    folder(dir);
+    String[3] names = [S_CEDILLA, SMILE, "a" + S_CEDILLA];
+    for each (name in names) { put("${dir}\\${name}.asmo", says("fresh")); }
+    put("${dir}\\b${S_CEDILLA}.asmo", says("another"));
+    for each (name in names) {
+        asmora("run ${dir}/${name}.asmo"); want(0, "fresh");
+        must(there("build\\${name}.exe"));
+    }
+    asmora("run ${dir}/b${S_CEDILLA}.asmo"); want(0, "another");
+    asmora("run ${dir}/a${S_CEDILLA}.asmo"); want(0, "fresh");
+    asmora("clean"); want(0, "");
+    for each (name in collections.parts(__list(at("build")), "\n")) {
+        must(!string.ends_with(name, ".exe") && !string.ends_with(name, ".asm") && !string.ends_with(name, ".obj"));
+    }
+    done("any_name");
+
+    fresh("ansi_name");
+    put("é.asmo", says("fresh"));
+    asmora("run é.asmo"); want(0, "fresh");
+    done("name_in_code_page");
+}
+
+// ---------------------------------------------------------------- whose output is it ---
+
+process owner_tests() {
+    fresh("collide");
+    folder("a"); folder("b");
+    put("a\\x.asmo", says("from-a"));
+    put("b\\x.asmo", says("from-b"));
+    asmora("build a/x.asmo"); want(0, "");
+    String exe = fs.read_file(at("build\\x.exe"));
+    String code = fs.read_file(at("build\\x.asm"));
+    for each (mode in ["build", "run"]) {
+        asmora(mode + " b/x.asmo"); want(2, "belongs to another source");
+        must(has("\\a\\x.asmo") && has("\\b\\x.asmo") && has("asmora clean"));
+    }
+    must(exe != "" && fs.read_file(at("build\\x.exe")) == exe && fs.read_file(at("build\\x.asm")) == code);
+    done("output_collision_refused");
+    asmora("build A/X.asmo"); want(0, "");          // the same file
+    asmora("build ${q(at("a\\x.asmo"))}"); want(0, "");
+    asmora("check b/x.asmo"); want(0, "");          // writes nothing
+    done("output_same_source");
+    asmora("clean"); want(0, "cleaned Asmora artifacts");
+    must(!there("build\\x.owner"));
+    asmora("build b/x.asmo"); want(0, "built ");
+    done("output_owner_cleaned");
+    fs.remove_file(at("b\\x.asmo"));
+    asmora("run a/x.asmo"); want(0, "from-a");
+    done("output_takeover_when_gone");
+    for each (junk, i in ["", "\n", "garbage", raw("0 1 2"), "q.asmo", string.repeat("0", 2000)]) {
+        put("b\\j${i}.asmo", says("junk${i}"));
+        put("build\\j${i}.owner", junk);
+        asmora("run b/j${i}.asmo"); want(0, "junk${i}");
+    }
+    done("output_owner_corrupt");
+}
+
+process identifier_tests() {
+    fresh("ident_ok");
+    String n = string.repeat("a", 999);
+    put("i.asmo", "global Int ${n}g = 40;\nprocess ${n}f() -> Int { return 2; }\nprocess main() -> Void { Int ${n}v = ${n}g + ${n}f(); io.println(${n}v); }\n");
+    asmora("check i.asmo"); want(0, "ok: ");
+    asmora("run i.asmo"); want(0, "42");
+    done("identifier_1000");
+    for each (length in [1001, 5000]) {
+        fresh("ident_${length}");
+        n = string.repeat("a", length - 1);
+        put("i.asmo", "process ${n}b() -> Int { return 1; }\nprocess ${n}c() -> Int { return 2; }\nprocess main() -> Void { io.println(${n}b() + ${n}c()); }\n");
+        for each (mode in ["check", "build"]) {
+            asmora(mode + " i.asmo");
+            want(1, "identifier is too long");
+            want(1, "--> i.asmo:1:9");
+            want(1, "E0203");
+        }
+        must(!there("build\\i.exe"));
+        done("identifier_${length}");
+    }
+}
+
+// ---------------------------------------------------------------- bytes of a source ---
+
+process source(String text) { put("e.asmo", text); }
+
+// `check` and `build` refuse e.asmo, and each says all of this (one per line)
+process refused(String parts) {
+    for each (mode in ["check", "build"]) {
+        asmora(mode + " e.asmo");
+        for each (part in collections.parts(parts, "\n")) { want(1, part); }
+    }
+}
+
+process prints(String text) {
+    asmora("run e.asmo");
+    must(kit.CODE == 0 && kit.after_lines(kit.OUT, 1) == text);
+}
+
+process one_error() { must(count_lines("error[") == 1); }
+
+process line_end_tests() {
+    fresh("enc_cr");
+    source("process main() -> Void {\n  io.println(\"A\");\n  // note\r  io.println(\"B\");\n}\n");
+    prints("A\nB");
+    source("process main() -> Void {\r  // one\r  io.println(\"A\"); // two\r  io.println(\"B\");\r}\r");
+    prints("A\nB");
+    done("comment_ends_at_cr");
+    source("process main() -> Void {\r  // c\r  Int _x = zz;\r}\r");
+    refused("--> e.asmo:3:12");
+    has_line(" 3 |   Int _x = zz;");
+    source("process main() -> Void {\r\n  // c\r\n  Int _x = zz;\r\n}\r\n");
+    refused("--> e.asmo:3:12");
+    source("/* a\r b\r\n c\n */\rprocess main() -> Void {\r  Int _x = zz;\r}\r");
+    refused("--> e.asmo:6:12");
+    done("cr_line_numbers");
+    source("process main() -> Void {\r  io.println(\"a\r  io.println(\"b\");\r}\r");
+    refused("E0002\n--> e.asmo:2:14");
+    source("process main() -> Void {\n  io.println(\"a\\\r\");\n}\n");
+    refused("E0002\n--> e.asmo:2:14");
+    done("string_stops_at_cr");
+
+    fresh("enc_comment");
+    source("/* never closed\n");
+    refused("E0003\n--> e.asmo:1:1");
+    source("process main() -> Void {\n\n\n  Int a = 1;\n\n\n\n  /* oops\n}\n");
+    refused("E0003\n--> e.asmo:8:3");
+    source("process main() -> Void { }\r\n\r\n  x /* never\r\nclosed\r\n");
+    refused("E0003\n--> e.asmo:3:5");
+    one_error();
+    done("block_comment_location");
+
+    fresh("enc_char");
+    for each (end in ["\n", "\r", "\r\n"]) {
+        source("process main() -> Void {\n  Char c = '${end}';\n  io.print(c);\n}\n");
+        refused("E0002\n--> e.asmo:2:12");
+        one_error();
+    }
+    source("process main() -> Void {\n  Char c = '\\n';\n  io.print(c);\n  Int _y = zz;\n}\n");
+    refused("--> e.asmo:4:12");
+    done("char_raw_newline");
+}
+
+process encoding_tests() {
+    String wrong = "process main() -> Void { Int _x = zz; }";
+    fresh("enc_bom");
+    source(raw("239 187 191") + says("bom"));
+    prints("bom");
+    source(raw("239 187 191") + wrong + "\n");
+    refused("--> e.asmo:1:35");
+    has_line(" 1 | " + wrong);
+    one_error();
+    done("utf8_bom");
+    for each (start in ["255 254 112 0 114 0 10 0", "254 255 0 112 0 114 0 10", "255 254"]) {
+        source(raw(start));
+        refused("must be UTF-8\n--> e.asmo:1:1\ndue to 1 previous error");
+        one_error();
+    }
+    done("utf16_bom");
+
+    fresh("enc_caret");
+    source("process main() -> Void {\r\n\t\tInt _x = zz;\r\n}\r\n");
+    refused("--> e.asmo:2:12");
+    has_line("   | \t\t         ^^ not found in this scope");
+    done("caret_tabs");
+    source("process main() -> Void {\n  /* é€😀 */ Int _x = zz;\n}\n");
+    refused("--> e.asmo:2:22");
+    has_line("   |                      ^^ not found in this scope");
+    source("process main() -> Void {\n  Int _x = \"ééé\";\n}\n");
+    asmora("check e.asmo"); want(1, "E0101");
+    must(string.contains(kit.OUT + "\n", "\n   |            ^^^^^ ") || string.contains(kit.OUT + "\n", "\n   |            ^^^^^\n"));
+    done("caret_utf8");
+}
+
+process lexer_error_tests() {
+    fresh("enc_flood");
+    String note = "lexing stopped after 100 errors";
+    for each (n in [99, 100, 101, 5000]) {
+        source("process main() -> Void { }\n${string.repeat("@", n)}\n");
+        if (n < 100) {
+            refused("due to ${n} previous errors");
+            must(count_lines("error[") == n && !has(note));
+        } else {
+            refused(note + "\ndue to 100 previous errors");
+            must(count_lines("error[") == 100);
+        }
+        done("lexer_errors_${n}");
+    }
+    source("process main() -> Void { io.println(\"${string.repeat("\\q", 500)}\"); }\n");
+    refused(note + "\ndue to 100 previous errors");
+    must(count_lines("error[") == 100 && !there("build\\e.exe"));
+    done("lexer_errors_in_one_literal");
+}
+
+// ---------------------------------------------------------------- consoles ---
+
+process console(String keys, String program, String argument) -> String {
+    String screen = at("build\\cli_screen.txt");
+    fs.remove_file(screen);
+    kit.run("powershell.exe -NoProfile -ExecutionPolicy Bypass -File ${q(kit.ROOT + "\\tests\\console.ps1")} ${q(screen)} ${q(keys)} ${q(program)} ${q(argument)}");
+    kit.OUT = kit.text_of(screen);
+    return kit.OUT;
+}
+
+process console_tests() {
+    in_place();
+    String input = kit.ROOT + "\\tests\\std\\input\\";
+    // text outside ASCII in a console, whatever its code page
+    kit.run_together("${q(kit.SEED)} build ${q(input + "console_text.asmo")}"); want(0, "");
+    String screen = kit.text_of(input + "console_text.screen");
+    must(screen != "" && console("Barış 😀 é€||^|", at("build\\console_text.exe"), "") == screen);
+    done("console_text");
+    must(console("", kit.SEED, "check no_ş.asmo") == "error: cannot read source file: no_ş.asmo");
+    done("console_message");
+    kit.run_together("${q(kit.SEED)} run ${q(input + "std_sys_many.asmo")}");
+    must(string.replace(kit.after_lines(kit.OUT, 1), "\n", " ") == "256 false 256 5 -1 5");
+    done("std_sys_many");
+}
+
+// ---------------------------------------------------------------- docs/STDLIB.md ---
+
+process signature(String line, String start) -> String {
+    Int from = string.length(start);
+    Int end = string.find(line, " {");
+    if (end < 0) { end = string.length(line); }
+    return string.substring(line, from, end - from);
+}
+
+// name(...) or name[T](...), but not io.name(...)
+process is_signature(String s) -> Bool {
+    Int i = 0;
+    s += " ";
+    Int c = string.byte_at(s, 0);
+    while ((c >= 97 && c <= 122) || c == 95 || (c >= 48 && c <= 57)) {
+        i++;
+        c = string.byte_at(s, i);
+    }
+    return i > 0 && (c == 40 || (c == 91 && string.contains(s, "](")));
+}
+
+process stdlib_docs() {
+    String docs = kit.text_of(kit.ROOT + "\\docs\\STDLIB.md");
+    let rows = collections.parts(docs, "\n");
+    Int modules = 0;
+    for each (entry in collections.parts(__list(kit.ROOT + "\\std"), "\n")) {
+        if (!string.ends_with(entry, "\\")) { continue; }
+        String m = string.substring(entry, 0, string.length(entry) - 1);
+        String text = kit.text_of("${kit.ROOT}\\std\\${m}\\mod.asmo");
+        if (text == "") { continue; }   // an empty folder: Git does not keep it
+        modules++;
+        collections.List[String] want_list;
+        String owner = "";
+        for each (line in collections.parts(text, "\n")) {
+            if (string.starts_with(line, "}")) { owner = ""; }
+            if (string.starts_with(line, "pub struct ")) {
+                owner = signature(line, "pub struct ");
+                if (!string.contains(docs, "`${owner}`")) { must(false); kit.OUT = "std.${m}: ${owner} is missing"; }
+                if (string.ends_with(line, "}")) { owner = ""; }
+            }
+            for each (word in ["pub const ", "pub global "]) {
+                if (string.starts_with(line, word)) {
+                    String name = string.substring(line, 0, string.find(line, " ="));
+                    name = string.substring(name, string.find_last(name, " ") + 1, 200);
+                    if (!string.contains(docs, "`${name}`")) { must(false); kit.OUT = "std.${m}: ${name} is missing"; }
+                }
+            }
+            if (string.starts_with(line, "pub process ")) { want_list.push(signature(line, "pub process ")); }
+            if (owner != "" && string.starts_with(line, "    pub process ")) {
+                String s = string.replace(signature(line, "    pub process "), "(self, ", "(");
+                want_list.push(owner + "." + string.replace(s, "(self)", "()"));
+            }
+        }
+        // the tables of its section; the methods of a type are in one that starts with its name
+        collections.List[String] have;
+        Bool on = false;
+        Int row = 0;
+        owner = "";
+        for each (line in rows) {
+            if (string.starts_with(line, "## ")) { on = line == "## std." + m; }
+            if (!string.starts_with(line, "|")) { owner = ""; row = 0; continue; }
+            if (!on) { continue; }
+            row++;
+            String cell = string.trim_start(string.substring(line, 1, string.length(line)));
+            Int end = string.find(cell, " |");
+            if (end >= 0) { cell = string.substring(cell, 0, end); }
+            let pieces = collections.parts(cell, "`");
+            if (row == 1 && pieces.len() == 3 && pieces[0] == "" && pieces[2] == "" && string.byte_at(pieces[1], 0) >= 65 && string.byte_at(pieces[1], 0) <= 90) {
+                owner = pieces[1] + ".";
+                continue;
+            }
+            for (Int i = 1; i < pieces.len(); i += 2) {
+                if (is_signature(pieces[i])) { have.push(owner + pieces[i]); }
+            }
+        }
+        collections.sort_by[String, collections.Alphabet](&want_list);
+        collections.sort_by[String, collections.Alphabet](&have);
+        String a = collections.joined(&want_list, "\n");
+        String b = collections.joined(&have, "\n");
+        kit.OUT = "std.${m}, the document against the module: " + kit.difference(b, a);
+        must(a == b && a != "");
+    }
+    must(modules >= 8);
+    done("stdlib_docs_match");
+}
+
+// ---------------------------------------------------------------- modules ---
+
+process module_tests() {
+    String user = "#use std.io\nprocess main() -> Void { std.io.println(\"found\"); }\n";
+    fresh("std_missing");
+    put("s.asmo", user);
+    asmora("run s.asmo");
+    want(1, "s.asmo:1:6");
+    want(1, "the standard library (folder std) is not beside the compiler");
+    asmora("run p.asmo"); want(0, "fresh");         // not needed when it is not imported
+    done("std_missing");
+    kit.copy_folder(kit.ROOT + "\\std", at("std"), "");
+    asmora("run s.asmo"); want(0, "found");
+    put("s.asmo", string.replace(user, "#use std.io", "#use std.nope"));
+    asmora("check s.asmo"); want(1, "there is no standard module 'std.nope'");
+    done("std_beside_compiler");
+
+    // as in the repository, where the compiler is below the folder that has std
+    for each (deep in ["one", "one\\two"]) {
+        String name = "std_up_" + string.replace(deep, "\\", "_");
+        fresh(name);
+        kit.copy_folder(kit.ROOT + "\\std", at("std"), "");
+        folder("one"); folder(deep); folder(deep + "\\runtime");
+        for each (file in ["asmora.exe", "toolchain.conf", "runtime\\runtime.obj"]) {
+            kit.copy_file(at(file), at("${deep}\\${file}"));
+            fs.remove_file(at(file));
+        }
+        fs.remove_directory(at("runtime"));
+        put(deep + "\\s.asmo", user);
+        kit.go(at(deep));
+        kit.run_together("${q(at(deep + "\\asmora.exe"))} run s.asmo"); want(0, "found");
+        done(name);
+    }
+
+    fresh("import_paths");
+    folder("my app"); folder("my app\\lib"); folder("lib");
+    String full = string.replace(at("lib\\full.asmo"), "\\", "/");
+    put("my app\\main.asmo", "#use \"lib/part.asmo\"\n#use \"${full}\"\nprocess main() -> Void { io.println(part.f() + 100 * full.f()); }\n");
+    put("my app\\lib\\part.asmo", "pub process f() -> Int { return 1; }\n");
+    put("lib\\part.asmo", "pub process f() -> Int { return 2; }\n");        // not this one
+    put("lib\\full.asmo", "pub process f() -> Int { return 3; }\n");
+    asmora("run \"my app/main.asmo\""); want(0, "301");
+    done("import_relative_absolute_spaces");
+    put("my app\\lib\\part.asmo", "pub process f() -> Int { return 5; }\n");
+    asmora("run \"my app/main.asmo\""); want(0, "305");
+    fs.remove_file(at("my app\\lib\\part.asmo"));
+    asmora("build \"my app/main.asmo\""); want(1, "cannot read 'my app/lib/part.asmo'");
+    folder("my app\\lib\\part.asmo");               // a folder is no module
+    asmora("build \"my app/main.asmo\""); want(1, "cannot read 'my app/lib/part.asmo'");
+    done("import_changed_then_missing");
+}
+
+// ---------------------------------------------------------------- the heap ---
+
+process with_variable(String name, String value, String command) {
+    sys.set_env(name, value);
+    kit.run_together(command);
+    sys.set_env(name, "");
+}
+
+process heap_tests() {
+    // 160 MB of objects against a limit that only counts what is still in use
+    String program = "struct Node { Int[100] pad; Ptr[Node] next; String name; }\nglobal Ptr[Node] all;\n"
+        + "process main() {\n    for (Int i = 0; i < 200000; i++) {\n        Ptr[Node] n = new Node;\n        n.name = \"node \${i}\";\n"
+        + "        if (KEEP) { n.next = all; all = n; }\n    }\n    io.println(\"end\");\n}\n";
+    fresh("heap_max");
+    for each (keep in ["true", "false"]) {
+        put(keep + ".asmo", string.replace(program, "KEEP", keep));
+        asmora("build ${keep}.asmo"); want(0, "");
+        with_variable("ASMORA_HEAP_MAX", "32", "build\\${keep}.exe");
+        if (keep == "true") { want(101, "asmora: out of memory"); } else { want(0, "end"); }
+        kit.run_together("build\\${keep}.exe"); want(0, "end");
+        done("heap_max_" + keep);
+    }
+    // a collection at every allocation must change nothing
+    kit.copy_folder(kit.ROOT + "\\std", at("std"), "");
+    for each (file in ["run\\heap_unreachable", "run\\heap_texts", "std\\std_collections", "std\\std_queue_map", "std\\std_string"]) {
+        String text = fs.read_file("${kit.ROOT}\\tests\\${file}.asmo");
+        text = string.replace(string.replace(text, "200000", "3000"), "i < 100;", "i < 3;");
+        put("e.asmo", string.replace(text, "i < 100000", "i < 3000"));
+        asmora("build e.asmo"); want(0, "");
+        kit.run_together("build\\e.exe"); want(0, "");
+        String before = kit.OUT;
+        with_variable("ASMORA_HEAP_EVERY", "1", "build\\e.exe"); want(0, "");
+        must(before != "" && kit.OUT == before);
+        done("heap_every_" + string.substring(file, string.find(file, "\\") + 1, 100));
+    }
+}
+
+// ---------------------------------------------------------------- files in use ---
+
+// `type` can read a file that another program still writes, fs.read_file cannot.
+process wait_for_text(String file, String text) -> Bool {
+    for (Int i = 0; i < 300; i++) {
+        kit.run("cmd.exe /d /c type ${q(at(file))}");
+        if (has(text)) { return true; }
+        sys.sleep(50);
+    }
+    return false;
+}
+
+// The files of the build before are held by another program for a moment, as a virus
+// scanner does it.
+process held_files(String name, String compiler) {
+    String build = "${q(compiler)} build held.asmo";
+    put("held.asmo", says("held"));
+    // opens a file and shares it with nobody, says so, and lets go after 1.5 seconds
+    put("hold.ps1", "param($path)\n$f = [IO.File]::Open($path, 'OpenOrCreate', 'Read', 'None')\nSet-Content \"$path.held\" ready\nStart-Sleep -Milliseconds 1500\n$f.Close()\n");
+    for each (end in ["asm", "obj", "exe"]) {
+        kit.run_together(build); want(0, "");
+        String file = "build\\held.${end}";
+        sys.App holder = sys.execute_to("powershell.exe -NoProfile -ExecutionPolicy Bypass -File hold.ps1 ${q(at(file))}", at("holder.txt"), "");
+        must(wait_for_text(file + ".held", "ready"));
+        kit.run_together(build); want(0, "");
+        must(program_says("build\\held.exe") == "held");
+        must(sys.wait(holder) == 0);
+    }
+    done(name);
+}
+
+// the same with the compiler written in Asmora
+pub process self_held() {
+    FD = kit.HERE;
+    held_files("self_waits_for_held_files", kit.STAGE3);
+}
+
+process relink_tests() {
+    fresh("relink_loop");
+    for (Int i = 0; i < 5; i++) {
+        asmora("run p.asmo"); want(0, "fresh");
+        asmora("build p.asmo"); want(0, "");
+    }
+    done("relink_after_run");
+
+    fresh("relink_busy");               // it runs until it is stopped, or for some minutes
+    put("p.asmo", "process main() -> Void { io.println(\"ready\"); Int i = 0; while (i < 100000000000) { i = i + 1; } io.println(i); }\n");
+    asmora("build p.asmo"); want(0, "");
+    sys.App busy = sys.execute_to(q(at("build\\p.exe")), at("out"), "");
+    must(wait_for_text("out", "ready"));
+    asmora("build p.asmo"); want(3, "error: cannot replace build\\p.exe");
+    must(there("build\\p.exe"));
+    // a compile that fails does not touch the old executable
+    put("p.asmo", "process main() -> Void { Int _x = zz; }\n");
+    asmora("build p.asmo"); want(1, "E0102");
+    must(there("build\\p.exe"));
+    done("relink_exe_in_use");
+    // let go while the compiler waits for it
+    put("p.asmo", says("again"));
+    sys.App waits = sys.execute_to("${q(at("asmora.exe"))} run p.asmo", at("waits"), "");
+    sys.sleep(2000);
+    must(sys.stop(busy));
+    kit.CODE = sys.wait(waits);
+    kit.OUT = kit.text_of(at("waits"));
+    want(0, "again");
+    done("relink_waits_for_release");
+    held_files("relink_waits_for_held_files", at("asmora.exe"));
+}
+
+// ---------------------------------------------------------------- two builds at once ---
+
+process concurrent_tests() {
+    fresh("concurrent");
+    folder("one"); folder("two");
+    put("one\\c.asmo", says("one"));
+    put("two\\c.asmo", says("two"));
+    String compiler = q(at("asmora.exe"));
+    // the same name: one wins, the other is refused, and the executable is the winner's
+    for (Int i = 0; i < 8; i++) {
+        asmora("clean");
+        sys.App a = sys.execute_to(compiler + " build one/c.asmo", at("o1"), "");
+        sys.App b = sys.execute_to(compiler + " build two/c.asmo", at("o2"), "");
+        Int first = sys.wait(a);
+        Int second = sys.wait(b);
+        String winner = "one";
+        if (second == 0) { winner = "two"; }
+        kit.OUT = "exits ${first} and ${second}: ${kit.text_of(at("o1"))} ${kit.text_of(at("o2"))}";
+        must(first + second == 2 && first * second == 0);
+        must(program_says("build\\c.exe") == winner);
+    }
+    done("concurrent_same_name");
+    for (Int i = 0; i < 5; i++) {
+        asmora("clean");
+        sys.App a = sys.execute_to(compiler + " build one/c.asmo", at("o1"), "");
+        sys.App b = sys.execute_to(compiler + " build p.asmo", at("o2"), "");
+        must(sys.wait(a) == 0);
+        must(sys.wait(b) == 0);
+        String list = fs.read_file(at(LIST));
+        must(string.count(list, "c.exe") == 1 && string.count(list, "p.exe") == 1);
+    }
+    must(!there("build\\.asmora-lock"));
+    done("concurrent_different_names");
+}
+
+// ---------------------------------------------------------------- all of them ---
+
+pub process all() {
+    ALL = "${sys.temp_directory()}\\asmora-cli-${sys.process_id()}";
+    if (!fs.make_directory(ALL)) { kit.die("cannot make " + ALL); }
+    if (kit.mine()) { argument_tests(); }
+    if (kit.mine()) { backend_tests(); }
+    if (kit.mine()) { large_function_tests(); }
+    if (kit.mine()) { name_tests(); }
+    if (kit.mine()) { error_count_tests(); }
+    if (kit.mine()) { build_folder_tests(); }
+    if (kit.mine()) { clean_tests(); }
+    if (kit.mine()) { configuration_tests(); }
+    if (kit.mine()) { word_tests(); }
+    if (kit.mine()) { unknown_flag_tests(); }
+    if (kit.mine()) { script_tests(); }
+    if (kit.mine()) { owner_tests(); }
+    if (kit.mine()) { identifier_tests(); }
+    if (kit.mine()) { line_end_tests(); }
+    if (kit.mine()) { encoding_tests(); }
+    if (kit.mine()) { lexer_error_tests(); }
+    if (kit.mine()) { console_tests(); }
+    if (kit.mine()) { stdlib_docs(); }
+    if (kit.mine()) { module_tests(); }
+    if (kit.mine()) { heap_tests(); }
+    if (kit.mine()) { relink_tests(); }
+    if (kit.mine()) { concurrent_tests(); }
+    kit.go(kit.HERE);
+    sys.shell("rd /s /q ${q(ALL)}");
+}

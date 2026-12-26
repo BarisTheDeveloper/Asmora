@@ -29,7 +29,7 @@ mutation also found defects in the seed, now fixed:
 and two index-out-of-bounds panics in the escape analysis of `asmorac`.
 
 **Limits.** `asmorac`'s internal table limits report `E0203` with a location and
-the capacity (`tools/test_selfhost_limits.sh`).
+the capacity (`self_limits` in `tests/suite.asmo`).
 
 **Generated code.** `asmorac` keeps scalar locals whose address is never taken in
 `rbx` and `r12`-`r15`, weighted by loop depth, propagates constants and copies
@@ -58,7 +58,7 @@ programs. `SKIP_SELF=1` leaves it out and says so.
 
 | Script | Content |
 |---|---|
-| `tools/test_selfhost.sh` | fixtures with a chosen `asmorac`; `PARTS="exec diag limits"` |
+| `build/suite.exe` with `self-exec self-diag self-limits` | fixtures with the compiler written in Asmora (`tests/suite.asmo`) |
 | `tools/test_stress.sh` | large, deep and malformed programs, both compilers |
 | `tools/diff_test.sh` | random valid programs, all backends, stdout/stderr/exit separately |
 | `tools/diff_diag.sh` | mutated fixtures, diagnostics of both compilers |
