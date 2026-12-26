@@ -11,7 +11,7 @@ Read alongside `docs/LANGUAGE_SPEC.md`, `docs/COMPILER_ARCHITECTURE.md`,
 
 ## 0. Baseline
 
-### 0.1 What the compiler is today (committed state, `f501862`)
+### 0.1 What the compiler is today (committed state, `198c07a`)
 
 * AST node = 96 bytes; `NA_TTYPE` (dword at **+64**) holds a `TY_*` id.
 * Primitives only: `TY_INT 1`, `TY_FLOAT 2`, `TY_BOOL 3`, `TY_STRING 4`,

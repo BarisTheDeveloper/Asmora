@@ -1,6 +1,6 @@
 # Stage 12: projects, incremental builds and the command line
 
-Starting HEAD `5d28aeda0f576114a207e3c28c0d9dd3fea64e6a` (verified: branch
+Starting HEAD `47258572681c6f067bfab60c221ac3c7d1eca116` (verified: branch
 `stage3-wip`, equal to `origin/stage3-wip`, no changed tracked files).
 Final HEAD: the commit that contains this line (see "Results").
 
@@ -318,7 +318,7 @@ For comparison, the whole program as one assembly file (`asmorac build p.asmo`):
 
 ## Results
 
-Tests run on the code of commit `9f6fcaf` (later commits change documents only):
+Tests run on the code of commit `b51c7f1` (later commits change documents only):
 
 | Check | Result |
 |---|---|

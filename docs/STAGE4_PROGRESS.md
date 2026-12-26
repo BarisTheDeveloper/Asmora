@@ -2,7 +2,7 @@
 
 ## Stage 4.0: typed IR foundation
 
-Start `3af1682`. The AST pipeline is unchanged and remains the only way Asmora
+Start `67f5ca1`. The AST pipeline is unchanged and remains the only way Asmora
 programs are compiled.
 
 | Item | Designed | Implemented | Tested | Integrated |
@@ -20,7 +20,7 @@ programs are compiled.
 `tests/ir/ir_test.asm`: 88 cases built by hand (valid modules, each rejection,
 corrupted tables, every capacity boundary, reset). `tests/run_tests.sh` builds
 it afresh and counts one result per case: 668 existing + 88 = 756 (parallel run
-at `67fa623`: 756 passed, 0 failed). The 668 earlier results come from the same
+at `34bff01`: 756 passed, 0 failed). The 668 earlier results come from the same
 fixtures as before; none was edited.
 
 Checks done once, not part of the suite:
@@ -66,7 +66,7 @@ Intel Core i5-13400F, Windows 11.
 
 ## Stage 4.1: scalar lowering from the AST
 
-Start `f0b4711`. `compiler/irlower.asm` turns an analysed AST into typed IR.
+Start `721bfb1`. `compiler/irlower.asm` turns an analysed AST into typed IR.
 `asmora.exe` does not contain it and still compiles from the AST.
 
 ### Status
@@ -146,7 +146,7 @@ Full unsplit `tests/run_tests.sh` with these changes: 792 passed, 0 failed
 
 ## Stage 4.2: control flow
 
-Start `41cda9e`. `irlower.asm` now builds more than one block. `asmora.exe`
+Start `10c789f`. `irlower.asm` now builds more than one block. `asmora.exe`
 still does not contain any of this.
 
 ### Variable map
@@ -237,7 +237,7 @@ Full unsplit `tests/run_tests.sh` with these changes: 828 passed, 0 failed,
 
 ## Stage 4.3: function calls
 
-Start `896c586`. Calls between functions of one module; `asmora.exe` is
+Start `5e43da3`. Calls between functions of one module; `asmora.exe` is
 unchanged and no IR is executed.
 
 ### Supported
@@ -279,7 +279,7 @@ Full unsplit `tests/run_tests.sh` with these changes: 842 passed, 0 failed,
 
 ## Stage 4.4: Void functions and calls
 
-Start `77b13fa`. No change to the IR tables or the validator: `ret` already
+Start `3f53741`. No change to the IR tables or the validator: `ret` already
 allowed no operand in a `Void` function, and a `call` could already have type
 `Void`.
 
@@ -305,7 +305,7 @@ script): 856 passed, 0 failed, 840 s.
 
 ## Stage 4.5: remaining comparison operators
 
-Start `343335a`. No new opcodes and no validator change: for `Int` and `Bool`
+Start `c488742`. No new opcodes and no validator change: for `Int` and `Bool`
 the four operators follow exactly from `cmpeq` and `cmplt`.
 
 | Source | IR | Operands |
@@ -332,7 +332,7 @@ one before this stage only in its link timestamp.
 
 ## Stage 4.6: logical operators
 
-Start `e5135ad`. No new opcodes and no validator change.
+Start `775b4ab`. No new opcodes and no validator change.
 
 `!a` is `cmpeq a, false`. `&&` and `||` are control flow, never an eager
 operation. Each uses a temporary `Bool` local `t`, because a value cannot
@@ -371,7 +371,7 @@ one before this stage only in its link timestamp.
 
 ## Stage 4.7: unary minus
 
-Start `fcffe63`. No new opcodes and no validator change.
+Start `5d96340`. No new opcodes and no validator change.
 
 `-a`, for an `Int`, is `sub Int:0, a`. The operand is lowered once; the zero
 is a constant, so it needs no temporary local even when the operand splits

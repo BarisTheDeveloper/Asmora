@@ -1,6 +1,6 @@
 # Asmora — Baseline Architecture Review (before Stage 3)
 
-**Baseline reviewed:** commit `f501862` ("baseline: stage 1 stabilization complete,
+**Baseline reviewed:** commit `198c07a` ("baseline: stage 1 stabilization complete,
 22/22 tests"). Every citation below is `file:line` in **that revision**, not in the
 working tree.
 
@@ -609,7 +609,7 @@ Concrete, in dependency order. Each maps to a risk above.
   `docs/LANGUAGE_SPEC.md`, `docs/COMPILER_ARCHITECTURE.md`, `docs/MEMORY_MODEL.md`,
   `docs/STANDARD_LIBRARY.md`, `docs/ROADMAP.md`, `README.md`,
   `tests/run/*.asmo`, `tests/diagnostics/*.asmo`, `tests/run_tests.sh`.
-* Line numbers were taken from `git show HEAD:<file>` (commit `f501862`) and
+* Line numbers were taken from `git show HEAD:<file>` (commit `198c07a`) and
   checked mechanically against the extracted blobs; 110 of 119 spot checks matched
   on the first pass, the remaining nine were re-located and corrected.
 * No compiler build, no test execution, no source modification. The 22/22 claim is

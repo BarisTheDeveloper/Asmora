@@ -1,7 +1,7 @@
 # Performance baseline (Stage 3.9)
 
 Measured 2026-12-19 on a 13th Gen Intel Core i5-13400F (16 logical CPUs),
-Windows 11, NASM and MSVC `link.exe`, at commit `855703c`. Each time is the
+Windows 11, NASM and MSVC `link.exe`, at commit `09308b2`. Each time is the
 median of 5 runs; memory is the peak working set of the `asmora.exe` process
 (children not included). Sources are generated, not committed.
 
@@ -21,7 +21,7 @@ Code generation is not timed separately: `check` runs it.
 
 * **NASM dominates `build`** on everything but the smallest file (68% to 97%
   of the time).
-* **Stage 3.8 alias scan.** Against the Stage 3.7 compiler (`66b5564`), source 7
+* **Stage 3.8 alias scan.** Against the Stage 3.7 compiler (`a3dd9bd`), source 7
   checks in 1.08 s against 205 ms, source 4 in 294 ms against 72 ms. Both grow
   roughly with the square of the variable count. A compiler with the class scan
   (`sm_alias_marks`) stubbed out checked source 7 in 0.33 s against 1.17 s, so

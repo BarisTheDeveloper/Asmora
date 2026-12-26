@@ -1,6 +1,6 @@
 # Fix: duplicate structs and fields are never reported (E0117)
 
-**Scope:** `stage3-wip`, working tree at `4c7c57d` (line numbers below are from this tree).
+**Scope:** `stage3-wip`, working tree at `7a46393` (line numbers below are from this tree).
 **Question:** why does `asmora check` accept two `struct A` declarations when `E0117` is
 registered in `codetab`, and what exactly has to change to make `sm_find_struct` match?
 **Status of this document:** diagnosis + specification. No repository file was changed for

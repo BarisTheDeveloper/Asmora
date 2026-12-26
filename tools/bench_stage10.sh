@@ -5,7 +5,7 @@
 #   seed       build/asmora.exe build              the NASM compiler, IR backend, optimized
 #   seed-noopt build/asmora.exe build --no-opt
 #   seed-ast   build/asmora.exe build --ast        the old AST backend
-#   base   the compiler written in Asmora as it was at the end of Stage 9 (3fe8130), kept fixed
+#   base   the compiler written in Asmora as it was at the end of Stage 9 (32c7029), kept fixed
 #   self       build/self/asmorac.exe build        the same, now
 #   self-noopt build/self/asmorac.exe build --no-opt
 # Compile time, generated assembly size, executable size and run time are

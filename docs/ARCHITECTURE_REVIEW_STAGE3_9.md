@@ -1,6 +1,6 @@
 # Stage 3.9: final architecture review
 
-Start `d700dae`, branch `stage3-wip`. One agent, no subagents. "Probed" means a
+Start `b8ee580`, branch `stage3-wip`. One agent, no subagents. "Probed" means a
 program was compiled, and where it applies run, and its result observed.
 This review does not prove the compiler correct.
 
@@ -47,7 +47,7 @@ The limits in `LIFETIME_ANALYSIS.md` stand.
 
 ## Build system
 
-* **Fixed (`855703c`): concurrent builds.** Two same-named sources built at once
+* **Fixed (`09308b2`): concurrent builds.** Two same-named sources built at once
   from one directory gave, in 30 rounds, one success holding the other source's
   program and two rounds with a success and no executable. `build` and `clean`
   now hold `build\.asmora-lock`; after the fix 30 of 30 rounds were one success

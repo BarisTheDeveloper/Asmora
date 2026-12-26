@@ -1,6 +1,6 @@
 # Stage 7: final verification
 
-Code state: `b1dbf92` (only documentation changed after it). 2026-12-21.
+Code state: `dcbe849` (only documentation changed after it). 2026-12-21.
 
 | Check | Command | Result |
 |---|---|---|
@@ -20,4 +20,4 @@ Stress: generated programs of 4000 statements, 250 functions and 6000 blocks
 (`tools/bench.sh`), 5 MB of generated text, deep recursion and the generated
 limit tests in the suite.
 
-Test changes made for the new default are listed in the message of `c2627df`.
+Test changes made for the new default are listed in the message of `8a7493f`.

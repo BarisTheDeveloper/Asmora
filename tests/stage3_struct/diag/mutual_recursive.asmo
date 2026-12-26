@@ -4,7 +4,7 @@
 //
 // Mutual recursion through two structs: `A` needs `B`, `B` needs `A`. Under
 // declare-before-use the `B b;` field of `A` is an unknown type name at that
-// point (E0111). EXPECTED TO FAIL on fb01e03 - accepted today.
+// point (E0111). EXPECTED TO FAIL on 4424da3 - accepted today.
 
 struct A {
     B b;

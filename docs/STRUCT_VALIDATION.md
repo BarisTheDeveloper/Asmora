@@ -2,7 +2,7 @@
 
 Status: **specification**. Nothing in §3 is implemented in this tree; F1, F2 and F4 were
 prototyped out-of-tree to validate the sequences (see §8).
-Baseline: branch `stage3-wip`, commit `fb01e03`, `bash tools/build_compiler.sh`
+Baseline: branch `stage3-wip`, commit `4424da3`, `bash tools/build_compiler.sh`
 Scope: duplicate fields, unknown fields, aggregate assignment, recursive types, diagnostic spans.
 
 Every number below (exit code, line:column, span, "exe produced") was measured against the

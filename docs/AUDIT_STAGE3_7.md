@@ -1,6 +1,6 @@
 # Stage 3.7: compiler reliability and independent audit
 
-Baseline: branch `stage3-wip`, HEAD `d8c7a1a`, 553/553 tests.
+Baseline: branch `stage3-wip`, HEAD `8db0607`, 553/553 tests.
 No new language features, no speculative rewrites, no pushing. Existing tests are
 not weakened or deleted.
 
@@ -46,11 +46,11 @@ defect that affects behaviour.
 
 | Commit | Defect |
 |---|---|
-| `5c88561` | missing `build\` was not created; `clean` ignored a CRLF manifest and could delete files outside `build\`; BOM in `toolchain.conf`; `explain` prefix match; 8190-byte command boundary |
-| `78f1c64` | `E0120` missed a local stored through a heap handle obtained from a call or assignment |
-| `e96ca79` | a non-ANSI file name compiled a different file; same-named sources overwrote each other's executable; long identifiers passed `check` and failed `build`; `clean --dry-run` deleted |
-| `1321839` | rebuilding a just-run executable failed about 3% of the time (`LNK1104`) |
-| `6442e8b` | a lone CR let a `//` comment swallow the next statement; wrong `E0003` and char literal locations; UTF-8 BOM rejected; unbounded lexer errors; misaligned carets; unknown flags silent |
+| `a3959ee` | missing `build\` was not created; `clean` ignored a CRLF manifest and could delete files outside `build\`; BOM in `toolchain.conf`; `explain` prefix match; 8190-byte command boundary |
+| `d214aae` | `E0120` missed a local stored through a heap handle obtained from a call or assignment |
+| `a483642` | a non-ANSI file name compiled a different file; same-named sources overwrote each other's executable; long identifiers passed `check` and failed `build`; `clean --dry-run` deleted |
+| `ef9e957` | rebuilding a just-run executable failed about 3% of the time (`LNK1104`) |
+| `b5bf9f7` | a lone CR let a `//` comment swallow the next statement; wrong `E0003` and char literal locations; UTF-8 BOM rejected; unbounded lexer errors; misaligned carets; unknown flags silent |
 
 Tests went from 553 to 610, all passing on a fresh build. No existing test was
 removed or edited; the runner now drops `build\<name>.owner` before building a
@@ -74,6 +74,6 @@ fixture, because two fixture names occur in two directories.
 
 | Item above | State |
 |---|---|
-| Saved heap aliases defeat `E0120` | fixed and verified (`a5cdf85`); the gap also covered plain copies, containers and callee-made links. See `LIFETIME_ANALYSIS.md` for what remains |
+| Saved heap aliases defeat `E0120` | fixed and verified (`b45c4cf`); the gap also covered plain copies, containers and callee-made links. See `LIFETIME_ANALYSIS.md` for what remains |
 | `delete` of a first field or element | known and permitted; rule stated in `MEMORY_MODEL.md` and tested |
 | Unknown `--` flags only warn | kept as the policy; exit status tests added |

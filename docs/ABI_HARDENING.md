@@ -1,8 +1,8 @@
 # Stage 3.5 and 3.6 hardening: limits, invariants and what is still open
 
 This file records what the compiler and runtime guarantee after the Stage 3.5
-hardening commits (`0f2b4d8`, `1d28886`, `09fac6c`, `825c4c2`) and the Stage
-3.6 commits (`1cf3931`, `02a9fc4`, `3d65718`, `7685929`) and, just as
+hardening commits (`03d7014`, `10cd397`, `a8d7707`, `dacf914`) and the Stage
+3.6 commits (`72562f0`, `6a82394`, `006eb6e`, `5c89687`) and, just as
 important, what they do **not** guarantee. Every statement was checked either
 against the source or with an executable probe; anything not checked is marked
 *not verified*.

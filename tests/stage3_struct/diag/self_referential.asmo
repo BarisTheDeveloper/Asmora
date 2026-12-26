@@ -10,7 +10,7 @@
 // (the contracts leave E0118+ for arrays/pointers); if the implementation adds
 // one, update this first line.
 //
-// EXPECTED TO FAIL on fb01e03: the file is accepted and builds today, so
+// EXPECTED TO FAIL on 4424da3: the file is accepted and builds today, so
 // nothing bounds the recursion at layout time.
 
 struct Node {

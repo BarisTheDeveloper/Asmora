@@ -1,12 +1,12 @@
 # Struct memory-safety review — Phase A follow-up
 
 Independent review of struct **memory safety** in the `stage3-wip` tree, after the
-two P0 fixes landed in `c33c26c` (signed `jge` in `sm_slot_bytes`, and struct-size
+two P0 fixes landed in `f0f6757` (signed `jge` in `sm_slot_bytes`, and struct-size
 deferral no longer aborting the whole pass).
 
 Nothing in `compiler/`, `tests/`, `runtime/` or `tools/` was modified. The only file
 added is this one. All experiments were run with scratch builds in
-`%TEMP%\srev\` (`asmora_head.exe` = commit `c33c26c`; `asmora_new.exe` = the working
+`%TEMP%\srev\` (`asmora_head.exe` = commit `f0f6757`; `asmora_new.exe` = the working
 tree at review time), so the repo working tree is untouched.
 
 ---
@@ -27,7 +27,7 @@ change is in flight). Everything below describes the working tree as of these ha
 Line numbers are from those hashes; every citation also names the enclosing
 function so it survives the next edit.
 
-Committed state (`c33c26c`) differs and is weaker: it has **no** `E0118`, **no**
+Committed state (`f0f6757`) differs and is weaker: it has **no** `E0118`, **no**
 `sm_check_structs`, every global access assembles to `lea rax, [rel asmora_g_x], rax`
 (`t_closeb` = `"], rax"` was used to close a `rel` operand → NASM error, verified),
 and `emit_globals` gives every global exactly 8 bytes. The working tree fixes the
@@ -321,7 +321,7 @@ Three caveats:
    `err_node`, codegen would emit writes past the slot.
 2. `E0118` covers "unsized and reaches itself"; it does **not** cover "sized but
    wrong", which is P0-1.
-3. At HEAD `c33c26c` there is no `E0118` at all and no `sm_check_structs`: the
+3. At HEAD `f0f6757` there is no `E0118` at all and no `sm_check_structs`: the
    self-referential struct compiles to an 8-byte slot and `check` prints `ok`.
 
 ### Q3 — `emit_agg_copy`
@@ -420,7 +420,7 @@ Three caveats:
 
 ## 6. What the Phase A fixes actually cover
 
-| path | before `c33c26c` | now |
+| path | before `f0f6757` | now |
 |---|---|---|
 | `-1` size → slot reserved at `[rbp-0]` | overwrote saved `rbp` | clamped to 8 bytes, no crash ✔ |
 | one unsized struct aborting the whole size pass | other structs stayed unsized | deferred per struct, pass continues ✔ |

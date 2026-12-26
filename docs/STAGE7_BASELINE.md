@@ -37,7 +37,7 @@
   (superlinear in the size of one function: 14 MB took 15 s, 27 MB 59 s, 53 MB
   200 s). Lowering plus code generation take milliseconds even for 27 MB of
   text. The AST backend has the same problem (`largesrc`: 33 s of nasm).
-  Fixed in `f779b2c` for the IR backend: text above 512 KiB is assembled
+  Fixed in `e00b91d` for the IR backend: text above 512 KiB is assembled
   without `-g` (10 MB: 4 s, 27 MB: 10 s). The IR backend's text has no source
   lines to map to, so the debug information is of no use for it anyway.
 * **Run time: the IR backend is no faster than the AST backend on integer code.**

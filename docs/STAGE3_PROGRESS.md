@@ -7,7 +7,7 @@ Living record of the struct work: decisions, agent reports, commits.
 | Item | State |
 |------|-------|
 | Branch | `stage3-wip` |
-| Commit | `fb01e03` |
+| Commit | `4424da3` |
 | Tests | 30/30 (`bash tests/run_tests.sh`) |
 
 Working: struct declarations, field read/write, non-zero field offsets,
@@ -69,12 +69,12 @@ block headers). Tests went from 74 to 206.
 
 | Commit | Change |
 |--------|--------|
-| `d8a30ed` | design |
-| `2c8b961` | limits and unknown nodes fail instead of passing silently |
-| `37b01dd` | heap runtime |
-| `f64216d` | `Ptr[T]`, `null`, `&`, `*` |
-| `0ee1c28` | `new`, `delete` |
-| `5abeea9` | nested-call miscompile, escape and `for` initialiser gaps |
+| `0296bdb` | design |
+| `d9009bb` | limits and unknown nodes fail instead of passing silently |
+| `3f14917` | heap runtime |
+| `f144d21` | `Ptr[T]`, `null`, `&`, `*` |
+| `ecc7edf` | `new`, `delete` |
+| `9599cfd` | nested-call miscompile, escape and `for` initialiser gaps |
 
 Stage 3 is not complete.
 
@@ -89,14 +89,14 @@ output.
 
 | Commit | Change |
 |--------|--------|
-| `40a80da` | ABI design |
-| `e8ef5a3` | eprint order, Float fall-off, NaN, `'\0'` |
-| `aa5eb68` | `Bool` and `Char` equality |
-| `4e62273` | struct parameters |
-| `6f79030` | struct returns, escape rule |
-| `3f8c54d` | array parameters and returns |
-| `61c1588` | ABI tests |
-| `521ba84` | copy order, escape through `*`, parameter checks |
+| `a6214d1` | ABI design |
+| `68f7221` | eprint order, Float fall-off, NaN, `'\0'` |
+| `2b198fa` | `Bool` and `Char` equality |
+| `62f06af` | struct parameters |
+| `17bb855` | struct returns, escape rule |
+| `dbc8c49` | array parameters and returns |
+| `542cd58` | ABI tests |
+| `f06e806` | copy order, escape through `*`, parameter checks |
 
 Stage 3 is not complete.
 
@@ -127,10 +127,10 @@ went to 426 together with the pointer lifetime work above.
 
 | Commit | Change |
 |--------|--------|
-| `0f2b4d8` | `cld` at both entry points; stack-overflow handler and `asmora_chkstk` probing; heap runtime hardened (side table, 1 GiB cap, double/invalid delete); scientific Float format |
-| `1d28886` | variable-size frames (32 MiB of locals, 8192 variables), block slot reuse, per-variable escape ids |
-| `09fac6c` | `Void`/`AnyType` rejected as value types (`E0121`/`E0300`); recursive array structs (`E0118`); fixed compiler limits report `E0201`/`E0203` |
-| `825c4c2` | blocks whose locals have their address taken keep their slots |
+| `03d7014` | `cld` at both entry points; stack-overflow handler and `asmora_chkstk` probing; heap runtime hardened (side table, 1 GiB cap, double/invalid delete); scientific Float format |
+| `10cd397` | variable-size frames (32 MiB of locals, 8192 variables), block slot reuse, per-variable escape ids |
+| `a8d7707` | `Void`/`AnyType` rejected as value types (`E0121`/`E0300`); recursive array structs (`E0118`); fixed compiler limits report `E0201`/`E0203` |
+| `dacf914` | blocks whose locals have their address taken keep their slots |
 
 The old fixed 8 KiB frame (`FRAME_LOCAL_MAX 3904`, `ARGBASE 4096`, saved `r10`
 at `rbp-4000`, 444 temporaries at `TEMPBASE 4608`) in the "Architecture
@@ -151,11 +151,11 @@ full run had not finished when this entry was written.
 
 | Commit | Change |
 |--------|--------|
-| `1359d4a` | semantics audit |
-| `1cf3931` | literal shift counts outside 0..63 are `E0125`, others panic; wrapping rules defined |
-| `02a9fc4` | flat chains no longer use a temporary per operator; spanned `E0203` for temporaries; `check` runs codegen; arena exhaustion exits 1 |
-| `3d65718` | exact escape set (`E0126`); `-0.0` printed; operator messages |
-| `7685929` | CLI limits and file names are errors; paths quoted; parser says when it stops |
+| `a457fe8` | semantics audit |
+| `72562f0` | literal shift counts outside 0..63 are `E0125`, others panic; wrapping rules defined |
+| `6a82394` | flat chains no longer use a temporary per operator; spanned `E0203` for temporaries; `check` runs codegen; arena exhaustion exits 1 |
+| `006eb6e` | exact escape set (`E0126`); `-0.0` printed; operator messages |
+| `5c89687` | CLI limits and file names are errors; paths quoted; parser says when it stops |
 
 Stage 3 is not complete. This is not memory safety.
 
@@ -163,7 +163,7 @@ Stage 3 is not complete. This is not memory safety.
 
 Done by one agent, no subagents. Asmora is **not memory safe**.
 
-* **Heap alias lifetime escape** (`a5cdf85`). Before the fix, 11 of the first
+* **Heap alias lifetime escape** (`b45c4cf`). Before the fix, 11 of the first
   20 probe programs that keep a dead local's address were accepted. Alias
   classes close them and the further cases found while testing the fix
   (`LIFETIME_ANALYSIS.md`). Cost, measured on 8000 pointer variables with 8000

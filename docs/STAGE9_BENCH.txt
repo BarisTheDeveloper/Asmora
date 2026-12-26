@@ -1,10 +1,10 @@
 Stage 9 benchmark, raw output of tools/bench_stage9.sh (nothing edited)
 date:          2026-12-22 09:31:13
-repo HEAD:     69e9c49 (+ uncommitted: 25 files)
+repo HEAD:     42e60cd (+ uncommitted: 25 files)
 cpu:           13th Gen Intel(R) Core(TM) i5-13400F, 16 threads, Windows 11
 cpu load % before the run (one sample each 2 s): 1 2 2
 repetitions:   compile 5, run 7, compile-the-compiler 3, interleaved across configurations
-self-old:      the compiler written in Asmora built at bf3576c (start of Stage 9)
+self-old:      the compiler written in Asmora built at bd7b590 (start of Stage 9)
 command:       bash tools/bench_stage9.sh
 note:          wall time includes process start (about 5-20 ms); medians below 100 ms are dominated by it
 

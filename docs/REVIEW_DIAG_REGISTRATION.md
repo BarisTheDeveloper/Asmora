@@ -1,6 +1,6 @@
 # Review: diagnostic-code registration
 
-**Scope:** `stage3-wip` @ `262f28a` (`fix(diagnostics): register the codes Stage 3 emits`).
+**Scope:** `stage3-wip` @ `fc56f71` (`fix(diagnostics): register the codes Stage 3 emits`).
 **Question:** can the four hand-maintained lists of diagnostic codes drift apart again, and what stops it?
 **Status of this document:** review + specification. Nothing in the repo was changed for it.
 
@@ -10,8 +10,8 @@
 
 | | |
 |---|---|
-| Registration state at `262f28a` | **consistent.** 25 codes; `CODE_COUNT` = 25; 25 codetab entries; 25 distinct `cs_` strings matching their code's numeric value; 25 `ct_` titles, none orphaned; `codes` list = the same 25 numbers, ascending, `0`-terminated. No missing, duplicate or mismatched entry in any of the four sites. |
-| Is the *class* of bug closed? | **No.** NASM checks that an emitted code is **defined** (`%define`), never that it is **registered**. A defined-and-emitted but unregistered code assembles and links cleanly, then aborts at runtime in `dg_ice` (exit 3). That is exactly the `262f28a` regression. |
+| Registration state at `fc56f71` | **consistent.** 25 codes; `CODE_COUNT` = 25; 25 codetab entries; 25 distinct `cs_` strings matching their code's numeric value; 25 `ct_` titles, none orphaned; `codes` list = the same 25 numbers, ascending, `0`-terminated. No missing, duplicate or mismatched entry in any of the four sites. |
+| Is the *class* of bug closed? | **No.** NASM checks that an emitted code is **defined** (`%define`), never that it is **registered**. A defined-and-emitted but unregistered code assembles and links cleanly, then aborts at runtime in `dg_ice` (exit 3). That is exactly the `fc56f71` regression. |
 | Fifth site nobody counts | `docs/LANGUAGE_SPEC.md` "Codes implemented" table is **already stale**: 8 registered codes missing, 6 title drifts. It is the only list users read. |
 | Recommendation | A 190-line awk gate (`tools/check_diag_registration.sh`, §5) wired into `tools/build_compiler.sh` (§6). Fails the build in 0.13 s with one line per problem. Then, in a later change, **delete two of the four lists** instead of validating them (§10). |
 
@@ -53,7 +53,7 @@ number computes to, or the compiler prints one code and `asmora explain` documen
 
 ---
 
-## 2. Audit table (HEAD `262f28a`)
+## 2. Audit table (HEAD `fc56f71`)
 
 Every one of the 25 rows is present in all four sites plus its `cs_`/`ct_` string — that is the
 `[]` result table at the end of this section, not an assumption. The emitters column is the
@@ -114,7 +114,7 @@ that NASM will type-check. That part of the chain was never broken and needs no 
 
 ## 3. Findings
 
-**F1 — The four sites are consistent today, and only by hand.** `262f28a` fixed the tables;
+**F1 — The four sites are consistent today, and only by hand.** `fc56f71` fixed the tables;
 nothing prevents the next `%define` from skipping them. The bug class is live.
 
 **F2 — `CODE_COUNT` is load-bearing and unchecked, in both directions.** `diag_lookup`
@@ -404,7 +404,7 @@ END {
 | id | assertion |
 |---|---|
 | C0/hard | a line inside the codetab region that is not `dd`/`dq`/blank/comment, a `dd` without its `dq`, a renamed `codetab:`/`CODE_COUNT`, no `codes:` list, no `%define E_*` — **exit 2**, never a silent pass |
-| C1 | every `%define E_*`/`W_*` in `asmora.inc` has a `codetab` entry (the `262f28a` bug) |
+| C1 | every `%define E_*`/`W_*` in `asmora.inc` has a `codetab` entry (the `fc56f71` bug) |
 | C2 | every `codetab` entry has a `%define` |
 | C3 | no duplicate define, duplicate codetab name, duplicate value, or shared number |
 | C4 | `CODE_COUNT` == number of codetab entries |
@@ -501,7 +501,7 @@ On the unmodified tree all seven produce no output and exit 0.
 
 ### 8.2 The historical regression, replayed end to end
 
-Mutation (the `262f28a` class, in the exact place the commit added it — the codetab pair for a
+Mutation (the `fc56f71` class, in the exact place the commit added it — the codetab pair for a
 code Stage 3 emits every day):
 
 ```diff
@@ -530,7 +530,7 @@ $ echo $?
 ```
 
 The same mutation with the gate bypassed (`|| true`), to show what the gate is preventing —
-this is the production behaviour of `262f28a~1`, reproduced on this tree:
+this is the production behaviour of `fc56f71~1`, reproduced on this tree:
 
 ```
 $ bash tools/build_compiler.sh && ./build/asmora.exe check Foo.asmo    # Foo x;  /  struct … P p;

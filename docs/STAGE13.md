@@ -1,6 +1,6 @@
 # Stage 13: packages from GitHub
 
-Starting HEAD `43c879079299754f3ca354522a1448c38e6ad3bd` (verified: branch
+Starting HEAD `b9edb3087c3b6ce4977aeda7fd15e4f2113ab7fb` (verified: branch
 `stage3-wip`, equal to `origin/stage3-wip`, no changed tracked files).
 How to use it: `docs/PACKAGES.md`. This file is about how it works.
 
@@ -133,7 +133,7 @@ download.
 
 ## Results
 
-Run on the code of commit `263a02e` (what follows it is documents and
+Run on the code of commit `f3d0ff4` (what follows it is documents and
 `tools/bench_packages.sh`):
 
 | Check | Result |

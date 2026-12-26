@@ -1,7 +1,7 @@
 # Struct value semantics in Asmora — implementation contract
 
 Status: **contract, validated by a prototype.** Nothing in this document is in the
-tree (`stage3-wip` @ `fb01e03`, 30/30 tests). Every claim below was reproduced by
+tree (`stage3-wip` @ `4424da3`, 30/30 tests). Every claim below was reproduced by
 building a throwaway copy of `compiler/` in a scratch directory
 (`%LOCALAPPDATA%\Temp\sv\proto`, repo untouched) with exactly the edits in §7
 applied; with those edits the suite is **42/42** (30 committed tests + 12 new,
@@ -51,7 +51,7 @@ process main() -> Void {
 }
 ```
 
-Confirmed on `fb01e03`, `check` exit 1. Three more shapes fail identically, and
+Confirmed on `4424da3`, `check` exit 1. Three more shapes fail identically, and
 they fail for the **same** reason:
 
 | Shape | Today |
@@ -948,7 +948,7 @@ this feature.
 
 | check | result |
 |---|---|
-| Repro on `fb01e03` | `error[E0101]`, `expected unknown, found unknown`, `check` exit 1 |
+| Repro on `4424da3` | `error[E0101]`, `expected unknown, found unknown`, `check` exit 1 |
 | All 9 edits applied, `bash tools/build_compiler.sh` | builds clean, no NASM warnings |
 | `tests/run/struct_copy_*.asmo` (5 moved + 2 new) | pass, output == the hand-derived `.expected` |
 | `tests/diagnostics/struct_{param,return,global,compound,mismatch}` | `E0202`, `E0202`, `E0300`, `E0119`, `E0101` resp. |

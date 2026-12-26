@@ -1,7 +1,7 @@
 # Phase 1 diagnostic-integrity fix — independent review
 
-**Reviewed:** HEAD `e60f3fb` ("fix(diagnostics): fail closed on unknown codes; enforce the
-4-parameter limit") on top of `aecf6fa`, branch `stage3-wip`.
+**Reviewed:** HEAD `3f1a60a` ("fix(diagnostics): fail closed on unknown codes; enforce the
+4-parameter limit") on top of `7df12ff`, branch `stage3-wip`.
 **Method:** read every diagnostic-emitting path, then built and ran the suite and ~12 ad-hoc
 programs against `build/asmora.exe`. Nothing in the repo was edited except this file.
 Line numbers are this commit's.

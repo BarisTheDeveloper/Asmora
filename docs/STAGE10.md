@@ -1,19 +1,19 @@
 # Stage 10: Advanced optimization and compiler performance
 
 Status: **complete** (limits at the end). The first part of this file is the record
-of the first half of the stage; the completion work started from `718b4e2` and is
+of the first half of the stage; the completion work started from `6266ca7` and is
 described from "Optimizer and code generator" on.
 
 ## Verified starting point
 
-* Branch `stage3-wip`, starting HEAD `3fe8130`
+* Branch `stage3-wip`, starting HEAD `32c7029`
   ("docs: Stage 9 final verification, limitations, deferred work"), the
   expected Stage 9 head. Working tree clean (only untracked scratch under
   `build/`). 11 commits ahead of `origin/stage3-wip`; nothing is pushed in
   this stage.
 * Inputs read: `docs/STAGE9.md`, `docs/STAGE9_BENCH.txt`.
 
-## Stage 9 entry verification (executed on 3fe8130)
+## Stage 9 entry verification (executed on 32c7029)
 
 The standalone checks, not the main suite:
 
@@ -43,7 +43,7 @@ compile 5 / run 7 / compile-the-compiler 3 repetitions, medians, process
 wall-clock). Added in this stage: the `alloc` benchmark (`new`/`delete`
 churn), peak working set of the compiler (`tools/peak_mem.ps1`, polled every
 10 ms, so a lower bound) and clean build time of the seed. CPU load 1-5 %.
-The `base` column is the Stage 9 `asmorac` (`3fe8130`), kept fixed so later runs
+The `base` column is the Stage 9 `asmorac` (`32c7029`), kept fixed so later runs
 compare against it; at the baseline `self` is the same executable, so the
 difference between the two columns is the noise floor (about 2 %, at most
 4 ms in the table below).
@@ -98,7 +98,7 @@ byte-identical to the driver's executable. Programs are timed interleaved,
 21 (or 15) runs each, median and best reported.
 
 1. *Reproduce.* Executables built by the real drivers: Stage 9 start
-   (`bf3576c`) 208 ms, Stage 9 end 224 ms, seed 203 ms. (My first attempts used
+   (`bd7b590`) 208 ms, Stage 9 end 224 ms, seed 203 ms. (My first attempts used
    a different link order and nasm level, which moved the code and made the gap
    disappear: a first sign that placement matters.)
 2. *Which function.* `fib(38)` alone: 315 ms vs 332 ms. `ack` alone: no
@@ -344,7 +344,7 @@ where both agree.
 * Claimed against Stage 9: `struct`, `arith`, `string`, `calls`, `array`,
   `branch`, `float`, `recur`.
 * Not claimed: `alloc`, `ptr` (bound by the heap and by memory latency), `loop` (median
-  slower, best faster; 15 more interleaved runs against 718b4e2: 88 -> 75 ms),
+  slower, best faster; 15 more interleaved runs against 6266ca7: 88 -> 75 ms),
   `largefn` and `manyfn` as programs (they mostly measure process start).
 * No benchmark is measurably slower than in Stage 9 or than before this work.
 * The seed is unchanged; its numbers differ from the first baseline because the
@@ -362,7 +362,7 @@ baseline.) Peak memory rose by 2.4 MB, the tables of the new passes.
 
 ## Verification
 
-Compilers of `b0a3d42`, from a fresh build.
+Compilers of `505224c`, from a fresh build.
 
 | Check | Result |
 |---|---|

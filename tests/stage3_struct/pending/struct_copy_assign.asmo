@@ -1,4 +1,4 @@
-// PENDING - blocker: struct value copy is not implemented on stage3-wip/fb01e03.
+// PENDING - blocker: struct value copy is not implemented on stage3-wip/4424da3.
 //
 // `b = a;` is rejected today:
 //     error[E0101]: type mismatch

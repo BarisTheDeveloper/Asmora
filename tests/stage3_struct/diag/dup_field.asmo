@@ -5,7 +5,7 @@
 // Two fields with the same name in one struct body. E0117 is already
 // registered for exactly this ("duplicate struct or field name"); only the
 // duplicate-*struct* branch has an emitter today, so this file is EXPECTED TO
-// FAIL on stage3-wip/fb01e03 (`asmora check` exits 0 and accepts it). See
+// FAIL on stage3-wip/4424da3 (`asmora check` exits 0 and accepts it). See
 // docs/FIX_STRUCT_NAMES.md and docs/STRUCT_TESTS.md - this fixture goes green
 // when field-name validation lands.
 

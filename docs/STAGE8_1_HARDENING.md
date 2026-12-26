@@ -1,6 +1,6 @@
 # Stage 8.1: hardening the self-hosted compiler
 
-Starting point: commit `86def78`, branch `stage3-wip`, the end of Stage 8
+Starting point: commit `2f9d964`, branch `stage3-wip`, the end of Stage 8
 (`docs/STAGE8_SELF_HOSTING.md`). The NASM compiler (the *seed*) and the compiler
 written in Asmora (`asmorac`) both remain.
 
@@ -85,7 +85,7 @@ file, and eight files of random tokens. No crash and no hang.
 
 ## Results
 
-Final verification, 2026-12-21, in a fresh clone of commit `02a020c` (no
+Final verification, 2026-12-21, in a fresh clone of commit `e93a951` (no
 `toolchain.conf`, path 70 characters long). Only documentation changed after it.
 
 | Check | Result |
@@ -110,7 +110,7 @@ on random input do not prove that the two compilers agree on every program.
 `tools/bench_selfhost.sh`, Intel i5-13400F, Windows 11. Each figure is a median
 (3 compiles, 5 runs), seed and `asmorac` interleaved. The machine was not idle
 (about 25% CPU load from other programs), so treat differences under about 10%
-as noise. "Before" is `asmorac` built at `86def78`; both versions compile the
+as noise. "Before" is `asmorac` built at `2f9d964`; both versions compile the
 same programs.
 
 Run time of the generated program, milliseconds (process start is about 60 ms

@@ -1,4 +1,4 @@
-# Struct implementation review — `stage3-wip` @ `fb01e03`
+# Struct implementation review — `stage3-wip` @ `4424da3`
 
 Independent review of the struct implementation **as it stands now**: declarations,
 name resolution, field access and field offsets. Value semantics and nested-struct

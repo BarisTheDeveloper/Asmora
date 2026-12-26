@@ -7,7 +7,7 @@ turn the suite red before the features exist. Fixtures move out of here (see
 §5) as the corresponding feature lands, and only then become part of the
 suite.
 
-Everything below was verified against commit `fb01e03` on branch
+Everything below was verified against commit `4424da3` on branch
 `stage3-wip` with the compiler built by `bash tools/build_compiler.sh`.
 
 ---
@@ -117,7 +117,7 @@ done
 
 ---
 
-## 3. Status on `fb01e03` (measured, not assumed)
+## 3. Status on `4424da3` (measured, not assumed)
 
 ### 3.1 `run/` — 12/12 pass
 
@@ -138,7 +138,7 @@ done
 
 Two things this pins down that were previously unrecorded:
 
-* **Nested structs already work** on `fb01e03`, depth 2 and 3, including
+* **Nested structs already work** on `4424da3`, depth 2 and 3, including
   forward-declared types and repeated instances. `docs/STAGE3_PROGRESS.md`
   lists them as "unverified"; they are now verified, which is why they live in
   `run/` and not in `pending/`. They are still *not* covered by the contract's

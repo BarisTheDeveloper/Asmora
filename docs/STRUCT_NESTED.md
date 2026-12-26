@@ -1,6 +1,6 @@
 # Nested struct support in Asmora — observed behaviour and fix specification
 
-Status: investigation complete on `stage3-wip` @ `fb01e03`, compiler built with
+Status: investigation complete on `stage3-wip` @ `4424da3`, compiler built with
 `bash tools/build_compiler.sh`. Every claim below is backed by a program that was
 compiled and run; the exact stdout/exit code is recorded. Test programs were
 written outside the repo (scratch dir) so nothing in the tree was touched except

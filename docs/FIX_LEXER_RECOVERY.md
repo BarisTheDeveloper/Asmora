@@ -1,6 +1,6 @@
 # Fix: lexer/parser error recovery on malformed input
 
-Diagnosis of the `check` crash/hang on unterminated literals at commit `262f28a`
+Diagnosis of the `check` crash/hang on unterminated literals at commit `fc56f71`
 (branch `stage3-wip`). Read-only investigation; the only change this document
 calls for is in `compiler/lexer.asm` (plus optional parser hardening).
 

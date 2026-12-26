@@ -1,7 +1,7 @@
 # Stage 11: modules and the standard library
 
 Status: complete. Final HEAD: the commit that contains this line (see
-"Results"). Starting HEAD `5d4f53be195d8ecf76917c54c753bdae746e1ee7`
+"Results"). Starting HEAD `04da36eafd26fa0ad27066394cd7cbe9b471a6ba`
 (verified: branch `stage3-wip`, equal to `origin/stage3-wip`, clean tree).
 
 ## Syntax audit (what existed before this stage)
@@ -136,7 +136,7 @@ halfway cases, denormals and 900 digits.
 
 ## Results
 
-On the last code commit of the stage, `8daf48a`, unless noted:
+On the last code commit of the stage, `ae2f44b`, unless noted:
 
 | Check | Result |
 |---|---|
@@ -149,7 +149,7 @@ On the last code commit of the stage, `8daf48a`, unless noted:
 | `MODULES=1 tools/diff_diag.sh 41000 2500` | 2500 damaged programs, 0 differences |
 | `tools/test_selfhost_limits.sh` | 10 passed, 0 failed |
 
-The two `diff_test.sh` rows and the limits ran just before `8daf48a`, which only
+The two `diff_test.sh` rows and the limits ran just before `ae2f44b`, which only
 changes what is reported for programs that are rejected anyway.
 
 ## Limitations

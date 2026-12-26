@@ -1,7 +1,7 @@
 #use std.io
 
 // Nested struct, depth 2: a struct field whose type is another struct.
-// Verified working on fb01e03 (see docs/STRUCT_TESTS.md); kept in run/ rather
+// Verified working on 4424da3 (see docs/STRUCT_TESTS.md); kept in run/ rather
 // than pending/ because it passes today, not because the contract promises it.
 
 struct Inner {

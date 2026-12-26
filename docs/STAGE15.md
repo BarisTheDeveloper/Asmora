@@ -182,7 +182,7 @@ any use to the declaration and to all other uses. The names shown are those of t
 ## 10. The standalone download
 
 **Goal:** download, extract, compile, run, with nothing else installed. It started at commit
-`52d1ebf` (branch `stage3-wip`, equal to its remote, 8609 tests).
+`b3fc8f6` (branch `stage3-wip`, equal to its remote, 8609 tests).
 
 ### What Asmora needed from outside
 

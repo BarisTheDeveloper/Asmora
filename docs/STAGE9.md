@@ -1,16 +1,16 @@
 # Stage 9: native compiler evolution
 
-Starting commit: `bf3576c31ae9c53afce194b238f7708c322bf1e3`, branch
+Starting commit: `bd7b5904d1f10ed27f646f15f6c1270457585795`, branch
 `stage3-wip`.
 
 ## Entry gate (Stage 8.1)
 
 The starting code is the Stage 8.1 result. Its full verification ran in a
-fresh clone of `02a020c` (`docs/STAGE8_1_HARDENING.md`, Results): suite
+fresh clone of `e93a951` (`docs/STAGE8_1_HARDENING.md`, Results): suite
 3400 / 0, IR tests, limits, stress, differential runs and bootstrap. Between
-`02a020c` and the starting commit only documentation and `.gitignore` changed.
+`e93a951` and the starting commit only documentation and `.gitignore` changed.
 
-A second run of the gate on `bf3576c` was started and then stopped at the
+A second run of the gate on `bd7b590` was started and then stopped at the
 user's request, during the full suite; only its build step had completed. The
 entry gate therefore rests on the earlier run.
 
@@ -158,7 +158,7 @@ executable size and run time are separate tables. The benchmarked `asmorac` is
 byte-identical to the one built from the final sources.
 
 Configurations: `seed` (IR backend, optimized), `seed-noopt`, `seed-ast`,
-`self-old` (`asmorac` at the start of Stage 9, `bf3576c`), `self` (now),
+`self-old` (`asmorac` at the start of Stage 9, `bd7b590`), `self` (now),
 `self-noopt`.
 
 Run time of the generated program, median ms:
@@ -208,7 +208,7 @@ All outputs were compared with the seed's: no difference.
 
 ## Final verification
 
-Starting commit `bf3576c`. After the last code commit (`080555d`; the later
+Starting commit `bd7b590`. After the last code commit (`94bfa60`; the later
 commits change only documents and the benchmark script):
 
 * fresh `bash tools/build_compiler.sh`: built, exit 0

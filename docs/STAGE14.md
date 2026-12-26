@@ -1,6 +1,6 @@
 # Stage 14: language server, formatter, VS Code
 
-Starting HEAD `b1d67929f52fa018eba1c8197eb66564b1022ce9` (verified: branch
+Starting HEAD `1bf4f236a6eaf8e7a1b1b90ac787e057c1ebed67` (verified: branch
 `stage3-wip`, equal to `origin/stage3-wip`, no changed tracked files).
 What it does and how to use it: `docs/LSP.md`, `docs/EDITOR_SETUP.md`. This file is about
 how it works.
@@ -132,7 +132,7 @@ Medians of 15 runs, conditions and all cases in `docs/STAGE14_BENCH.txt`:
 The server starts in 5 ms, a program file Windows has never seen in 120 ms. Memory does
 not grow over 1,000 more edits.
 
-Fresh build, then `bash tests/run_tests.sh` (serial, whole suite, commit `2afe513`): 5850
+Fresh build, then `bash tests/run_tests.sh` (serial, whole suite, commit `ad3985d`): 5850
 passed, 0 failed, exit 0 (53 minutes).
 
 Checks before the commits: the whole suite in parallel copies 5850 passed, 0 failed;
