@@ -75,5 +75,5 @@ git push origin "$(git subtree split --prefix site):refs/heads/gh-pages"
 ```
 
 It names sizes, a checksum and the number of tests of a release: bring them up to date with a new
-one. The program in the 3D model is a `hello.exe` of 1.1.0, as text in the page, with the places of
+one. The program in the 3D model is the `hello.exe` of 1.2.0, as text in the page, with the places of
 its functions.

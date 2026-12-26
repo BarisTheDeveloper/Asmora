@@ -262,7 +262,7 @@ in 8 ms. The ZIP file has 1.17 MB.
 
 * The licence is chosen: Apache-2.0 with LLVM Exceptions (`docs/LICENSING.md`). The author
   had it published on GitHub as version 1.0.0 on 2026-12-26, still under the old name, Astra,
-  and the same day renamed: Asmora, 1.1.0, files that end in `.asmo`.
+  and the same day renamed: Asmora, 1.1.0, files that end in `.asmo`. 1.2.0 followed on 2026-12-27.
 * The programs are not signed, so Windows may warn about the download.
 * No `.pdb` with our linker, so a debugger shows no source lines.
 
