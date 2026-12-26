@@ -73,7 +73,7 @@ The build script used to skip the link step under Git Bash and report a stale
 ## What is left
 
 Stage 15, the everyday conveniences, is done (`docs/STAGE15.md`). No stage is planned behind
-it. The version is 1.0.0 since 2026-12-26 (the author's decision), not published yet. After it, in December 2026: memory frees itself, use after `delete`
+it. The version is 1.0.0 since 2026-12-26 (the author's decision) and published on GitHub as `v1.0.0`. After it, in December 2026: memory frees itself, use after `delete`
 and an `Int` that overflows stop the program, addresses of local variables can be kept, long paths.
 Then the standalone download (`docs/STAGE15.md`, part 10). The author chose the licence on
 2026-12-26: Apache-2.0 with LLVM Exceptions (`LICENSE`, `docs/LICENSING.md`). Never change the

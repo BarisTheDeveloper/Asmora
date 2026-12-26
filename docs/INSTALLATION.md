@@ -6,7 +6,8 @@ else: the assembler and the linker are in the download. No administrator rights.
 
 ## 1. Download and extract
 
-Get `astra-VERSION-windows-x64.zip` and `SHA256SUMS.txt`. To check the download, compare
+Get `astra-VERSION-windows-x64.zip` and `SHA256SUMS.txt` from
+<https://github.com/BarisTheDeveloper/AstraLang/releases/latest>. To check the download, compare
 this number with the one in `SHA256SUMS.txt`:
 
 ```powershell

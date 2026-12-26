@@ -14,8 +14,9 @@ Hello, Astra!
 
 ## Using it
 
-An Astra download is one ZIP file of about 1 MB with everything in it: no assembler, no
-Visual Studio and no administrator needed. Extract it, double-click `install.cmd`, and in a
+**[Download Astra](https://github.com/BarisTheDeveloper/AstraLang/releases/latest)**: one
+ZIP file of about 1 MB with everything in it. No assembler, no Visual Studio and no administrator
+needed. Extract it, double-click `install.cmd`, and in a
 new terminal:
 
 ```
@@ -23,13 +24,12 @@ astra new hello
 astra run hello
 ```
 
-There is no public release yet. The file is made from this repository with
-`bash tools/make_release.sh` (`docs/RELEASING.md`). Then read `docs/INSTALLATION.md`,
-`docs/BEGINNER_GUIDE.md` and the programs in `examples/beginner/`.
+Then read `docs/BEGINNER_GUIDE.md`, `docs/INSTALLATION.md` and the programs in
+`examples/beginner/`. How the ZIP file is made from this repository: `docs/RELEASING.md`.
 
 ## Status
 
-Version 1.0.0, not published as a release yet. The language, the self-hosted compiler, modules,
+Version 1.0.0, the first public release. The language, the self-hosted compiler, modules,
 projects, packages, the language server, the everyday conveniences and the standalone download of
 Stage 15 (`docs/STAGE15.md`) are done. Programs written for 1.0 are meant to keep working with
 every 1.x.
