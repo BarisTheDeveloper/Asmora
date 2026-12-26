@@ -2,6 +2,8 @@
 
 A compiled, statically typed, low-level language for Windows x86-64.
 
+**<https://baristhedeveloper.github.io/Asmora/>**
+
 **The compiler is written in NASM assembly** — no C, no Rust, no Python, no
 TypeScript anywhere in the compiler or runtime. It parses `.asmo` source,
 type-checks it, emits x86-64 NASM, assembles it with the `nasm.exe` that comes with it, and
@@ -108,6 +110,7 @@ tools/        NASM, toolchain discovery, build and bootstrap scripts
 lsp/          the language server and formatter, with the front end of selfhost/
 editors/      the extension for VS Code
 linker/       the linker, written in Asmora
+site/         the web page
 ```
 
 ## Building

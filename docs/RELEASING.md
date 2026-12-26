@@ -63,3 +63,17 @@ a second computer without developer tools go through `docs/INSTALLATION.md` by h
 Not done by any script. When it is decided: tag the commit `vVERSION`, push the tag, make a
 GitHub release of it with the three files, and say in it what changed. A pushed commit alone is no
 release.
+
+## The web page
+
+<https://baristhedeveloper.github.io/Asmora/> is the folder `site/`: one HTML file without a build
+step, and its pictures. GitHub Pages serves the branch `gh-pages`, which holds only that folder.
+After a change to `site/` is committed:
+
+```bash
+git push origin "$(git subtree split --prefix site):refs/heads/gh-pages"
+```
+
+It names sizes, a checksum and the number of tests of a release: bring them up to date with a new
+one. The program in the 3D model is a `hello.exe` of 1.1.0, as text in the page, with the places of
+its functions.
