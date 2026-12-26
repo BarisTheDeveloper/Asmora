@@ -34,12 +34,22 @@ new clone of the last commit, so nothing uncommitted and nothing from your `buil
 |---|---|
 | `asmora-VERSION-windows-x64.zip` | for users; one folder `Asmora` in it |
 | `asmora-VERSION-windows-x64.manifest.json` | version, commit, assembler, licence, every file with size and SHA-256; also in the ZIP file as `manifest.json` |
-| `SHA256SUMS.txt` | the checksums of the two |
+| `asmora-VERSION-setup.exe` | the installer: one program with the ZIP file in it; the web page has it, too |
+| `SHA256SUMS.txt` | the checksums of the three |
 | `Asmora/` | the same as a folder, to try it |
+
+The installer and `uninstall.exe` are `tools/setup/`, compiled by `tools/make_dist.ps1` with the C# compiler
+that is part of Windows (.NET Framework 4); nothing of Microsoft goes into them, and they need only what
+Windows 10 and 11 have. They follow the rules of `tools/dist/install.ps1` and `uninstall.ps1`: change both.
+The window runs without rights; what needs an administrator (Program Files, the `PATH` of the computer)
+runs in a second process, for which Windows asks. They are not signed.
+
+The suite tests what they do with `--quiet` and registry keys of its own. It cannot test the windows and the
+question of Windows: before a release install and remove Asmora once by hand.
 
 ## Is it reproducible?
 
-The same commit gives the same ZIP file, byte by byte, on one computer: there is no time, user
+The same commit gives the same ZIP file and installer, byte by byte, on one computer: there is no time, user
 name or path in it, files are sorted, and all dates are that of the commit. Compare two:
 
 ```bash
@@ -61,7 +71,7 @@ a second computer without developer tools go through `docs/INSTALLATION.md` by h
 ## Publishing
 
 Not done by any script. When it is decided: tag the commit `vVERSION`, push the tag, make a
-GitHub release of it with the three files, and say in it what changed. A pushed commit alone is no
+GitHub release of it with the four files, and say in it what changed. A pushed commit alone is no
 release.
 
 ## The web page
@@ -74,6 +84,6 @@ After a change to `site/` is committed:
 git push origin "$(git subtree split --prefix site):refs/heads/gh-pages"
 ```
 
-It names sizes, a checksum and the number of tests of a release: bring them up to date with a new
+The installer is in that folder, too, and only the newest: `site/asmora-VERSION-setup.exe`. The page names sizes, a checksum and the number of tests of a release: bring them up to date with a new
 one. The program in the 3D model is the `hello.exe` of 1.2.0, as text in the page, with the places of
 its functions.

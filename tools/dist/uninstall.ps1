@@ -2,7 +2,9 @@
 # Files that you changed or added stay, and so do the packages that Asmora downloaded
 # (docs\INSTALLATION.md says where they are).
 #   uninstall.ps1 [-KeepPath]
-param([switch]$KeepPath, [string]$PathKey = 'Environment')
+# uninstall.exe does the same with a window, and also for an Asmora that is there for all users.
+# -PathKey and -AppKey are for tests: registry keys below HKEY_CURRENT_USER.
+param([switch]$KeepPath, [string]$PathKey = 'Environment', [string]$AppKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Asmora')
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')
 $list = [IO.Path]::Combine($root, 'manifest.json')
@@ -12,6 +14,13 @@ if (-not $m -or $m.name -ne 'asmora' -or @($m.files | Where-Object { $_.path -ma
     [Console]::Error.WriteLine("error: there is no Asmora here, or its manifest.json is damaged: $root")
     exit 1
 }
+# the entry in the list of installed apps, which the installer made, if it is about this folder
+function Test-Entry($Hive) {
+    $key = $Hive.OpenSubKey($AppKey)
+    if (-not $key) { return $false }
+    try { return ([string]$key.GetValue('InstallLocation', '')).TrimEnd('\') -eq $root } finally { $key.Close() }
+}
+if (Test-Entry ([Microsoft.Win32.Registry]::LocalMachine)) { [Console]::Error.WriteLine("error: this Asmora is for all users: start $root\uninstall.exe"); exit 1 }
 foreach ($f in $m.files) {              # before anything is changed
     $file = [IO.Path]::Combine($root, $f.path.Replace('/', '\'))
     if ($file -match '\.exe$' -and [IO.File]::Exists($file)) {
@@ -48,5 +57,6 @@ if (-not $KeepPath) {
         $key.Close()
     }
 }
+if (Test-Entry ([Microsoft.Win32.Registry]::CurrentUser)) { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($AppKey) }
 Write-Output "Asmora $($m.version) was removed from $root"
 if ($kept.Count) { Write-Output 'These files were changed and stay:'; $kept | ForEach-Object { Write-Output "  $_" } }

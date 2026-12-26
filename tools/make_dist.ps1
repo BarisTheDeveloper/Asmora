@@ -2,7 +2,8 @@
 # and a ZIP file (docs/RELEASING.md). tools/make_release.sh does that for a release, from a
 # clean clone; the tests use it on what is in build\.
 #   powershell -ExecutionPolicy Bypass -File tools/make_dist.ps1 [-Out build\dist] [-Vsix FILE]
-# Makes OUT\Asmora\, OUT\asmora-VERSION-windows-x64.zip, .manifest.json and SHA256SUMS.txt.
+# Makes OUT\Asmora\, OUT\asmora-VERSION-windows-x64.zip, .manifest.json, the installer
+# OUT\asmora-VERSION-setup.exe and SHA256SUMS.txt.
 # The same programs and sources give the same bytes, whenever and wherever it runs.
 param([string]$Out = 'build\dist', [string]$Vsix = '')
 $ErrorActionPreference = 'Stop'
@@ -32,7 +33,7 @@ function Add-File([string]$From, [string]$To) {
     if (-not [IO.File]::Exists($from)) { Stop-Dist "missing: $From (docs/RELEASING.md says how to make it)" }
     $file = [IO.Path]::Combine($stage, $To.Replace('/', '\'))
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
-    if ($To -match '\.(exe|obj|vsix)$') { [IO.File]::WriteAllBytes($file, [IO.File]::ReadAllBytes($from)); return }
+    if ($To -match '\.(exe|obj|vsix|ico)$') { [IO.File]::WriteAllBytes($file, [IO.File]::ReadAllBytes($from)); return }
     # text: the ends of lines depend on the settings of Git; not in here
     $text = [IO.File]::ReadAllText($from).Replace("`r`n", "`n")
     if ($To -match '\.(cmd|conf)$') { $text = $text.Replace("`n", "`r`n") }
@@ -51,6 +52,7 @@ Add-File 'build/self/asmora-link.exe' 'tools/asmora-link.exe'
 Add-File 'tools/nasm/nasm.exe' 'tools/nasm/nasm.exe'
 foreach ($n in 'LICENSE', 'LICENSE.zlib', 'COPYING.MinGW-w64-runtime.txt') { Add-File "tools/nasm/$n" "tools/nasm/$n" }
 foreach ($n in 'toolchain.conf', 'install.ps1', 'install.cmd', 'uninstall.ps1', 'README.md') { Add-File "tools/dist/$n" $n }
+Add-File 'tools/setup/asmora.ico' 'asmora.ico'
 Add-File 'VERSION' 'VERSION'
 Add-File 'THIRD_PARTY_NOTICES.md' 'THIRD_PARTY_NOTICES.md'
 Add-File 'LICENSE' 'LICENSE'
@@ -78,9 +80,41 @@ foreach ($p in 'asmora', 'asmorac', 'asmora-lsp', 'asmora-link') {
     if ($said -notmatch "^$p $([regex]::Escape($version))( |$)") { Stop-Dist "$p.exe is not version ${version}: $said" }
 }
 
+# ---- the uninstaller and, further down, the installer: tools/setup/, made by the C# compiler that is
+# part of Windows. It writes a time and a random number into a file; both are replaced.
+$latin = [Text.Encoding]::GetEncoding(28591)
+function New-Window([string]$Name, [string]$To, [string]$Data) {
+    $csc = [IO.Path]::Combine([Environment]::GetFolderPath('Windows'), 'Microsoft.NET\Framework64\v4.0.30319\csc.exe')
+    if (-not [IO.File]::Exists($csc)) { Stop-Dist "the C# compiler of the .NET Framework is missing: $csc" }
+    $work = [IO.Path]::Combine($Out, 'setup')
+    [void][IO.Directory]::CreateDirectory($work)
+    $all = ''
+    foreach ($n in 'common', $Name) {
+        $text = [IO.File]::ReadAllText((At "tools/setup/$n.cs")).Replace("`r`n", "`n").Replace('@VERSION@', $version).Replace('AssemblyVersion("0.0.0.0")', "AssemblyVersion(`"$(($version -split '-')[0]).0`")")
+        [IO.File]::WriteAllText("$work\$n.cs", $text, $utf8)
+        $all += $text
+    }
+    $more = 'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll' | ForEach-Object { "/reference:$_" }
+    $seed = $utf8.GetBytes($all)
+    if ($Data) { $more += "/resource:$Data,asmora.zip"; $seed += [IO.File]::ReadAllBytes($Data) }
+    $said = & $csc /nologo /noconfig /target:winexe /platform:x64 /optimize+ /debug- /codepage:65001 "/win32icon:$(At 'tools\setup\asmora.ico')" "/win32manifest:$(At 'tools\setup\setup.manifest')" $more "/out:$To" "$work\common.cs" "$work\$Name.cs"
+    if ($LASTEXITCODE) { Stop-Dist "$Name.cs: $($said -join "`n")" }
+    $bytes = [IO.File]::ReadAllBytes($To)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $own = $sha.ComputeHash([byte[]]$seed)
+    $sha.Dispose()
+    $id = $latin.GetString([Reflection.Assembly]::Load($bytes).ManifestModule.ModuleVersionId.ToByteArray())
+    $at = $latin.GetString($bytes).IndexOf($id, [StringComparison]::Ordinal)
+    if ($at -lt 0) { Stop-Dist "the number of $To was not found" }
+    [Array]::Copy($own, 0, $bytes, $at, 16)
+    [Array]::Copy([BitConverter]::GetBytes([uint32]$date.ToUnixTimeSeconds()), 0, $bytes, [BitConverter]::ToInt32($bytes, 60) + 8, 4)
+    [IO.File]::WriteAllBytes($To, $bytes)
+    [IO.Directory]::Delete($work, $true)
+}
+New-Window 'uninstall' "$stage\uninstall.exe" ''
+
 # ---- nothing of this computer
 $files = [IO.Directory]::GetFiles($stage, '*', 'AllDirectories')
-$latin = [Text.Encoding]::GetEncoding(28591)
 $private = @($root, $root.Replace('\', '/'), [Environment]::GetFolderPath('UserProfile'), [Environment]::GetFolderPath('UserProfile').Replace('\', '/')) | Select-Object -Unique
 foreach ($f in $files) {
     $text = $latin.GetString([IO.File]::ReadAllBytes($f))
@@ -126,9 +160,15 @@ foreach ($n in @('manifest.json') + $names) {
 }
 $archive.Dispose()
 $stream.Dispose()
+# ---- the installer, with the ZIP file in it
+$setup = [IO.Path]::Combine($Out, "asmora-$version-setup.exe")
+New-Window 'setup' $setup $zip
+
+$text = $latin.GetString([IO.File]::ReadAllBytes($setup))
+foreach ($p in $private) { if ($text.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { Stop-Dist "a path of this computer is in $setup" } }
 $copy = [IO.Path]::Combine($Out, "asmora-$version-windows-x64.manifest.json")
 [IO.File]::WriteAllText($copy, $manifest, $utf8)
-$sums = foreach ($f in $zip, $copy) { "$(Get-Sha $f) *$([IO.Path]::GetFileName($f))" }
+$sums = foreach ($f in $zip, $copy, $setup) { "$(Get-Sha $f) *$([IO.Path]::GetFileName($f))" }
 [IO.File]::WriteAllText([IO.Path]::Combine($Out, 'SHA256SUMS.txt'), ($sums -join "`n") + "`n", $utf8)
 Write-Output "$($names.Count + 1) files, $([math]::Round((New-Object IO.FileInfo $zip).Length / 1MB, 2)) MB: $zip"
 $sums

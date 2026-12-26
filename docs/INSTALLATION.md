@@ -1,8 +1,40 @@
 # Installing Asmora
 
 You need Windows 10 (version 1903 or later) or Windows 11 on an x64 processor, and nothing
-else: the assembler and the linker are in the download. No administrator rights.
+else: the assembler and the linker are in the download.
 [Git](https://git-scm.com) is needed only for packages from GitHub.
+
+## The installer
+
+One file, `asmora-VERSION-setup.exe`, from <https://baristhedeveloper.github.io/Asmora/>. Start it, press
+*Install*, say yes when Windows asks for permission, open a new terminal and go on with "Try it" below. It
+
+* checks every file that is in it and copies them to `C:\Program Files\Asmora`,
+* adds `C:\Program Files\Asmora\bin` to the `PATH` of the computer,
+* installs the VS Code extension, if VS Code is there,
+* makes an entry in *Settings, Apps*.
+
+Start a newer one to update. Without administrator rights tick *Only for me*: Asmora goes to
+`%LOCALAPPDATA%\Programs\Asmora` then, and into the `PATH` of your user.
+
+It is not signed, so Windows may show "Windows protected your PC": *More info*, *Run anyway*. Its
+checksum is on the web page; `Get-FileHash` shows that of your file.
+
+Without a window, for scripts, in a terminal that was started as administrator:
+
+```powershell
+Start-Process -Wait .\asmora-1.3.0-setup.exe "--quiet"
+```
+
+| Option | |
+|---|---|
+| `--quiet` | no window; exit code 0, or 1 with a message |
+| `--user` | only for your user, no administrator |
+| `--to FOLDER` | another folder; it has to be empty or have an Asmora in it |
+| `--no-path`, `--no-vscode` | leaves `PATH` or VS Code alone |
+| `--verify` | only checks the files in it |
+
+The next two parts are about the ZIP file, which needs no administrator and no installing.
 
 ## 1. Download and extract
 
@@ -11,7 +43,7 @@ Get `asmora-VERSION-windows-x64.zip` and `SHA256SUMS.txt` from
 this number with the one in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash asmora-1.2.0-windows-x64.zip
+Get-FileHash asmora-1.3.0-windows-x64.zip
 ```
 
 Right-click the ZIP file, *Extract All*. That makes a folder `Asmora`. Extract it completely:
@@ -63,7 +95,7 @@ It prints `Hello, Asmora!`. Go on with `BEGINNER_GUIDE.md`; for VS Code see
 
 ## Newer versions
 
-Extract the new ZIP file and run its `install.cmd`. It finds the Asmora that is there,
+Start the new installer. Or extract the new ZIP file and run its `install.cmd`. It finds the Asmora that is there,
 replaces its files and leaves your own files and `PATH` as they are. Close editors that
 use Asmora first. A portable folder is replaced by hand.
 
@@ -81,11 +113,11 @@ To move a program, let its files end in `.asmo` instead of `.ast` (also behind `
 
 ## Removing it
 
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Asmora\uninstall.ps1"
-```
+*Settings, Apps, Asmora, Uninstall*, or start `uninstall.exe` in the folder of Asmora. It removes the
+files of Asmora, its entry in `PATH` and, if you leave the tick there, the VS Code extension. Files that
+you added or changed stay. `uninstall.exe --quiet` does it without a window. An Asmora that
+`install.cmd` installed is not in *Settings*; its `uninstall.exe` works the same way.
 
-It removes the files of Asmora and its entry in `PATH`. Files that you added or changed stay.
 Downloaded packages are in `%LOCALAPPDATA%\Asmora` (or `%ASMORA_HOME%`); delete that folder,
 too, if you do not need them.
 
@@ -101,6 +133,7 @@ tools\nasm\           NASM, the assembler
 tools\asmora-link.exe  the linker
 toolchain.conf        where these are, seen from this file
 examples\ docs\ editors\
+uninstall.exe         removes all of it
 manifest.json         every file with its checksum
 ```
 

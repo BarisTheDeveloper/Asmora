@@ -219,6 +219,8 @@ function finding() {
   same('find/workspace', find({ folders: [d('nothing'), d('asmora')] }), b);
   const installed = write('find/local/Programs/Asmora/bin/asmora-lsp.exe', '');
   same('find/installed', find({ env: { LOCALAPPDATA: d('local') }, trusted: false }), installed);
+  const everybody = write('find/program files/Asmora/bin/asmora-lsp.exe', '');
+  same('find/installed_for_all', find({ env: { LOCALAPPDATA: d('local'), ProgramFiles: d('program files') }, trusted: false }), everybody);
   same('find/path_before_installed', find({ env: { PATH: d('bin dir'), LocalAppData: d('local') } }), a);
   same('find/not_from_untrusted', find({ folders: [d('asmora')], trusted: false }), undefined);
   same('find/wrong_setting_is_an_error', find({ setting: d('no'), env: { PATH: d('bin dir') } }), undefined);

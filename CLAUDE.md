@@ -32,7 +32,7 @@ source.asmo -> lexer -> parser -> AST -> sema -> NASM text -> nasm.exe -> link.e
 | | |
 |---|---|
 | Branch | `stage3-wip` |
-| Tests | **9028/9028** expected (about 7 minutes with 12 jobs at the lowest priority; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `build/suite.exe 2` uses two threads, `build/suite.exe 8 fixtures cli` runs only these sections) |
+| Tests | **9141/9141** expected (about 7 minutes with 12 jobs at the lowest priority; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `build/suite.exe 2` uses two threads, `build/suite.exe 8 fixtures cli` runs only these sections) |
 | Phase | Stage 3.9 — architecture review done (`docs/ARCHITECTURE_REVIEW_STAGE3_9.md`); aggregate params/returns, pointers, `new`/`delete` done. Stages 4 and 5: typed IR, validator and lowering of the whole accepted language, **not integrated** (`docs/STAGE4_PROGRESS.md`, `docs/STAGE5_PROGRESS.md`) |
 
 Working: Int/Float/Bool/Char/String/Void, typed declarations, `const`,
@@ -64,7 +64,7 @@ runtime info, async, exceptions, cross-block optimisation, inlining.
 Verify before you touch anything:
 
 ```bash
-bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 9028/9028
+bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 9141/9141
 ```
 
 The build script used to skip the link step under Git Bash and report a stale
@@ -73,7 +73,7 @@ The build script used to skip the link step under Git Bash and report a stale
 ## What is left
 
 Stage 15, the everyday conveniences, is done (`docs/STAGE15.md`). No stage is planned behind
-it. Version 1.0.0 was published on GitHub on 2026-12-26 under the old name, Astra; the same day the author had the language renamed to Asmora (1.1.0); 1.2.0 followed on 2026-12-27. After it, in December 2026: memory frees itself, use after `delete`
+it. Version 1.0.0 was published on GitHub on 2026-12-26 under the old name, Astra; the same day the author had the language renamed to Asmora (1.1.0); 1.2.0 followed on 2026-12-27. 1.3.0 (installer, editor suggestions) is on the web page since the same day. After it, in December 2026: memory frees itself, use after `delete`
 and an `Int` that overflows stop the program, addresses of local variables can be kept, long paths.
 Then the standalone download (`docs/STAGE15.md`, part 10). The author chose the licence on
 2026-12-26: Apache-2.0 with LLVM Exceptions (`LICENSE`, `docs/LICENSING.md`). Never change the
@@ -137,7 +137,8 @@ several functions can have the same token as their place: never look a declarati
 token alone. Names for messages go through `mod_shown`, `shown_name`.
 
 **Stage 15, the download (done)**: `linker/asmora-link.asmo` (`docs/LINKER.md`), `tools/make_dist.ps1`,
-`tools/make_release.sh` (`docs/RELEASING.md`), `tools/dist/`, `examples/beginner/`. A new function of
+`tools/make_release.sh` (`docs/RELEASING.md`), `tools/dist/`, `tools/setup/` (the installer, one `.exe`: same rules as
+`tools/dist/install.ps1`), `examples/beginner/`. A new function of
 kernel32 also goes into the list `KERNEL32` of the linker. `VERSION` is the one version;
 `docs/RELEASING.md` lists where else it stands. A path in `toolchain.conf` that is not absolute starts at that file; `libs=`
 with nothing behind it means our linker (no `.pdb`, no line numbers). After a change there or to a

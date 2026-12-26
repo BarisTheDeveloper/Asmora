@@ -2,6 +2,7 @@
 // linker, no Git in PATH, no repository. tests/suite/products.asmo makes the ZIP file and
 // starts this program with
 //     DIST_ZIP    the ZIP file            DIST_WORK  an empty folder to work in
+//     DIST_SETUP  the installer, one file
 //     DIST_GIT    the folder of git.exe   (only for one step, which needs it to download)
 // Nothing of the computer is changed: PATH and the other variables only for the programs
 // started here, and the installer writes to a registry key of its own (-PathKey).
@@ -360,6 +361,116 @@ process installer(String root) {
     verdict("test_key_removed", R.code == 0);
 }
 
+process can_write(String file) -> Bool { return sys.shell("(echo x > " + q(file) + ") 2> nul") == 0; }
+// uninstall.exe is gone a moment after it ended
+process gone(String path) -> Bool {
+    for (Int i = 0; i < 1000 && fs.exists(path); i++) { sys.sleep(20); }
+    return !fs.exists(path);
+}
+
+// the installer that is one file; no window, and registry keys of its own
+process setup(String file) {
+    String key = "Software\\AsmoraSetupTest-${sys.process_id()}";
+    String app = key + "\\App";
+    String option = " --quiet --no-vscode --path-key " + q(key) + " --app-key " + q(app);
+    String to = WORK + "\\set up – 世界";
+    run(q(file) + " --verify");
+    expect("setup_verify", 0, "files are as released");
+    run(q(file) + " --quiet --what");
+    expect("setup_unknown_option", 1, "unknown option: --what");
+    run(q(SYSTEM + "\\reg.exe") + " add " + q("HKCU\\" + key) + " /v Path /t REG_EXPAND_SZ /d " + q("C:\\some where;%USERPROFILE%\\bin") + " /f");
+    run(q(file) + option + " --to " + q(to));
+    expect("setup_installs", 0, "Installing Asmora");
+    String want = "ExpandString C:\\some where;%USERPROFILE%\\bin;" + to + "\\bin";
+    verdict("setup_path_added", user_path(key) == want);
+    run(q(SYSTEM + "\\reg.exe") + " query " + q("HKCU\\" + app));
+    verdict("setup_in_list_of_apps", R.code == 0 && has("DisplayName") && has("uninstall.exe\" --quiet") && has("DisplayVersion"));
+    // for all users it takes an administrator; not tried when the tests themselves are one
+    run(POWERSHELL + " -NoProfile -Command " + q("exit [int]([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)"));
+    if (R.code == 0) {
+        run(q(file) + " --quiet --no-vscode --to " + q(WORK + "\\for all"));
+        verdict("setup_needs_administrator", R.code == 1 && has("administrator") && !fs.exists(WORK + "\\for all"));
+    }
+    script(to + "\\install.ps1", "-Verify");
+    expect("setup_files_are_right", 0, "files are as released");
+    sys.set_env("PATH", CLEAN + ";" + to + "\\bin");
+    go("hello");
+    R = sys.capture("cmd.exe /d /c asmora run", 180000);
+    verdict("setup_runs", R.code == 0 && plain(R.out) == "Hello, Asmora!\n");
+    // as in Program Files: nobody can write there
+    run(q(SYSTEM + "\\icacls.exe") + " " + q(to) + " /deny *S-1-1-0:(OI)(CI)(WD,AD)");
+    verdict("setup_folder_is_read_only", R.code == 0 && !can_write(to + "\\bin\\x.txt"));
+    R = sys.capture("cmd.exe /d /c asmora clean && asmora run", 180000);
+    verdict("setup_runs_read_only", R.code == 0 && string.ends_with(plain(R.out), "Hello, Asmora!\n"));
+    run(q(SYSTEM + "\\icacls.exe") + " " + q(to) + " /remove:d *S-1-1-0");
+    verdict("setup_folder_as_before", R.code == 0);
+    go("..");
+    sys.set_env("PATH", CLEAN);
+
+    // again: own files stay, those that only the old version had go
+    fs.write_file(to + "\\mine.txt", "mine");
+    fs.write_file(to + "\\docs\\OLD.md", "old");
+    String list = fs.read_file(to + "\\manifest.json");
+    fs.write_file(to + "\\manifest.json", string.replace(list, "\"files\": [\n", "\"files\": [\n    { \"path\": \"docs/OLD.md\", \"size\": 3, \"sha256\": \"0\" },\n"));
+    run(q(file) + option + " --to " + q(to));
+    verdict("setup_upgrade", R.code == 0 && has("Replacing Asmora") && !fs.exists(to + "\\docs\\OLD.md") && fs.read_file(to + "\\mine.txt") == "mine" && fs.read_file(to + "\\manifest.json") == list);
+    verdict("setup_path_not_twice", user_path(key) == want);
+
+    // a list of files that points out of the folder deletes nothing
+    fs.write_file("precious.txt", "dear");
+    fs.write_file(to + "\\manifest.json", string.replace(list, "\"files\": [\n", "\"files\": [\n    { \"path\": \"../work/precious.txt\", \"size\": 4, \"sha256\": \"0\" },\n"));
+    run(q(file) + option + " --to " + q(to));
+    verdict("setup_bad_list", R.code == 1 && fs.exists("precious.txt") && fs.exists(to + "\\bin\\asmora.exe"));
+    fs.write_file(to + "\\manifest.json", list);
+
+    fs.make_directory("others");
+    fs.write_file("others\\letter.txt", "dear");
+    run(q(file) + option + " --to others");
+    verdict("setup_other_folder_refused", R.code == 1 && has("other files in it") && fs.read_file("others\\letter.txt") == "dear" && !fs.exists("others\\bin"));
+    run(q(file) + option + " --to C:\\");
+    expect("setup_drive_refused", 1, "not a whole drive");
+
+    fs.write_file("sleeper2.asmo", "#use std.sys\n#use std.fs\nprocess main() { fs.write_file(\"awake2\", \"\"); while (fs.exists(\"awake2\")) { sys.sleep(20); } }\n");
+    sys.App running = sys.execute_to(q(to + "\\bin\\asmora.exe") + " run sleeper2.asmo", "nul", "nul");
+    for (Int i = 0; i < 1500 && !fs.exists("awake2"); i++) { sys.sleep(20); }
+    run(q(file) + option + " --to " + q(to));
+    expect("setup_in_use", 1, "is running");
+    String remove = q(to + "\\uninstall.exe") + " --quiet --path-key " + q(key) + " --app-key " + q(app);
+    run(remove);
+    verdict("uninstaller_in_use", R.code == 1 && has("is running") && fs.exists(to + "\\std"));
+    fs.remove_file("awake2");
+    sys.wait(running);
+
+    // what is not ours stays, and the folder with it
+    fs.append_file(to + "\\examples\\hello.asmo", "// changed\n");
+    run(remove);
+    verdict("uninstaller", R.code == 0 && has("hello.asmo") && gone(to + "\\uninstall.exe") && !fs.exists(to + "\\bin") && !fs.exists(to + "\\std") && !fs.exists(to + "\\manifest.json"));
+    verdict("uninstaller_keeps_mine", fs.read_file(to + "\\mine.txt") == "mine" && fs.exists(to + "\\examples\\hello.asmo"));
+    verdict("uninstaller_path_as_before", user_path(key) == "ExpandString C:\\some where;%USERPROFILE%\\bin");
+    // a folder with nothing else in it goes, whatever its name is
+    String odd = WORK + "\\100% & more";
+    run(q(file) + option + " --no-path --to " + q(odd));
+    verdict("setup_no_path", R.code == 0 && user_path(key) == "ExpandString C:\\some where;%USERPROFILE%\\bin");
+    run(q(odd + "\\uninstall.exe") + " --quiet --path-key " + q(key) + " --app-key " + q(app));
+    verdict("uninstaller_whole_folder", R.code == 0 && gone(odd));
+    // with the second process, which has the rights of an administrator outside of tests
+    run(q(file) + option + " --split --to " + q(odd));
+    verdict("setup_two_processes", R.code == 0 && has("Installing Asmora") && has("Added to the PATH") && fs.exists(odd + "\\bin\\asmora.exe") && user_path(key) == "ExpandString C:\\some where;%USERPROFILE%\\bin;" + odd + "\\bin");
+    run(q(file) + option + " --split --to others");
+    verdict("setup_two_processes_error", R.code == 1 && has("other files in it"));
+    run(q(odd + "\\uninstall.exe") + " --quiet --split --path-key " + q(key) + " --app-key " + q(app));
+    verdict("uninstaller_two_processes", R.code == 0 && has("was removed") && gone(odd) && user_path(key) == "ExpandString C:\\some where;%USERPROFILE%\\bin");
+    // the script does it, too
+    run(q(file) + option + " --to " + q(odd));
+    script(odd + "\\uninstall.ps1", "-PathKey " + q(key) + " -AppKey " + q(app));
+    verdict("setup_uninstall", R.code == 0 && !fs.exists(odd));
+    verdict("setup_path_as_before", user_path(key) == "ExpandString C:\\some where;%USERPROFILE%\\bin");
+    run(q(SYSTEM + "\\reg.exe") + " query " + q("HKCU\\" + app));
+    verdict("setup_out_of_list_of_apps", R.code != 0);
+    run(q(SYSTEM + "\\reg.exe") + " delete " + q("HKCU\\" + key) + " /f");
+    verdict("setup_test_key_removed", R.code == 0);
+}
+
 // --------------------------------------------------------------------- the linker ---
 process assemble(String root, String name, String text) {
     fs.write_file(name + ".asm", "default rel\nbits 64\nextern ExitProcess\n" + text);
@@ -480,6 +591,7 @@ process main() -> Int {
     language_server();
     missing(root);
     installer(root);
+    setup(sys.env("DIST_SETUP"));
     fs.make_directory("ld");
     go("ld");
     linker(root);

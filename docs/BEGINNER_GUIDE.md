@@ -4,19 +4,18 @@ For people who have never written Asmora, or anything else.
 
 ## Get it
 
-You have a file `asmora-1.2.0-windows-x64.zip`. Everything is in it.
+Download the installer from <https://baristhedeveloper.github.io/Asmora/>. Everything is in it.
 
-1. Right-click it, *Extract All*.
-2. In the folder `Asmora` that this makes, double-click `install.cmd`. It installs for you
-   only and needs no administrator.
-3. Open a **new** terminal: the Windows key, type `terminal`, Enter. Then check:
+1. Start it and press *Install*. Windows asks for permission: *Yes*. If it warns that it does not know
+   the program: *More info*, *Run anyway*.
+2. Open a **new** terminal: the Windows key, type `terminal`, Enter. Then check:
 
 ```powershell
 asmora --version
 ```
 
-It answers `asmora 1.2.0` and some more. If it does not, or if you do not want to install
-anything: `INSTALLATION.md`.
+It answers `asmora 1.3.0` and some more. If it does not, or if you have the ZIP file or do not want to
+install anything: `INSTALLATION.md`.
 
 ## The first program
 

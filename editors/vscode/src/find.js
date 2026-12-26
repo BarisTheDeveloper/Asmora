@@ -36,9 +36,10 @@ function findServer({ setting, folders, trusted, env }) {
     if (found) { return { path: found, from: 'PATH' }; }
   }
   // where the installer puts it: VS Code may have been open then, and has the old PATH
-  const local = Object.keys(env).find((k) => k.toUpperCase() === 'LOCALAPPDATA');
-  if (local && path.isAbsolute(env[local])) {
-    const found = first([path.join(env[local], 'Programs', 'Asmora', 'bin', SERVER)]);
+  for (const [name, ...folder] of [['PROGRAMFILES', 'Asmora'], ['LOCALAPPDATA', 'Programs', 'Asmora']]) {
+    const k = Object.keys(env).find((x) => x.toUpperCase() === name);
+    if (!k || !path.isAbsolute(env[k])) { continue; }
+    const found = first([path.join(env[k], ...folder, 'bin', SERVER)]);
     if (found) { return { path: found, from: 'the installed Asmora' }; }
   }
   if (trusted) {

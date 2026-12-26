@@ -159,6 +159,8 @@ pub process download() {
     }
     String zip = one_file("work\\a", "asmora-", ".zip");
     begin(); equal(zip, one_file("work\\b", "asmora-", ".zip")); done("same_zip_twice");
+    String installer = one_file("work\\a", "asmora-", "-setup.exe");
+    begin(); equal(installer, one_file("work\\b", "asmora-", "-setup.exe")); GOOD = GOOD && installer != ""; done("same_setup_twice");
     Int files = 0;
     begin();
     for each (line in collections.parts(kit.text_of("work\\a\\SHA256SUMS.txt"), "\n")) {
@@ -210,6 +212,7 @@ pub process download() {
     begin(); does("work\\b\\Asmora\\bin\\seed.exe --version"); done("nasm_compiler_runs");
 
     sys.set_env("DIST_ZIP", "${sys.current_directory()}\\${zip}");
+    sys.set_env("DIST_SETUP", "${sys.current_directory()}\\${installer}");
     sys.set_env("DIST_WORK", "${sys.current_directory()}\\${work}");
     // the folder that the installer of Git puts into PATH; the git.exe in it finds the rest
     sys.set_env("DIST_GIT", string.replace(kit.git_folder() + "/cmd", "/", "\\"));

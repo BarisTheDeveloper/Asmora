@@ -18,7 +18,7 @@ OUT=${1:-build/release}
 [ -f toolchain.conf ] || { echo "error: no toolchain.conf; run python tools/setup_toolchain.py"; exit 1; }
 command -v node > /dev/null || { echo "error: Node.js is needed to pack the VS Code extension"; exit 1; }
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
-rm -rf "$OUT/src" "$OUT/Asmora"; rm -f "$OUT"/asmora-*.zip "$OUT"/asmora-*.manifest.json "$OUT/SHA256SUMS.txt"
+rm -rf "$OUT/src" "$OUT/Asmora"; rm -f "$OUT"/asmora-*.zip "$OUT"/asmora-*-setup.exe "$OUT"/asmora-*.manifest.json "$OUT/SHA256SUMS.txt"
 git clone -q --no-hardlinks -c core.autocrlf=true "$TOP" "$OUT/src"
 cd "$OUT/src"
 [ "$(git rev-parse HEAD)" = "$(git -C "$TOP" rev-parse HEAD)" ]
