@@ -53,8 +53,7 @@ foreach ($n in 'LICENSE', 'LICENSE.zlib', 'COPYING.MinGW-w64-runtime.txt') { Add
 foreach ($n in 'toolchain.conf', 'install.ps1', 'install.cmd', 'uninstall.ps1', 'README.md') { Add-File "tools/dist/$n" $n }
 Add-File 'VERSION' 'VERSION'
 Add-File 'THIRD_PARTY_NOTICES.md' 'THIRD_PARTY_NOTICES.md'
-$licence = 'undecided'
-if ([IO.File]::Exists((At 'LICENSE'))) { Add-File 'LICENSE' 'LICENSE'; $licence = 'LICENSE' }
+Add-File 'LICENSE' 'LICENSE'
 Add-Folder 'std' 'std' '\.ast$'
 Add-Folder 'examples' 'examples' '\.(ast|toml|md|txt|expected)$'
 foreach ($n in 'INSTALLATION', 'BEGINNER_GUIDE', 'LANGUAGE_SPEC', 'STDLIB', 'PACKAGES', 'EDITOR_SETUP', 'LICENSING') { Add-File "docs/$n.md" "docs/$n.md" }
@@ -102,7 +101,7 @@ $manifest = @"
   "target": "windows-x64",
   "commit": "$commit",
   "commit_date": "$($date.ToString('yyyy-MM-ddTHH:mm:ssZ'))",
-  "license": "$licence",
+  "license": "Apache-2.0 WITH LLVM-exception",
   "assembler": { "name": "NASM", "version": "$(((& $nasm -v) -split ' ')[2])", "license": "BSD-2-Clause", "sha256": "$pinned" },
   "linker": { "name": "astra-link", "version": "$version" },
   "files": [
@@ -133,4 +132,3 @@ $sums = foreach ($f in $zip, $copy) { "$(Get-Sha $f) *$([IO.Path]::GetFileName($
 [IO.File]::WriteAllText([IO.Path]::Combine($Out, 'SHA256SUMS.txt'), ($sums -join "`n") + "`n", $utf8)
 Write-Output "$($names.Count + 1) files, $([math]::Round((New-Object IO.FileInfo $zip).Length / 1MB, 2)) MB: $zip"
 $sums
-if ($licence -eq 'undecided') { Write-Output 'note: Astra has no licence yet (docs/LICENSING.md): not for the public' }

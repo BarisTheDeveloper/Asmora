@@ -10,7 +10,7 @@ nothing.
    names in `docs/EDITOR_SETUP.md` and `docs/INSTALLATION.md`. The scripts refuse programs
    that say another version than `VERSION`.
 2. Everything is committed, and the whole suite passes: `bash tests/run_tests.sh`.
-3. For the public: there is a `LICENSE` (`docs/LICENSING.md`).
+3. `LICENSE` is there; it goes into the ZIP file and the extension (`docs/LICENSING.md`).
 
 ## Making it
 
@@ -33,7 +33,7 @@ new clone of the last commit, so nothing uncommitted and nothing from your `buil
 | File in `build/release/` | |
 |---|---|
 | `astra-VERSION-windows-x64.zip` | for users; one folder `Astra` in it |
-| `astra-VERSION-windows-x64.manifest.json` | version, commit, assembler, licence state, every file with size and SHA-256; also in the ZIP file as `manifest.json` |
+| `astra-VERSION-windows-x64.manifest.json` | version, commit, assembler, licence, every file with size and SHA-256; also in the ZIP file as `manifest.json` |
 | `SHA256SUMS.txt` | the checksums of the two |
 | `Astra/` | the same as a folder, to try it |
 

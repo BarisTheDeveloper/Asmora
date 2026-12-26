@@ -33,8 +33,11 @@ Not released yet. The language, the self-hosted compiler, modules, projects, pac
 language server, the everyday conveniences and the standalone download of Stage 15
 (`docs/STAGE15.md`) are done; the language can still change before 1.0.
 
-**Astra has no licence yet**, so there is no permission to copy or change it. What is to be
-decided is in `docs/LICENSING.md`; what others wrote is in `THIRD_PARTY_NOTICES.md`.
+Astra is open source under the Apache License 2.0 with LLVM Exceptions (`LICENSE`). Programs
+that you compile with it are yours, without conditions: `docs/LICENSING.md`. What others wrote is
+in `THIRD_PARTY_NOTICES.md`.
+
+Copyright 2026 BarisTheDeveloper
 
 Working today:
 
@@ -78,7 +81,7 @@ Working today:
   `module.name` (`docs/LANGUAGE_SPEC.md`, section 8)
 * a **standard library** in Astra: `std.io`, `std.string`, `std.math`,
   `std.convert`, `std.memory`, `std.collections`, `std.fs`, `std.sys` (`docs/STDLIB.md`)
-* 8804 automated tests (`bash tests/run_tests.sh`)
+* 8805 automated tests (`bash tests/run_tests.sh`)
 
 Not implemented: heap arrays (use `List[T]`), pointer arithmetic, classes,
 `AnyType`, namespaces, macros, async, threads,
@@ -166,7 +169,7 @@ Details and troubleshooting: `docs/BUILDING.md`.
 | `docs/BUILDING.md`, `docs/RELEASING.md` | building Astra; making a release |
 | `docs/LINKER.md` | the linker |
 | `docs/STAGE15.md` | the last stage: conveniences and the standalone download |
-| `docs/LICENSING.md`, `THIRD_PARTY_NOTICES.md` | what is undecided; what others wrote |
+| `docs/LICENSING.md`, `THIRD_PARTY_NOTICES.md` | what the licence means for you; what others wrote |
 | `docs/LANGUAGE_SPEC.md` | exactly what the current compiler accepts |
 | `docs/COMPILER_ARCHITECTURE.md` | pipeline, data structures, ABI, frame layout |
 | `docs/FUNCTION_ABI.md` | calling convention, aggregates by value, frame layout, registers |

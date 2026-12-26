@@ -32,7 +32,7 @@ source.ast -> lexer -> parser -> AST -> sema -> NASM text -> nasm.exe -> link.ex
 | | |
 |---|---|
 | Branch | `stage3-wip` |
-| Tests | **8804/8804** expected (about 25 minutes; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `bash tools/run_tests_parallel.sh` runs the same tests in parallel copies on all threads in about 6 minutes, with `2` behind it on two) |
+| Tests | **8805/8805** expected (about 25 minutes; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `bash tools/run_tests_parallel.sh` runs the same tests in parallel copies on all threads in about 6 minutes, with `2` behind it on two) |
 | Phase | Stage 3.9 — architecture review done (`docs/ARCHITECTURE_REVIEW_STAGE3_9.md`); aggregate params/returns, pointers, `new`/`delete` done. Stages 4 and 5: typed IR, validator and lowering of the whole accepted language, **not integrated** (`docs/STAGE4_PROGRESS.md`, `docs/STAGE5_PROGRESS.md`) |
 
 Working: Int/Float/Bool/Char/String/Void, typed declarations, `const`,
@@ -64,7 +64,7 @@ runtime info, async, exceptions, cross-block optimisation, inlining.
 Verify before you touch anything:
 
 ```bash
-bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 8804/8804
+bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 8805/8805
 ```
 
 The build script used to skip the link step under Git Bash and report a stale
@@ -75,9 +75,9 @@ The build script used to skip the link step under Git Bash and report a stale
 Stage 15, the everyday conveniences, is done (`docs/STAGE15.md`). No stage is planned behind
 it; Astra is not released yet. After it, in December 2026: memory frees itself, use after `delete`
 and an `Int` that overflows stop the program, addresses of local variables can be kept, long paths.
-Then the standalone download (`docs/STAGE15.md`, part 10). What is left for a public release:
-the author's choice of a licence (`docs/LICENSING.md`). Never choose
-a licence or publish a release without being asked to. Candidates after that: the known defects below.
+Then the standalone download (`docs/STAGE15.md`, part 10). The author chose the licence on
+2026-12-26: Apache-2.0 with LLVM Exceptions (`LICENSE`, `docs/LICENSING.md`). Never change the
+licence, call a version 1.0 or publish a release without being asked to. Candidates after that: the known defects below.
 
 **Out of scope until explicitly asked:** classes, async, exceptions, `AnyType` runtime type info.
 

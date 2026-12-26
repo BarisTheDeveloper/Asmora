@@ -1,23 +1,41 @@
 # Licensing
 
-**Astra has no licence yet.** Until there is one, nobody but its author has the right to
-copy, change or pass on Astra, even though the source can be read on GitHub. This page has
-what is needed to decide; the choice is the author's, and none is made here.
+Astra is under the **Apache License 2.0 with LLVM Exceptions**, the licence of LLVM and Clang.
+The author chose it on 2026-12-26. The text is in `LICENSE`; its short name is
+`Apache-2.0 WITH LLVM-exception`.
 
-## What there is
+Copyright 2026 BarisTheDeveloper
 
-| Part | Whose | In a download |
-|---|---|---|
-| compilers, linker, language server, tools, tests, documents, examples | Astra | yes |
-| the runtime, `runtime/` | Astra | yes, and **a part of it is in every program that a user compiles** |
-| the standard library, `std/` | Astra | the same |
-| the VS Code extension, `editors/vscode/` | Astra | yes |
-| NASM 3.02 | the NASM Authors, 2-clause BSD | yes |
-| mingw-w64 start-up code and zlib 1.3.1 inside `nasm.exe` | those projects, permissive licences | yes |
+## What that means
 
-Checked on 2026-12-26: the repository has no licence file for Astra, no file of it says that
-it comes from another project, and all commits are by the author. The only foreign files are
-those in `tools/nasm/`. `THIRD_PARTY_NOTICES.md` has the details.
+This is a summary and no legal advice; what counts is `LICENSE`.
+
+**You write programs in Astra.** They are yours. You may sell them, give them away or keep their
+source to yourself, under any licence. Every compiled program contains the runtime and the parts of
+the standard library it uses; the exception says that such parts, which get in by compiling, do
+not even need the licence text beside them.
+
+**You use Astra**, at home, at school or in a company: free, for every purpose.
+
+**You pass on Astra itself**, changed or not, or build something on its source: you may, also in a
+product that is sold and whose source is not shown. Then
+
+* the licence text goes with it,
+* files that you changed say so,
+* the notices of copyright stay in the source.
+
+**Patents**: everybody who contributes gives permission to use their patents that the contribution
+needs. Who sues over patents in Astra loses that permission.
+
+**Name and guarantee**: the licence gives no right to the name, and there is no guarantee.
+
+**Contributions**: what somebody sends in for Astra is under the same licence, unless they say
+otherwise (section 5 of `LICENSE`).
+
+## What it covers
+
+Everything in this repository except the files in `tools/nasm/`: compilers, linker, language server,
+runtime, standard library, tools, tests, documents, examples and the VS Code extension.
 
 ## What third parties require
 
@@ -30,44 +48,14 @@ those in `tools/nasm/`. `THIRD_PARTY_NOTICES.md` has the details.
   release, and a release cannot be made of what Microsoft's linker made
   (`docs/RELEASING.md`).
 
-These licences do not limit which licence Astra may have.
+None of these limits what may be done with Astra or with programs made with it.
 
-## The question that matters most: programs of users
+## Where the text comes from
 
-Every compiled program contains the runtime and the parts of `std/` it uses. So the licence of
-these two reaches into programs that others write. If people are to be free to sell or keep to
-themselves what they write in Astra, the licence of `runtime/` and `std/` must allow that
-without conditions on the program, by being permissive or by an exception that says so. A
-permissive licence that asks for its text to go along (MIT, BSD) asks that of every program
-too, unless there is such an exception.
+Taken on 2026-12-26 and not changed: the Apache License from
+`https://www.apache.org/licenses/LICENSE-2.0.txt`, the exceptions from
+`https://llvm.org/LICENSE.txt`. The lines in brackets at the end of the Apache License are part
+of its text, an example for others, and are not to be filled in.
 
-## Choices
-
-| | Others may | They have to | For Astra that means |
-|---|---|---|---|
-| **MIT** | do everything, also in closed products | keep the notice | shortest and best known; no word on patents; somebody may sell a closed Astra |
-| **Apache-2.0** | the same | keep notices, say what was changed | also a patent grant; longer; the exception of LLVM for compiled programs is a model for `runtime/` and `std/` |
-| **MPL-2.0** | use it in closed products | publish changes to Astra's own files | improvements of the compiler come back; programs of users stay free |
-| **GPL-3.0** | use, change and pass on | publish the source of what they build on it | nobody can make a closed Astra; `runtime/` and `std/` **need** an exception, or programs of users fall under it |
-| **Own terms** (free to use, not open source) | what the text says | what the text says | full control; needs a lawyer; many people and companies stay away |
-
-Two licences are possible, too: one for the compiler and a freer one for `runtime/`, `std/`
-and `examples/`.
-
-The texts, from those who wrote them:
-[MIT](https://opensource.org/license/mit),
-[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) and the
-[LLVM exception](https://llvm.org/LICENSE.txt),
-[MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/),
-[GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html).
-
-This is an overview and no legal advice.
-
-## When the decision is made
-
-1. Put the text into `LICENSE`, with year and name of the copyright holder.
-2. If `runtime/` and `std/` have other terms or an exception, put that into both folders and
-   into the first section of `THIRD_PARTY_NOTICES.md`.
-3. Put the short name (`"license": "..."`) into `editors/vscode/package.json`.
-4. Change the first paragraph here and in `README.md`, and make the release again: the
-   `license` in `manifest.json` is then no longer `undecided`.
+The short name stands in `editors/vscode/package.json` and in `manifest.json` of a release
+(`tools/make_dist.ps1`).

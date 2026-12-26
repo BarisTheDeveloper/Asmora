@@ -61,6 +61,9 @@ process first_steps(String root) {
     for each (name in ["LICENSE", "LICENSE.zlib", "COPYING.MinGW-w64-runtime.txt"]) {
         verdict("notice_" + name, string.contains(fs.read_file(root + "\\tools\\nasm\\" + name), "opyright"));
     }
+    String licence = fs.read_file(root + "\\LICENSE");
+    verdict("licence", string.contains(licence, "Version 2.0, January 2004") && string.contains(licence, "LLVM Exceptions to the Apache 2.0 License")
+        && string.contains(fs.read_file(root + "\\manifest.json"), "\"license\": \"Apache-2.0 WITH LLVM-exception\""));
     astra("--help");
     expect("astra_help", 0, "astra new");
     astra("explain E0101");

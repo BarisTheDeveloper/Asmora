@@ -20,8 +20,11 @@ astra run hello
 | `docs\LANGUAGE_SPEC.md`, `docs\STDLIB.md` | the language and its library |
 | `docs\PACKAGES.md` | packages from GitHub |
 | `docs\EDITOR_SETUP.md` | VS Code, with the extension in `editors\` |
-| `docs\LICENSING.md`, `THIRD_PARTY_NOTICES.md` | who may do what with it |
+| `LICENSE`, `docs\LICENSING.md` | Apache License 2.0 with LLVM Exceptions; programs you compile are yours |
+| `THIRD_PARTY_NOTICES.md` | what others wrote |
 
 Source and problems: https://github.com/BarisTheDeveloper/AstraLang
 
 Windows 10 (1903) or later, x64. This is a version before 1.0: the language can still change.
+
+Copyright 2026 BarisTheDeveloper

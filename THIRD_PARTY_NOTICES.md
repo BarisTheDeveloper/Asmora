@@ -2,8 +2,8 @@
 
 What is in an Astra download and was not written for Astra. Everything else in it (the
 compilers, the linker, the language server, the runtime, the standard library, the editor
-extension, examples and documents) is Astra's own; `docs/LICENSING.md` says under which
-terms.
+extension, examples and documents) is Astra's own, under the Apache License 2.0 with LLVM
+Exceptions (`LICENSE`).
 
 ## NASM 3.02
 

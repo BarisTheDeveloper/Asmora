@@ -5,6 +5,7 @@
   "version": "0.15.0",
   "publisher": "astra-lang",
   "private": true,
+  "license": "Apache-2.0 WITH LLVM-exception",
   "repository": { "type": "git", "url": "https://github.com/BarisTheDeveloper/AstraLang.git", "directory": "editors/vscode" },
   "engines": { "vscode": "^1.75.0" },
   "os": ["win32"],

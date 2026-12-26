@@ -31,3 +31,8 @@ The full guide is `docs/EDITOR_SETUP.md` in the repository.
 
 In a folder that is not trusted, the extension starts no server from that folder and
 ignores `astra.server.path` of that folder.
+
+## Licence
+
+Apache License 2.0 with LLVM Exceptions; the text is in `LICENSE` of the Astra repository and in
+this extension as `LICENSE.txt`.
