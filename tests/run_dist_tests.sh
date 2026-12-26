@@ -7,7 +7,7 @@
 # happens in build/dist_tmp/.
 cd "$(dirname "$0")/.." || exit 1
 W=build/dist_tmp
-rm -rf "$W"; mkdir -p "$W/work"
+rm -rf "$W"; mkdir -p "$W/work – 世界"
 fail() { echo "FAIL dist/$1"; echo "passed: 0   failed: 1"; exit 1; }
 [ -x build/astra.exe ] && [ -x build/self/astrac.exe ] || fail "astra.exe or build/self/astrac.exe is missing"
 bash tools/build_linker.sh > "$W/make.log" 2>&1 || { cat "$W/make.log"; fail build_linker; }
@@ -40,7 +40,7 @@ tools/nasm/nasm.exe -f win64 -o "$W/names.obj" "$W/names.asm" || fail "assemblin
 check windows_functions bash -c "[ \$(wc -l < '$W/names') -gt 50 ] && MSYS2_ARG_CONV_EXCL='*' '$L' /NOLOGO /ENTRY:go '$W/names.obj' /OUT:'$W/names.exe' && '$W/names.exe'"
 check nasm_compiler_runs "$W/b/Astra/bin/seed.exe" --version
 export DIST_ZIP DIST_WORK DIST_GIT
-DIST_ZIP=$(cygpath -w "$(ls "$PWD/$W"/a/astra-*.zip)"); DIST_WORK=$(cygpath -w "$PWD/$W/work"); 
+DIST_ZIP=$(cygpath -w "$(ls "$PWD/$W"/a/astra-*.zip)"); DIST_WORK=$(cygpath -w "$PWD/$W/work – 世界"); 
 # the folder that the installer of Git puts into PATH; the git.exe in it finds the rest
 DIST_GIT=$(cygpath -w "$(cd "$(git --exec-path)/../../../cmd" && pwd)")
 build/self/astrac.exe build tests/dist/dist_tests.ast > "$W/make.log" 2>&1 || { cat "$W/make.log"; fail compile; }

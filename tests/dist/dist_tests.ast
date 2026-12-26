@@ -270,11 +270,12 @@ process missing(String root) {
 
 // ------------------------------------------------------------------ the installer ---
 process script(String file, String arguments) { run(POWERSHELL + " -NoProfile -ExecutionPolicy Bypass -File " + q(file) + " " + arguments); }
+// kind and text of the value; not from reg.exe, which writes ? for what the code page lacks
 process user_path(String key) -> String {
-    sys.Result r = sys.capture(q(SYSTEM + "\\reg.exe") + " query " + q("HKCU\\" + key) + " /v Path", 60000);
-    Int i = string.find(r.out, "REG_");
-    if (i < 0) { return ""; }
-    return string.trim(string.substring(r.out, i, 100000));
+    fs.write_file("path.txt", "");
+    run(POWERSHELL + " -NoProfile -Command " + q("$k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('" + key + "'); [IO.File]::WriteAllText([Environment]::CurrentDirectory + '\\path.txt', "
+        + "'' + $k.GetValueKind('Path') + ' ' + $k.GetValue('Path', '', 'DoNotExpandEnvironmentNames'))"));
+    return fs.read_file("path.txt");
 }
 
 process installer(String root) {
@@ -294,7 +295,7 @@ process installer(String root) {
     run(q(SYSTEM + "\\reg.exe") + " add " + q("HKCU\\" + key) + " /v Path /t REG_EXPAND_SZ /d " + q("C:\\some where;%USERPROFILE%\\bin") + " /f");
     script(root + "\\install.ps1", "-To " + q(to) + option);
     expect("install", 0, "Installing Astra");
-    String want = "REG_EXPAND_SZ    C:\\some where;%USERPROFILE%\\bin;" + to + "\\bin";
+    String want = "ExpandString C:\\some where;%USERPROFILE%\\bin;" + to + "\\bin";
     verdict("path_added", user_path(key) == want);
     script(root + "\\install.ps1", "-To " + q(to) + option);
     expect("install_again", 0, "Replacing Astra");
@@ -338,7 +339,7 @@ process installer(String root) {
     script(to + "\\uninstall.ps1", option);
     verdict("uninstall", R.code == 0 && !fs.exists(to + "\\bin") && !fs.exists(to + "\\std") && !fs.exists(to + "\\uninstall.ps1"));
     verdict("uninstall_keeps_mine", fs.exists(to + "\\mine.txt") && fs.exists(to + "\\examples\\hello.ast") && has("hello.ast"));
-    verdict("path_as_before", user_path(key) == "REG_EXPAND_SZ    C:\\some where;%USERPROFILE%\\bin");
+    verdict("path_as_before", user_path(key) == "ExpandString C:\\some where;%USERPROFILE%\\bin");
     script(WORK + "\\no path\\uninstall.ps1", option);
     verdict("uninstall_whole", R.code == 0 && !fs.exists(WORK + "\\no path"));
     run(q(SYSTEM + "\\reg.exe") + " delete " + q("HKCU\\" + key) + " /f");
@@ -425,9 +426,11 @@ process main() -> Int {
 
     String place = WORK + "\\Grüße und (Leerzeichen)";
     fs.make_directory(place);
-    run(q(SYSTEM + "\\tar.exe") + " -xf " + q(zip) + " -C " + q(place));
+    go(place);                          // tar.exe takes no -C with letters that the code page lacks
+    run(q(SYSTEM + "\\tar.exe") + " -xf " + q(zip));
     String root = place + "\\Astra";
     verdict("extract", R.code == 0 && fs.exists(root + "\\bin\\astra.exe"));
+    if (FAILED > 0) { io.println("passed: ${PASSED}   failed: ${FAILED}"); return 1; }
     BIN = root + "\\bin";
     fs.make_directory(WORK + "\\work");
     go(WORK + "\\work");
