@@ -53,15 +53,18 @@ async function editor(options, run) {
 // ---------------------------------------------------------------- manifest ---
 function manifest() {
   const p = json('package.json');
-  same('manifest/language', p.contributes.languages.map((l) => [l.id, l.extensions]), [['asmora', ['.asmo']]]);
-  for (const f of [p.main, p.contributes.languages[0].configuration, p.contributes.grammars[0].path]) { ok(`manifest/${path.basename(f)}`, fs.existsSync(path.join(EXT, f))); }
-  same('manifest/activation', p.activationEvents, ['onLanguage:asmora', 'workspaceContains:asmora.toml', 'onCommand:asmora.newProject']);
+  same('manifest/language', p.contributes.languages.map((l) => [l.id, l.extensions || l.filenames]), [['asmora', ['.asmo']], ['asmora-toml', ['asmora.toml', 'asmora.lock']]]);
+  for (const f of [p.main, ...p.contributes.languages.map((l) => l.configuration), ...p.contributes.grammars.map((g) => g.path), ...p.contributes.walkthroughs[0].steps.map((s) => s.media.markdown)]) { ok(`manifest/${path.basename(f)}`, fs.existsSync(path.join(EXT, f))); }
+  same('manifest/activation', p.activationEvents, ['onLanguage:asmora', 'workspaceContains:asmora.toml', 'workspaceContains:*/asmora.toml', 'onTaskType:asmora', ...['newProject', 'newFile', 'menu', 'welcome', 'docs'].map((c) => `onCommand:asmora.${c}`)]);
   const icons = p.contributes.languages[0].icon;
   for (const f of [p.icon, icons.light, icons.dark]) { ok(`manifest/${path.basename(f)}`, fs.existsSync(path.join(EXT, f))); }
   const png = fs.readFileSync(path.join(EXT, p.icon));
   same('manifest/icon_size', [png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', 256, 256]);
   const known = p.contributes.commands.map((c) => c.command);
   ok('manifest/menus', [...Object.values(p.contributes.menus).flat(), ...p.contributes.keybindings].every((m) => known.includes(m.command)));
+  // what a text leads to exists
+  const linked = JSON.stringify([p.contributes.walkthroughs, p.contributes.viewsWelcome]).match(/(?:command|onCommand):asmora\.\w+/g).map((c) => c.replace(/^.*:/, ''));
+  ok('manifest/links', linked.length > 8 && linked.every((c) => known.includes(c)), linked);
   ok('manifest/no_packages', !p.dependencies && !p.devDependencies && !fs.existsSync(path.join(EXT, 'node_modules')));
   const sources = fs.readdirSync(path.join(EXT, 'src')).map((f) => fs.readFileSync(path.join(EXT, 'src', f), 'utf8')).join('\n');
   const used = [...sources.matchAll(/settings\(\)\.get\('([\w.]+)'/g)].map((m) => `asmora.${m[1]}`);
@@ -79,8 +82,8 @@ function packaging() {
   // Windows' own tar reads zip files and checks their sums
   const tar = path.join(process.env.SystemRoot, 'System32', 'tar.exe');
   const names = execFileSync(tar, ['-tf', out]).toString().trim().split(/\r?\n/);
-  ok('package/files', ['[Content_Types].xml', 'extension.vsixmanifest', 'extension/package.json', 'extension/src/extension.js', 'extension/syntaxes/asmora.tmLanguage.json'].every((n) => names.includes(n))
-    && !names.some((n) => n.includes('test')), names);
+  ok('package/files', ['[Content_Types].xml', 'extension.vsixmanifest', 'extension/package.json', 'extension/src/extension.js', 'extension/syntaxes/asmora.tmLanguage.json', 'extension/toml-configuration.json', 'extension/media/run.md'].every((n) => names.includes(n))
+    && !names.some((n) => /(^|\/)test\//.test(n) || n.includes('mock')), names);
   const text = execFileSync(tar, ['-xOf', out, 'extension/src/client.js']).toString();
   ok('package/content', text === fs.readFileSync(path.join(EXT, 'src', 'client.js'), 'utf8').replace(/\r\n/g, '\n'));
   run();
@@ -136,6 +139,11 @@ function grammar() {
     ['processor = 1;', 'processor', 'variable.other'], ['iff = 1;', 'iff', 'variable.other'], ['Integer = 1;', 'Integer', 'variable.other'],
   ];
   for (const [text, word, want] of cases) { const got = scope(text, word); ok(`grammar/${text.replace(/\s+/g, ' ')}/${word}`, got === want, { want, got }); }
+
+  const toml = load(json('syntaxes/asmora-toml.tmLanguage.json'));
+  const part = (text, word) => { const t = toml(text).flat().find((x) => x.text === word); return t ? t.scopes[t.scopes.length - 1].replace('.asmora-toml', '') : 'not a token'; };
+  for (const [text, word, want] of [['[build.debug] # x', 'build.debug', 'entity.name.section'], ['[a] # x', '# x', 'comment.line.number-sign'], ['name = "a # b"', 'name', 'variable.other.key'], ['name = "a # b"', 'a # b', 'string.quoted.double'],
+    ['optimize = true', 'true', 'constant.language.boolean'], ['indent = 4', '4', 'constant.numeric.integer'], ['x = { git = "a/b" }', 'git', 'variable.other.key']]) { ok(`grammar/toml/${text}/${word}`, part(text, word) === want, part(text, word)); }
 
   // every token of every source of this repository gets the kind it has for the lexer
   const sources = fs.readFileSync(path.join(ROOT, 'selfhost', '10_lexer.asmo'), 'utf8');
@@ -296,6 +304,174 @@ async function features() {
 }
 
 // Run, Build and New Project: which program is started, where, with what
+async function tools() {
+  const here = path.join(W, 'tools');
+  const main = write('tools/app/src/main.asmo', '#use std.sys\nprocess main() { for (Int i = 0; i < sys.argument_count(); i++) { io.println("[" + sys.argument(i) + "]"); } }\n');
+  const toml = write('tools/app/asmora.toml', '[package]\nname = "app"\n');
+  const test = write('tools/app/tests/one.asmo', 'process main() { io.println("seen"); }\n');
+  write('tools/app/tests/one.expected', 'seen\n');
+  write('tools/part/asmora.toml', '[package]\nname = "part"\n');
+  write('tools/part/src/lib.asmo', 'pub process f() { }\n');
+  const start = (t) => execFileSync(t.execution.process, t.execution.args, { cwd: t.execution.options.cwd }).toString().trim().split(/\r?\n/);
+  await editor({ name: 'tools', folders: [path.join(here, 'app'), path.join(here, 'part')], config: { 'asmora.server.path': SERVER, 'asmora.diagnostics.delay': 0 } }, async (e) => {
+    const c = e.seen.commands;
+    const last = () => e.seen.tasks[e.seen.tasks.length - 1];
+    const d = e.open(main);
+    e.vscode.window.activeTextEditor = { document: d };
+    e.seen.input = 'a "b c"  d';
+    await c['asmora.runWithArguments']();
+    same('tools/arguments', [last().execution.args, start(last()).slice(-3)], [['run', '--', 'a', 'b c', 'd'], ['[a]', '[b c]', '[d]']]);
+    await c['asmora.runWithArguments']();
+    same('tools/arguments_again', e.seen.box.value, 'a "b c"  d');
+    // the program of a test, alone: its output is seen
+    await c['asmora.run'](Uri.file(test));
+    same('tools/output_of_a_test', [last().execution.args, start(last())], [['run', '--file', 'tests\\one.asmo'], ['seen']]);
+    await c['asmora.check']();
+    same('tools/check', [last().execution.args, last().problemMatchers, start(last())[0].startsWith('ok')], [['check'], ['$asmora'], true]);
+    await c['asmora.test']();
+    same('tools/test', [last().execution.args, last().group, start(last()).pop()], [['test'], 'test', 'passed: 1   failed: 0']);
+    // asmora.toml is in front, and it is saved first
+    const t = e.open(toml, 'asmora-toml');
+    e.vscode.window.activeTextEditor = { document: t };
+    e.replace(t, '[package]\nname = "app"\nversion = "0.2.0"\n');
+    t.isDirty = true;
+    e.seen.input = '../part';
+    await c['asmora.addPackage']();
+    same('tools/add', [last().execution.args, fs.readFileSync(toml, 'utf8').includes('0.2.0')], [['add', '--path', '../part'], true]);
+    ok('tools/added', start(last()).join().includes('added part') && fs.readFileSync(toml, 'utf8').includes('part = {'));
+    same('tools/add_checks', ['a/b', ' ', '--x'].map((v) => e.seen.box.validateInput(v) === undefined), [true, false, false]);
+    e.seen.input = 'owner/repository';
+    await c['asmora.addPackage']();
+    same('tools/add_github', last().execution.args, ['add', 'owner/repository']);
+    // no editor: two projects, so it has to ask
+    e.vscode.window.activeTextEditor = undefined;
+    const before = e.seen.tasks.length;
+    await c['asmora.build']();
+    ok('tools/which_project', e.seen.tasks.length === before && e.seen.errors.length === 1, e.seen.errors);
+    e.folders([], [path.join(here, 'part')]);
+    await c['asmora.build']();
+    same('tools/only_project', last().execution.args, ['build']);
+    // tasks
+    const all = await e.seen.taskProvider.provideTasks();
+    same('tools/tasks', all.map((x) => x.name), ['run app', 'build app', 'build --release app', 'check app', 'test app']);
+    const mine = { type: 'asmora', command: 'build', args: ['--release'] };
+    const made = e.seen.taskProvider.resolveTask({ definition: mine, name: 'mine', scope: 2 });
+    ok('tools/task_of_a_file', made.definition === mine && start(made).join().includes('release'), made);
+    e.seen.pick = 'Check';
+    await c['asmora.menu']();
+    same('tools/menu', [e.seen.executed.pop(), e.seen.offered.every((o) => c[o.command])], ['asmora.check', true]);
+    await c['asmora.welcome']();
+    same('tools/welcome', e.seen.executed.pop(), 'workbench.action.openWalkthrough asmora-lang.asmora-language#start false');
+    await c['asmora.docs']();
+    ok('tools/docs', e.seen.executed.pop().endsWith('BEGINNER_GUIDE.md') && fs.existsSync(path.join(ROOT, 'docs', 'BEGINNER_GUIDE.md')));
+    await c['asmora.newFile']();
+    const n = e.vscode.window.activeTextEditor.document;
+    await until('the new file to be checked', () => e.seen.diagnostics.get(n.uri.toString()));
+    same('tools/new_file', [n.languageId, e.seen.diagnostics.get(n.uri.toString())], ['asmora', []]);
+    await c['asmora.run']();
+    ok('tools/not_saved', /Save the file/.test(e.seen.errors.pop().text));
+  });
+}
+
+// the test panel, with what `asmora test` really says
+async function testing() {
+  const put = (n, t) => write(`panel/app/${n}`, t);
+  put('asmora.toml', '[package]\nname = "app"\n');
+  put('src/main.asmo', 'process main() { }\n');
+  put('tests/good.asmo', '// a test\nprocess main() { io.println("1"); }\n'); put('tests/good.expected', '1\n');
+  put('tests/sub/other.asmo', 'process main() { io.println("a"); io.println("b"); }\n'); put('tests/sub/other.expected', 'a\nc\n');
+  put('tests/broken.asmo', 'process main() {\n    x = 1;\n}\n'); put('tests/broken.expected', '1\n');
+  put('tests/lib/part.asmo', 'pub process f() { }\n');
+  await editor({ name: 'testing', folders: [path.join(W, 'panel')], config: { 'asmora.server.path': SERVER, 'asmora.diagnostics.delay': 0 } }, async (e) => {
+    const c = e.seen.tests;
+    const roots = () => [...c.items.all.values()];
+    const tests = () => [...roots()[0].children.all.values()];
+    same('testing/found', [roots().map((r) => r.label), tests().map((t) => [t.label, t.range.start.line])], [['app'], [['broken', 0], ['good', 1], ['sub/other', 0]]]);
+    const states = (r) => Object.fromEntries(r.states.map(([n, s]) => [n, s]));
+    await c.profiles[0].run({}, undefined);
+    let r = e.seen.runs.pop();
+    same('testing/all', [states(r), r.ended], [{ broken: 'failed', good: 'passed', 'sub/other': 'failed' }, true]);
+    const message = (n) => r.states.find((s) => s[0] === n && s[1] === 'failed')[2];
+    same('testing/difference', [message('sub/other').message, message('sub/other').expectedOutput, message('sub/other').actualOutput], ['different output', 'a\nc', 'a\nb']);
+    ok('testing/place_of_the_error', message('broken').message.includes('E0102') && message('broken').location.range.line === 1 && message('broken').location.uri.fsPath.toLowerCase().endsWith('tests\\broken.asmo'), message('broken'));
+    ok('testing/output', r.output.includes('passed: 1   failed: 2\r\n'), r.output);
+    // some of them, and optimized
+    await c.profiles[1].run({ include: [tests()[1], roots()[0]], exclude: [tests()[0]] }, undefined);
+    r = e.seen.runs.pop();
+    same('testing/some', [states(r), (r.output.match(/, release/g) || []).length], [{ good: 'passed', 'sub/other': 'failed' }, 2]);
+    // the button above `main`
+    const d = e.open(path.join(W, 'panel', 'app', 'tests', 'good.asmo'));
+    const lens = async (x) => (await e.seen.providers.CodeLens.provideCodeLenses(x, undefined)).map((l) => [l.command.title, l.command.command, l.range.start.line]);
+    same('testing/lens', await lens(d), [['$(beaker) Run Test', 'asmora.runTest', 1], ['$(play) Show Output', 'asmora.run', 1]]);
+    const m = e.open(path.join(W, 'panel', 'app', 'src', 'main.asmo'));
+    same('testing/lens_of_a_program', (await lens(m)).map((l) => l[1]), ['asmora.run', 'asmora.build']);
+    same('testing/lens_of_a_module', await lens(e.open(path.join(W, 'panel', 'app', 'tests', 'lib', 'part.asmo'))), []);
+    e.configure({ 'asmora.codeLens': false });
+    same('testing/lens_off', await lens(d), []);
+    await e.seen.commands['asmora.runTest'](d.uri);
+    same('testing/run_one', states(e.seen.runs.pop()), { good: 'passed' });
+    // a new test is found, a project that is wrong tells it
+    e.on.Create.fire(Uri.file(put('tests/new.asmo', 'process main() { }\n')));
+    await until('the new test', () => tests().length === 4);
+    put('asmora.toml', '[package]\nname = "app"\nwhat = 1\n');
+    await c.profiles[0].run({ include: [tests()[1]] }, undefined);
+    r = e.seen.runs.pop();
+    ok('testing/wrong_project', states(r).good === 'errored' && /what/.test(r.states.pop()[2].message), r.states);
+    // stopped
+    put('asmora.toml', '[package]\nname = "app"\n');
+    fs.writeFileSync(path.join(W, 'panel', 'app', 'tests', 'good.asmo'), 'process main() { while (true) { } }\n');
+    let stop;
+    const run = c.profiles[0].run({ include: [tests()[1]] }, { isCancellationRequested: false, onCancellationRequested: (f) => { stop = f; return { dispose() {} }; } });
+    await until('the test to run', () => stop);
+    await new Promise((done) => setTimeout(done, 1500));
+    stop();
+    await run;
+    same('testing/stopped', states(e.seen.runs.pop()), { good: 'skipped' });
+    e.vscode.workspace.isTrusted = false;
+    await c.profiles[0].run({}, undefined);
+    ok('testing/not_trusted', e.seen.runs.length === 0 && e.seen.errors.length === 1);
+  });
+}
+
+// light bulb, hints, folding, types, calls, asmora.toml
+async function views() {
+  const main = write('views/src/main.asmo', '#use "lib.asmo"\nstruct P {\n    Int x;\n}\nprocess low(Int first) -> Int {\n    return first;\n}\nprocess main() {\n    let p = lib.make();\n    var n = low(1);\n    io.println(n);\n}\n');
+  write('views/src/lib.asmo', 'pub struct Q { Int x; }\npub process make() -> Q { Q q; return q; }\n');
+  const toml = write('views/asmora.toml', '[package]\nname = "views"\n\n');
+  await editor({ name: 'views', folders: [path.join(W, 'views')], config: { 'asmora.server.path': SERVER, 'asmora.diagnostics.delay': 0 } }, async (e) => {
+    const P = e.seen.providers;
+    const d = e.open(main);
+    const problems = () => e.seen.diagnostics.get(d.uri.toString()) || [];
+    await until('diagnostics', () => problems().length);
+    const at = (l, c, m, n) => ({ start: new Position(l, c), end: new Position(m === undefined ? l : m, n === undefined ? c : n) });
+    const fixes = await P.CodeAction.provideCodeActions(d, at(9, 5), { diagnostics: problems() }, undefined);
+    const fix = fixes.find((f) => f.isPreferred);
+    same('views/fix', [fix.kind.value, fix.diagnostics.length / problems().length, [...fix.edit.files.values()][0].map((x) => x.newText)], ['quickfix', 1, ['let']]);
+    same('views/fix_kinds', P['CodeAction/args'][2].providedCodeActionKinds.map((k) => k.value), ['quickfix', 'source.organizeImports']);
+    e.replace(d, d.text.replace('var n', 'let n'));
+    await until('no error', () => problems().every((x) => x.severity > 0));
+    const hints = async () => (await P.InlayHints.provideInlayHints(d, at(0, 0, 12, 0), undefined)).map((h) => [h.label, h.kind, h.position.line, h.paddingRight]);
+    same('views/hints', await hints(), [[': lib.Q', 1, 8, undefined], [': Int', 1, 9, undefined], ['first:', 2, 9, true]]);
+    let told = 0;
+    P.InlayHints.onDidChangeInlayHints(() => { told++; });
+    e.configure({ 'asmora.inlayHints.types': false });
+    same('views/hints_off', [await hints(), told], [[['first:', 2, 9, true]], 1]);
+    same('views/folding', (await P.FoldingRange.provideFoldingRanges(d, {}, undefined)).map((f) => [f.start, f.end]), [[1, 2], [4, 5], [7, 10]]);
+    const ty = await P.TypeDefinition.provideTypeDefinition(d, new Position(8, 8), undefined);
+    same('views/type', [path.basename(ty.uri.fsPath), ty.range.start.line], ['lib.asmo', 0]);
+    const [item] = await P.CallHierarchy.prepareCallHierarchy(d, new Position(4, 9), undefined);
+    same('views/calls', (await P.CallHierarchy.provideCallHierarchyIncomingCalls(item, undefined)).map((x) => [x.from.name, x.fromRanges.length]), [['main', 1]]);
+    delete item.said;                    // VS Code gives back a copy without it
+    same('views/calls_of_a_copy', (await P.CallHierarchy.provideCallHierarchyIncomingCalls(item, undefined)).length, 1);
+    const [top] = await P.CallHierarchy.prepareCallHierarchy(d, new Position(7, 9), undefined);
+    same('views/calls_out', (await P.CallHierarchy.provideCallHierarchyOutgoingCalls(top, undefined)).map((x) => x.to.name), ['make', 'low']);
+    const t = e.open(toml, 'asmora-toml');
+    ok('views/project_file', (await P.CompletionItem.provideCompletionItems(t, new Position(2, 0), undefined)).items.some((i) => i.label === 'version'));
+    ok('views/project_file_hover', (await P.Hover.provideHover(t, new Position(1, 1), undefined)).contents.value.includes('name of the project'));
+    ok('views/log_is_quiet', !e.seen.log.some((l) => /failed|not a message|unknown/.test(l)), e.seen.log);
+  });
+}
+
 async function running_programs() {
   const here = path.join(W, 'run');
   const alone = write('run/a b/alone & more.asmo', '#use std.io\nprocess main() { io.println("alone"); }\n');
@@ -307,8 +483,11 @@ async function running_programs() {
   const config = { 'asmora.server.path': SERVER, 'asmora.diagnostics.delay': 0 };
   await editor({ name: 'run', folders: [here], config }, async (e) => {
     const c = e.seen.commands;
+    // nothing is open, and there is not one project that could be meant (`tools/only_project`)
+    e.folders([], [here]);
     await c['asmora.run']();
     ok('run/no_file', e.seen.errors.length === 1 && e.seen.tasks.length === 0, e.seen.errors);
+    e.folders([here], []);
     const d = e.open(alone);
     e.vscode.window.activeTextEditor = { document: d };
     e.replace(d, d.text.replace('"alone"', '"alone, saved"'));
@@ -321,11 +500,17 @@ async function running_programs() {
     same('run/project', plan(e.seen.tasks[1]), [exe.toLowerCase(), ['build'], path.join(here, 'project').toLowerCase()]);
     await c['asmora.run']();
     same('run/project_runs', start(e.seen.tasks[2]), 'project');
+    e.seen.tasks.splice(3);
+    e.seen.pick = 'Program';
     e.seen.input = 'fresh';
     e.seen.folder = here;
     await c['asmora.newProject']();
     ok('run/new_project', fs.existsSync(path.join(here, 'fresh', 'asmora.toml')) && e.seen.executed.some((x) => x.startsWith('vscode.openFolder ') && x.endsWith('/fresh')), e.seen.executed);
     same('run/names', ['ok', 'a-b_2', 'Big', '2a', 'a b', '..', ''].filter((n) => e.seen.box.validateInput(n) === undefined), ['ok', 'a-b_2']);
+    e.seen.pick = 'Library';
+    e.seen.input = 'shapes';
+    await c['asmora.newProject']();
+    ok('run/new_library', fs.existsSync(path.join(here, 'shapes', 'src', 'lib.asmo')) && !fs.existsSync(path.join(here, 'shapes', 'src', 'main.asmo')));
     const before = e.seen.errors.length;
     await c['asmora.newProject']();
     ok('run/new_project_is_there', e.seen.errors.length === before + 1, e.seen.errors);
@@ -442,7 +627,7 @@ async function folders() {
 
 async function main() {
   fs.rmSync(W, { recursive: true, force: true });
-  for (const f of [manifest, packaging, language, grammar, finding, features, forms, running_programs, lifecycle, folders]) {
+  for (const f of [manifest, packaging, language, grammar, finding, features, views, forms, running_programs, tools, testing, lifecycle, folders]) {
     try { await f(); } catch (e) { ok(`${f.name}/completed`, false, e.stack); }
   }
   console.log(`passed: ${pass}   failed: ${fail}`);

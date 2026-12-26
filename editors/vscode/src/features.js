@@ -3,6 +3,7 @@
 const vscode = require('vscode');
 
 const SELECTOR = [{ language: 'asmora', scheme: 'file' }, { language: 'asmora', scheme: 'untitled' }];
+const PROJECT = { scheme: 'file', pattern: '**/asmora.toml' };        // the server knows its keys
 
 const positionOut = (p) => ({ line: p.line, character: p.character });
 const rangeOut = (r) => ({ start: positionOut(r.start), end: positionOut(r.end) });
@@ -39,22 +40,88 @@ function completion(i) {
   return out;
 }
 
-// server: what answers (extension.js); returns what is to be disposed
-function register(server) {
+function workspaceEdit(r) {
+  const out = new vscode.WorkspaceEdit();
+  for (const c of (r && r.documentChanges) || []) { out.set(vscode.Uri.parse(c.textDocument.uri), c.edits.map(edit)); }
+  for (const [uri, edits] of Object.entries((r && r.changes) || {})) { out.set(vscode.Uri.parse(uri), edits.map(edit)); }
+  return out;
+}
+
+const kindOf = (k) => k.split('.').reduce((a, b) => a.append(b), vscode.CodeActionKind.Empty);
+// known: the problems at that place; a fix is for them
+function action(known) {
+  return (a) => {
+    const out = new vscode.CodeAction(a.title, kindOf(a.kind));
+    out.edit = workspaceEdit(a.edit);
+    out.isPreferred = a.isPreferred;
+    if (a.kind === 'quickfix') { out.diagnostics = known.filter((d) => d.source === 'Asmora'); }
+    return out;
+  };
+}
+
+function hint(h) {
+  const out = new vscode.InlayHint(new vscode.Position(h.position.line, h.position.character), h.label, h.kind);
+  out.paddingRight = h.paddingRight;
+  return out;
+}
+
+const FOLDS = { comment: 'Comment', imports: 'Imports' };
+const fold = (f) => new vscode.FoldingRange(f.startLine, f.endLine, f.kind && vscode.FoldingRangeKind[FOLDS[f.kind]]);
+
+// an entry of a call list keeps what the server said: it wants it back
+function caller(i) {
+  const out = new vscode.CallHierarchyItem(i.kind - 1, i.name, i.detail || '', vscode.Uri.parse(i.uri), range(i.range), range(i.selectionRange));
+  out.said = i;
+  return out;
+}
+const said = (i) => i.said || { name: i.name, kind: i.kind + 1, uri: i.uri.toString(), range: rangeOut(i.range), selectionRange: rangeOut(i.selectionRange) };
+
+// server: what answers (extension.js); hints: the event that they have changed. Returns what
+// is to be disposed
+function register(server, hints) {
   const L = vscode.languages;
   const C = server.capabilities;
   const at = (d, p) => ({ textDocument: { uri: d.uri.toString() }, position: positionOut(p) });
   const file = (d) => ({ textDocument: { uri: d.uri.toString() } });
   const list = async (method, params, token, f) => ((await server.ask(method, params, token)) || []).map(f);
   const formatting = (o) => ({ tabSize: o.tabSize, insertSpaces: o.insertSpaces });
+  const newer = [];                        // an older server does not have these
+  if (C.codeActionProvider) {
+    newer.push(L.registerCodeActionsProvider(SELECTOR, {
+      provideCodeActions: (d, r, context, token) => list('textDocument/codeAction', Object.assign(file(d), {
+        range: rangeOut(r), context: { diagnostics: [], only: context.only ? [context.only.value] : undefined },
+      }), token, action([...context.diagnostics])),
+    }, { providedCodeActionKinds: C.codeActionProvider.codeActionKinds.map(kindOf) }));
+  }
+  if (C.inlayHintProvider) {
+    newer.push(L.registerInlayHintsProvider(SELECTOR, {
+      onDidChangeInlayHints: hints,
+      provideInlayHints: (d, r, token) => list('textDocument/inlayHint', Object.assign(file(d), { range: rangeOut(r) }), token, hint),
+    }));
+  }
+  if (C.foldingRangeProvider) { newer.push(L.registerFoldingRangeProvider(SELECTOR, { provideFoldingRanges: (d, context, token) => list('textDocument/foldingRange', file(d), token, fold) })); }
+  if (C.typeDefinitionProvider) {
+    newer.push(L.registerTypeDefinitionProvider(SELECTOR, {
+      provideTypeDefinition: async (d, p, token) => { const r = await server.ask('textDocument/typeDefinition', at(d, p), token); return r && location(r); },
+    }));
+  }
+  if (C.callHierarchyProvider) {
+    const calls = (way, key) => (item, token) => list(`callHierarchy/${way}Calls`, { item: said(item) }, token, (c) => ({ [key]: caller(c[key]), fromRanges: c.fromRanges.map(range) }));
+    newer.push(L.registerCallHierarchyProvider(SELECTOR, {
+      prepareCallHierarchy: (d, p, token) => list('textDocument/prepareCallHierarchy', at(d, p), token, caller),
+      provideCallHierarchyIncomingCalls: calls('incoming', 'from'),
+      provideCallHierarchyOutgoingCalls: calls('outgoing', 'to'),
+    }));
+  }
   return [
-    L.registerCompletionItemProvider(SELECTOR, {
+    ...newer,
+    L.registerCompletionItemProvider([...SELECTOR, PROJECT], {
       provideCompletionItems: async (d, p, token) => {
         const r = await server.ask('textDocument/completion', at(d, p), token);
         return r && new vscode.CompletionList(r.items.map(completion), r.isIncomplete);
       },
     }, ...C.completionProvider.triggerCharacters),
-    L.registerHoverProvider(SELECTOR, {
+    L.registerHoverProvider([...SELECTOR, PROJECT], {
       provideHover: async (d, p, token) => {
         const r = await server.ask('textDocument/hover', at(d, p), token);
         return r && new vscode.Hover(markup(r.contents), r.range && range(r.range));
@@ -78,11 +145,7 @@ function register(server) {
       },
       provideRenameEdits: async (d, p, newName, token) => {
         const r = await server.ask('textDocument/rename', Object.assign(at(d, p), { newName }), token, true);
-        const out = new vscode.WorkspaceEdit();
-        if (!r) { return out; }
-        for (const c of r.documentChanges || []) { out.set(vscode.Uri.parse(c.textDocument.uri), c.edits.map(edit)); }
-        for (const [uri, edits] of Object.entries(r.changes || {})) { out.set(vscode.Uri.parse(uri), edits.map(edit)); }
-        return out;
+        return workspaceEdit(r);
       },
     }),
     L.registerSignatureHelpProvider(SELECTOR, {

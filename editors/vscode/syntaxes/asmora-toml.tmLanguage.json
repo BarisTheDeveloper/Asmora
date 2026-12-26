@@ -1,0 +1,13 @@
+{
+  "name": "Asmora Project",
+  "scopeName": "source.asmora-toml",
+  "patterns": [
+    { "match": "#.*$", "name": "comment.line.number-sign.asmora-toml" },
+    { "match": "^\\s*(\\[)([^\\]#\"]*)(\\])", "captures": { "1": { "name": "punctuation.definition.table.asmora-toml" }, "2": { "name": "entity.name.section.asmora-toml" }, "3": { "name": "punctuation.definition.table.asmora-toml" } } },
+    { "match": "([A-Za-z0-9_-]+)\\s*(=)", "captures": { "1": { "name": "variable.other.key.asmora-toml" }, "2": { "name": "keyword.operator.assignment.asmora-toml" } } },
+    { "begin": "\"", "end": "\"|$", "name": "string.quoted.double.asmora-toml", "patterns": [{ "match": "\\\\.", "name": "constant.character.escape.asmora-toml" }] },
+    { "match": "\\b(true|false)\\b", "name": "constant.language.boolean.asmora-toml" },
+    { "match": "\\b[0-9]+\\b", "name": "constant.numeric.integer.asmora-toml" },
+    { "match": "[{}\\[\\],]", "name": "punctuation.separator.asmora-toml" }
+  ]
+}

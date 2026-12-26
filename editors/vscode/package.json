@@ -1,59 +1,112 @@
 {
   "name": "asmora-language",
   "displayName": "Asmora",
-  "description": "The Asmora programming language: suggestions while you type, errors, a Run button, navigation, rename, formatting and highlighting.",
+  "description": "The Asmora programming language: suggestions while you type, errors with fixes, Run and Test buttons, navigation, rename, formatting and highlighting.",
   "icon": "images/icon.png",
-  "galleryBanner": { "color": "#dfe2e4", "theme": "light" },
+  "galleryBanner": {"color": "#dfe2e4", "theme": "light"},
   "keywords": ["asmora", "asmo", "compiler", "snippets"],
   "homepage": "https://baristhedeveloper.github.io/Asmora/",
-  "bugs": { "url": "https://github.com/BarisTheDeveloper/Asmora/issues" },
+  "bugs": {"url": "https://github.com/BarisTheDeveloper/Asmora/issues"},
   "version": "1.3.0",
   "publisher": "asmora-lang",
   "private": true,
   "license": "Apache-2.0 WITH LLVM-exception",
-  "repository": { "type": "git", "url": "https://github.com/BarisTheDeveloper/Asmora.git", "directory": "editors/vscode" },
-  "engines": { "vscode": "^1.75.0" },
+  "repository": {"type": "git", "url": "https://github.com/BarisTheDeveloper/Asmora.git", "directory": "editors/vscode"},
+  "engines": {"vscode": "^1.75.0"},
   "os": ["win32"],
-  "categories": ["Programming Languages", "Snippets", "Formatters"],
+  "categories": ["Programming Languages", "Snippets", "Formatters", "Testing"],
   "main": "./src/extension.js",
-  "activationEvents": ["onLanguage:asmora", "workspaceContains:asmora.toml", "onCommand:asmora.newProject"],
+  "activationEvents": [
+    "onLanguage:asmora",
+    "workspaceContains:asmora.toml",
+    "workspaceContains:*/asmora.toml",
+    "onTaskType:asmora",
+    "onCommand:asmora.newProject",
+    "onCommand:asmora.newFile",
+    "onCommand:asmora.menu",
+    "onCommand:asmora.welcome",
+    "onCommand:asmora.docs"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
       "description": "In a folder that is not trusted, no language server is started from that folder and its setting asmora.server.path is ignored.",
       "restrictedConfigurations": ["asmora.server.path"]
     },
-    "virtualWorkspaces": { "supported": "limited", "description": "Only highlighting: the language server reads files from the disk." }
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Only highlighting: the language server reads files from the disk."
+    }
   },
   "contributes": {
     "languages": [
-      { "id": "asmora", "aliases": ["Asmora", "asmora"], "extensions": [".asmo"], "configuration": "./language-configuration.json", "icon": { "light": "./images/file.svg", "dark": "./images/file.svg" } }
+      {
+        "id": "asmora",
+        "aliases": ["Asmora", "asmora"],
+        "extensions": [".asmo"],
+        "configuration": "./language-configuration.json",
+        "icon": {"light": "./images/file.svg", "dark": "./images/file.svg"}
+      },
+      {
+        "id": "asmora-toml",
+        "aliases": ["Asmora Project"],
+        "filenames": ["asmora.toml", "asmora.lock"],
+        "configuration": "./toml-configuration.json"
+      }
     ],
     "grammars": [
-      { "language": "asmora", "scopeName": "source.asmora", "path": "./syntaxes/asmora.tmLanguage.json" }
+      {"language": "asmora", "scopeName": "source.asmora", "path": "./syntaxes/asmora.tmLanguage.json"},
+      {
+        "language": "asmora-toml",
+        "scopeName": "source.asmora-toml",
+        "path": "./syntaxes/asmora-toml.tmLanguage.json"
+      }
     ],
     "commands": [
-      { "command": "asmora.run", "title": "Run", "category": "Asmora", "icon": "$(play)" },
-      { "command": "asmora.build", "title": "Build", "category": "Asmora", "icon": "$(tools)" },
-      { "command": "asmora.newProject", "title": "New Project...", "category": "Asmora" },
-      { "command": "asmora.restartServer", "title": "Restart Language Server", "category": "Asmora" },
-      { "command": "asmora.showLog", "title": "Show Language Server Log", "category": "Asmora" }
+      {"command": "asmora.run", "title": "Run", "category": "Asmora", "icon": "$(play)"},
+      {"command": "asmora.runWithArguments", "title": "Run with Arguments...", "category": "Asmora"},
+      {"command": "asmora.build", "title": "Build", "category": "Asmora", "icon": "$(tools)"},
+      {"command": "asmora.check", "title": "Check for Errors", "category": "Asmora"},
+      {"command": "asmora.test", "title": "Test", "category": "Asmora"},
+      {"command": "asmora.runTest", "title": "Run This Test", "category": "Asmora"},
+      {"command": "asmora.addPackage", "title": "Add Package...", "category": "Asmora"},
+      {"command": "asmora.newProject", "title": "New Project...", "category": "Asmora"},
+      {"command": "asmora.newFile", "title": "New File", "category": "Asmora", "shortTitle": "Asmora File"},
+      {"command": "asmora.docs", "title": "Documentation", "category": "Asmora"},
+      {"command": "asmora.welcome", "title": "Get Started", "category": "Asmora"},
+      {"command": "asmora.menu", "title": "Show Commands", "category": "Asmora"},
+      {"command": "asmora.restartServer", "title": "Restart Language Server", "category": "Asmora"},
+      {"command": "asmora.showLog", "title": "Show Language Server Log", "category": "Asmora"}
     ],
     "menus": {
       "editor/title/run": [
-        { "command": "asmora.run", "when": "resourceLangId == asmora", "group": "navigation@1" },
-        { "command": "asmora.build", "when": "resourceLangId == asmora", "group": "navigation@2" }
+        {"command": "asmora.run", "when": "resourceLangId == asmora", "group": "navigation@1"},
+        {"command": "asmora.build", "when": "resourceLangId == asmora", "group": "navigation@2"},
+        {"command": "asmora.runWithArguments", "when": "resourceLangId == asmora", "group": "navigation@3"}
       ],
-      "commandPalette": [
-        { "command": "asmora.run", "when": "editorLangId == asmora" },
-        { "command": "asmora.build", "when": "editorLangId == asmora" }
-      ]
+      "editor/context": [{"command": "asmora.run", "when": "resourceLangId == asmora", "group": "1_run@1"}],
+      "explorer/context": [{"command": "asmora.run", "when": "resourceLangId == asmora", "group": "1_run@1"}],
+      "file/newFile": [{"command": "asmora.newFile", "group": "file@1"}],
+      "commandPalette": [{"command": "asmora.runTest", "when": "false"}]
     },
-    "keybindings": [
-      { "command": "asmora.run", "key": "ctrl+f5", "when": "editorLangId == asmora" }
-    ],
+    "keybindings": [{"command": "asmora.run", "key": "ctrl+f5", "when": "editorLangId == asmora"}],
     "taskDefinitions": [
-      { "type": "asmora", "required": ["command"], "properties": { "command": { "type": "string", "description": "What asmora.exe is to do: run or build." } } }
+      {
+        "type": "asmora",
+        "required": ["command"],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": ["run", "build", "check", "test"],
+            "description": "What asmora.exe is to do."
+          },
+          "args": {"type": "array", "items": {"type": "string"}, "description": "More arguments, such as --release."},
+          "project": {
+            "type": "string",
+            "description": "The folder with asmora.toml. Without it the folder of the workspace."
+          }
+        }
+      }
     ],
     "configuration": {
       "title": "Asmora",
@@ -71,17 +124,121 @@
           "maximum": 10000,
           "description": "Milliseconds without typing before errors and warnings are updated."
         },
+        "asmora.inlayHints.types": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show the type behind a name whose type is not written: `let count: Int = 5`."
+        },
+        "asmora.inlayHints.parameterNames": {
+          "type": "string",
+          "enum": ["none", "literals", "all"],
+          "default": "literals",
+          "enumDescriptions": ["Never.", "Only where a number, a text, true or null stands alone.", "For every argument."],
+          "markdownDescription": "Show the names of parameters in calls: `move(dx: 1, dy: 2)`."
+        },
+        "asmora.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show *Run* and *Run Test* above `process main`."
+        },
         "asmora.trace.server": {
           "type": "string",
           "enum": ["off", "messages", "verbose"],
           "default": "off",
-          "enumDescriptions": ["Only problems of the server.", "Also how long each request took.", "Also the content of every message."],
+          "enumDescriptions": [
+            "Only problems of the server.",
+            "Also how long each request took.",
+            "Also the content of every message."
+          ],
           "description": "What is written to the output channel 'Asmora Language Server'."
         }
       }
     },
     "configurationDefaults": {
-      "[asmora]": { "editor.tabSize": 4, "editor.insertSpaces": true, "editor.detectIndentation": false, "editor.wordBasedSuggestions": "off", "editor.quickSuggestions": { "other": "on", "comments": "off", "strings": "on" }, "editor.suggest.snippetsPreventQuickSuggestions": false, "editor.semanticHighlighting.enabled": true }
-    }
+      "[asmora]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false,
+        "editor.wordBasedSuggestions": "off",
+        "editor.quickSuggestions": {"other": "on", "comments": "off", "strings": "on"},
+        "editor.suggest.snippetsPreventQuickSuggestions": false,
+        "editor.semanticHighlighting.enabled": true
+      },
+      "[asmora-toml]": {
+        "editor.quickSuggestions": {"other": "on", "comments": "off", "strings": "off"},
+        "editor.wordBasedSuggestions": "off"
+      }
+    },
+    "problemMatchers": [
+      {
+        "name": "asmora",
+        "label": "Asmora",
+        "owner": "asmora-build",
+        "source": "Asmora",
+        "applyTo": "closedDocuments",
+        "fileLocation": ["autoDetect", "${workspaceFolder}"],
+        "pattern": [
+          {"regexp": "^(error|warning)(?:\\[([EW]\\d+)\\])?: (.*)$", "severity": 1, "code": 2, "message": 3},
+          {"regexp": "^\\s*--> (.+):(\\d+):(\\d+)$", "file": 1, "line": 2, "column": 3}
+        ]
+      }
+    ],
+    "viewsWelcome": [
+      {
+        "view": "workbench.explorer.emptyView",
+        "contents": "Or start with Asmora:\n[New Asmora Project](command:asmora.newProject)"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "Get Started with Asmora",
+        "description": "From nothing to a program of your own.",
+        "steps": [
+          {
+            "id": "install",
+            "title": "Install Asmora",
+            "description": "The extension needs the compiler. When the status bar shows a check mark and *Asmora*, it is there.\n[Get Asmora](https://github.com/BarisTheDeveloper/Asmora/releases/latest)",
+            "media": {"markdown": "media/install.md"},
+            "completionEvents": ["onLink:https://github.com/BarisTheDeveloper/Asmora/releases/latest"]
+          },
+          {
+            "id": "project",
+            "title": "Make a project",
+            "description": "A program, or a library that other projects can use.\n[New Project](command:asmora.newProject)",
+            "media": {"markdown": "media/project.md"},
+            "completionEvents": ["onCommand:asmora.newProject"]
+          },
+          {
+            "id": "run",
+            "title": "Run it",
+            "description": "The triangle above the text, the button above `process main`, or Ctrl+F5.\n[Run](command:asmora.run)",
+            "media": {"markdown": "media/run.md"},
+            "completionEvents": ["onCommand:asmora.run"]
+          },
+          {
+            "id": "help",
+            "title": "Let the editor help",
+            "description": "A light bulb offers to repair an error: Ctrl+. at the red line. It also knows habits from other languages.",
+            "media": {"markdown": "media/help.md"},
+            "completionEvents": ["onCommand:editor.action.quickFix"]
+          },
+          {
+            "id": "test",
+            "title": "Test it",
+            "description": "A test is a program in the folder `tests` and a file with the output it should have.\n[Run the Tests](command:asmora.test)",
+            "media": {"markdown": "media/test.md"},
+            "completionEvents": ["onCommand:asmora.test", "onCommand:asmora.runTest"]
+          },
+          {
+            "id": "packages",
+            "title": "Use the work of others",
+            "description": "A package is a project on GitHub, or a folder beside yours.\n[Add Package](command:asmora.addPackage)",
+            "media": {"markdown": "media/packages.md"},
+            "completionEvents": ["onCommand:asmora.addPackage"]
+          }
+        ]
+      }
+    ]
   }
 }

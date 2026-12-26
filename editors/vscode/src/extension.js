@@ -7,8 +7,10 @@ const { Connection, CANCELLED } = require('./client');
 const { findServer } = require('./find');
 const features = require('./features');
 const { commands, compilerOf } = require('./run');
+const { Tests, lenses } = require('./testing');
 
 const DOWNLOAD = 'https://github.com/BarisTheDeveloper/Asmora/releases/latest';
+const DOCS = 'https://github.com/BarisTheDeveloper/Asmora/blob/HEAD/docs/BEGINNER_GUIDE.md';
 const MAX_CRASHES = 4;                    // in CRASH_TIME; then the user decides
 const CRASH_TIME = 3 * 60 * 1000;
 
@@ -27,7 +29,8 @@ class Server {
     this.diagnostics = vscode.languages.createDiagnosticCollection('asmora');
     this.status = vscode.window.createStatusBarItem('asmora.server', vscode.StatusBarAlignment.Right, 0);
     this.status.name = 'Asmora Language Server';
-    this.status.command = 'asmora.showLog';
+    this.status.command = 'asmora.menu';
+    this.hints = new vscode.EventEmitter();        // the settings of inlay hints or buttons changed
     this.connection = undefined;          // set while the server is ready
     this.starting = undefined;
     this.capabilities = undefined;
@@ -36,13 +39,18 @@ class Server {
     this.over = false;                    // the extension is being unloaded
     this.turn = 0;                        // each start and stop makes earlier ones void
     this.context = context;
-    context.subscriptions.push(this.output, this.diagnostics, this.status);
+    context.subscriptions.push(this.output, this.diagnostics, this.status, this.hints);
   }
 
   log(text) { this.output.appendLine(`[${new Date().toISOString().slice(11, 23)}] ${text}`); }
   settings() { return vscode.workspace.getConfiguration('asmora'); }
   level() { return this.settings().get('trace.server', 'off'); }
-  options() { return { debounce: this.settings().get('diagnostics.delay', 120), log: this.level() !== 'off' }; }
+  options() {
+    return {
+      debounce: this.settings().get('diagnostics.delay', 120), log: this.level() !== 'off',
+      inlayHints: { types: this.settings().get('inlayHints.types', true), parameterNames: this.settings().get('inlayHints.parameterNames', 'literals') },
+    };
+  }
   show(text, tip) { this.status.text = text; this.status.tooltip = tip; this.status.show(); }
 
   // one at a time: a second call waits for the first
@@ -95,7 +103,7 @@ class Server {
       connection.notify('initialized', {});
       this.connection = connection;
       for (const d of vscode.workspace.textDocuments) { this.open(d); }
-      if (!this.registered) { this.registered = true; this.context.subscriptions.push(...features.register(this)); }
+      if (!this.registered) { this.registered = true; this.context.subscriptions.push(...features.register(this, this.hints.event)); }
       this.show('$(check) Asmora', `${result.serverInfo.name} ${result.serverInfo.version}\n${found.path}`);
       this.log(`ready: ${result.serverInfo.name} ${result.serverInfo.version}`);
       return true;
@@ -208,7 +216,13 @@ async function activate(context) {
   server = new Server(context);
   const add = (...d) => context.subscriptions.push(...d);
   const w = vscode.workspace;
+  const tests = new Tests(server);
   add(
+    tests,
+    vscode.commands.registerCommand('asmora.runTest', (uri) => tests.runFile(uri)),
+    vscode.commands.registerCommand('asmora.docs', () => vscode.env.openExternal(vscode.Uri.parse(DOCS))),
+    vscode.commands.registerCommand('asmora.welcome', () => vscode.commands.executeCommand('workbench.action.openWalkthrough', 'asmora-lang.asmora-language#start', false)),
+    vscode.languages.registerCodeLensProvider(features.SELECTOR, lenses(server, server.hints.event)),
     vscode.commands.registerCommand('asmora.restartServer', () => server.restart()),
     vscode.commands.registerCommand('asmora.showLog', () => server.output.show()),
     ...commands(server),
@@ -220,10 +234,11 @@ async function activate(context) {
       const list = (l) => l.filter((f) => f.uri.scheme === 'file').map((f) => ({ uri: f.uri.toString(), name: f.name }));
       server.tell('workspace/didChangeWorkspaceFolders', { event: { added: list(e.added), removed: list(e.removed) } });
       if (!server.connection) { server.start(); }           // it may be in the new folder
+      tests.changed();
     }),
     w.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('asmora.server.path')) { server.restart(); }
-      else if (e.affectsConfiguration('asmora')) { server.tell('workspace/didChangeConfiguration', { settings: { asmora: server.options() } }); }
+      else if (e.affectsConfiguration('asmora')) { server.tell('workspace/didChangeConfiguration', { settings: { asmora: server.options() } }); server.hints.fire(); }
     }),
     w.onDidGrantWorkspaceTrust(() => { if (!server.connection) { server.restart(); } }),
   );
@@ -232,6 +247,7 @@ async function activate(context) {
   let timer;
   const changed = (type) => (uri) => {
     changes.set(uri.toString(), type);
+    if (type !== 2) { tests.changed(); }
     clearTimeout(timer);
     timer = setTimeout(() => {
       server.tell('workspace/didChangeWatchedFiles', { changes: [...changes].map(([u, t]) => ({ uri: u, type: t })) });
@@ -241,7 +257,8 @@ async function activate(context) {
   const watcher = w.createFileSystemWatcher('**/{*.asmo,asmora.toml,asmora.lock}');
   add(watcher, watcher.onDidCreate(changed(1)), watcher.onDidChange(changed(2)), watcher.onDidDelete(changed(3)), { dispose: () => clearTimeout(timer) });
   await server.start();
-  return { server };                      // for tests
+  await tests.scan();
+  return { server, tests };                      // for tests
 }
 
 async function deactivate() {

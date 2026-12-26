@@ -59,12 +59,43 @@ Suggestions open by themselves, and with Ctrl+Space. Tab or Enter takes one:
 * A module of the standard library that the file does not import yet, `math` for example, writes its
   `#use std.math` at the top as well.
 
-### Run, build, new project
+### Run and build
 
-The triangle at the right above the text (or Ctrl+F5) runs the project of the file, or the file
-alone when there is no `asmora.toml`; the tool beside it only builds. *Asmora: New Project...* in the
-command palette (Ctrl+Shift+P) makes a project and opens it. Programs are only started in folders
-that you trust.
+The triangle at the right above the text, *Run* above `process main`, or Ctrl+F5 runs the project of
+the file, or the file alone when there is no `asmora.toml`; the tool beside it only builds. Programs
+are only started in folders that you trust.
+
+In the command palette (Ctrl+Shift+P), and with a click on `✓ Asmora` in the status bar:
+
+| | |
+|---|---|
+| *Asmora: New Project...* | makes a program or a library and opens it |
+| *Asmora: Run with Arguments...* | asks for them |
+| *Asmora: Check for Errors*, *Asmora: Test* | the whole project, also files that are not open |
+| *Asmora: Add Package...* | from GitHub or a folder |
+| *Asmora: Get Started* | a short tour |
+
+*Terminal: Run Task...* has the same for every project of the workspace, and Ctrl+Shift+B builds.
+
+### Repair an error
+
+A light bulb at a red line, or Ctrl+., offers what helps: `class` becomes a `struct`, `x: Int` becomes
+`Int x`, a missing `#use` is added. *Organize Imports* sorts the `#use` lines
+and takes out those that nothing uses.
+
+### Tests
+
+The flask at the left lists the programs in `tests\` of every project. A click runs one or all, and
+shows what was expected beside what came. In a test, *Run Test* above `main` runs it and *Show Output*
+shows what it prints; the second does not know packages of the project.
+
+### Hints in the text
+
+Grey text says the type of a `let` and the name of a parameter in front of a number. Turn it off with
+`asmora.inlayHints.types` and `asmora.inlayHints.parameterNames`, the buttons with `asmora.codeLens`.
+F12 goes to a declaration, Shift+F12 to its uses, Shift+Alt+H shows who calls a function.
+
+There is no debugger for Asmora in VS Code yet.
 
 ### Format on save
 

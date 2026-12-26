@@ -12,8 +12,8 @@ const p = JSON.parse(fs.readFileSync(path.join(EXT, 'package.json'), 'utf8'));
 const out = process.argv[2] || path.join(ROOT, 'build', `${p.name}-${p.version}.vsix`);
 
 // what the extension is; tests are not
-const files = ['package.json', 'README.md', 'language-configuration.json'];
-for (const d of ['src', 'syntaxes', 'images']) { for (const n of fs.readdirSync(path.join(EXT, d)).sort()) { files.push(`${d}/${n}`); } }
+const files = ['package.json', 'README.md', 'language-configuration.json', 'toml-configuration.json'];
+for (const d of ['src', 'syntaxes', 'images', 'media']) { for (const n of fs.readdirSync(path.join(EXT, d)).sort()) { files.push(`${d}/${n}`); } }
 
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const manifest = `<?xml version="1.0" encoding="utf-8"?>
