@@ -1,0 +1,127 @@
+Stage 15 times and sizes of the standalone download, 2026-12-26. See docs/STAGE15.md, part 10.
+Commands: build/astra.exe build tools/bench_toolchain.ast
+          build/bench_toolchain.exe
+          node tools/bench_lsp.js 15
+Machine: Intel Core i5-13400F, 16 threads, 16 GB, NVMe SSD, Windows 11 Pro 26300, Defender
+on, nothing else running (2 % load before and after).
+
+The same folder of a download twice, once with Astra's linker as it comes and once with a
+toolchain.conf that names Microsoft's (14.52). NASM 3.02 is the same in both.
+  milliseconds       of one start of the program, everything included. The clock moves in
+                     steps of about 16 ms, so things are done many times in a row and the time
+                     divided; the middle one and the fastest of five such rows. The compiler
+                     itself is one build a row: differences below about 30 ms say nothing.
+  everything new     the folder build of the project was deleted before; the disk cache not.
+  hello.exe          its start, one line of output and its end; 64 MiB of stack are only reserved.
+  Microsoft's        makes a .pdb with line numbers in the builds, Astra's does not. "alone"
+  linker             neither does.
+  the download       of the checkout measured here, whose compilers Microsoft's linker had
+                     linked; in a release Astra's linker did, and some files are 512 bytes
+                     smaller. Sizes and checksums of a release: its manifest and
+                     SHA256SUMS.txt.
+
+milliseconds each                                               middle     fastest
+astra --version                                                    6.2         5.9
+astrac --version                                                   9.0         8.7
+astra-lsp --version                                                8.4         7.5
+hello.exe, start to end                                            8.1         7.8
+cmd.exe /c exit, for comparison                                   10.3        10.0
+
+with Astra's linker                                             middle     fastest
+  hello.ast, whole build (astra)                                  32.8        32.0
+  hello.ast, whole build (astrac)                                 33.6        31.2
+  project of 2 files, everything new                              89.1        87.5
+  project, one file changed                                       49.8        46.8
+  project, nothing changed                                        24.2        23.4
+  project, release, everything new                                98.4        96.8
+  the compiler itself (astrac builds astrac.ast)                1391.0      1390.0
+
+with Microsoft's linker                                         middle     fastest
+  hello.ast, whole build (astra)                                  46.1        45.3
+  hello.ast, whole build (astrac)                                 46.9        45.3
+  project of 2 files, everything new                             129.8       129.6
+  project, one file changed                                       96.9        93.8
+  project, nothing changed                                        23.4        22.6
+  project, release, everything new                               119.0       113.8
+  the compiler itself (astrac builds astrac.ast)                1359.0      1344.0
+
+alone                                                           middle     fastest
+  NASM, bench_hello.asm                                            8.6         8.5
+  Astra's linker, bench_hello.obj                                 14.8        14.8
+  Microsoft's linker, bench_hello.obj                             23.4        23.4
+  bytes of bench_hello.exe, Astra's linker                       19456
+  bytes of bench_hello.exe, Microsoft's linker                   19968
+  NASM, bench_compiler.asm                                      1062.6      1026.0
+  Astra's linker, bench_compiler.obj                              20.6        15.6
+  Microsoft's linker, bench_compiler.obj                          31.3        26.0
+  bytes of bench_compiler.exe, Astra's linker                   702464
+  bytes of bench_compiler.exe, Microsoft's linker               702976
+
+the download                                                     bytes
+  ZIP file                                                     1170010
+  bin\astra.exe                                                 152064
+  bin\astrac.exe                                                702976
+  bin\astra-lsp.exe                                             520192
+  tools\astra-link.exe                                           71168
+  tools\nasm\nasm.exe                                          1969664
+
+
+The language server (tools/bench_lsp.js; what the lines mean is in docs/STAGE14_BENCH.txt)
+
+13th Gen Intel(R) Core(TM) i5-13400F, 16 threads, 16 GiB, Windows 10.0.26300, Node v26.14.0
+15 runs. Milliseconds:                             median  fastest  slowest
+
+start (process, initialize, answer)
+  a program file that never ran before              37.20    27.51    49.15
+  again                                              5.10     4.80    15.81
+
+small: 9 lines and std.math
+  first diagnostics after opening                    4.15     3.40     4.30
+  diagnostics after typing                           2.80     2.34     4.07
+  completion after a dot                             1.99     1.85     2.06
+  completion of a statement                          2.00     1.88     2.13
+  hover                                              2.00     1.83     2.04
+  go to definition                                   1.97     0.07     2.06
+  find references                                    1.97     1.83     2.57
+  outline                                            1.99     1.55     2.07
+  semantic tokens                                    1.99     1.92     2.04
+  rename (checked)                                   3.05     2.85     3.89
+  format document                                    1.88     0.26     2.13
+  typing and completion together                     3.15     1.03     3.88
+  all symbols of the workspace (29)                  1.92     0.31     2.37
+  memory:     7.3 MiB working set,    78.0 MiB private
+  after 1000 more edits:     7.6 MiB working set,    78.0 MiB private
+
+project: 61 modules, 10,000 lines
+  first diagnostics after opening                   27.65    26.22   113.76
+  diagnostics after typing                          28.45    18.97    39.33
+  completion after a dot                             1.99     0.33     2.27
+  completion of a statement                          2.00     1.92     2.12
+  hover                                              2.00     1.86     2.04
+  go to definition                                   1.99     0.03     3.33
+  find references                                    4.90     4.16     5.70
+  outline                                            1.99     1.73     2.06
+  semantic tokens                                    2.01     1.81     2.12
+  rename (checked)                                  48.80    29.91    65.67
+  format document                                    1.98     1.33     2.07
+  typing and completion together                    29.30    18.74    39.54
+  all symbols of the workspace (1082)                7.40     6.48    10.94
+  memory:    18.5 MiB working set,    80.7 MiB private
+  after 1000 more edits:    18.1 MiB working set,    79.7 MiB private
+
+one file: the compiler written in Astra, 16100 lines
+  first diagnostics after opening                   44.87    43.45    55.00
+  diagnostics after typing                          41.02    30.68    51.68
+  completion after a dot                             1.99     1.53     2.09
+  completion of a statement                          2.00     1.92     2.05
+  hover                                              2.00     1.25     2.59
+  go to definition                                   0.17     0.08     2.62
+  find references                                    3.96     3.04     4.27
+  outline                                            7.07     6.71     9.30
+  semantic tokens                                    9.29     8.05     9.91
+  rename (checked)                                  62.35    35.42    65.77
+  format document                                    4.00     3.76    34.19
+  typing and completion together                    39.93    29.09    50.34
+  all symbols of the workspace (1915)                7.11     6.63     8.36
+  memory:    42.7 MiB working set,    85.0 MiB private
+  after 1000 more edits:    47.5 MiB working set,    93.0 MiB private

@@ -31,8 +31,7 @@ process must(String command, Int code) {
     sys.App a = sys.execute_to(command, W + "\\out.txt", "");
     if (sys.wait(a) != code) {
         broken++;
-        io.println("FAILED: " + command);
-        io.println(fs.read_file(W + "\\out.txt"));
+        if (broken == 1) { io.println("FAILED: " + command + "\n" + fs.read_file(W + "\\out.txt")); }
     }
 }
 
@@ -82,7 +81,7 @@ process main() -> Int {
     if (!fs.exists(own + "\\bin\\astra.exe")) { io.eprintln("run tests/run_dist_tests.sh first"); return 2; }
     String conf = fs.read_file("toolchain.conf");
     if (!string.contains(conf, "\\link.exe")) { io.eprintln("toolchain.conf has to name Microsoft's linker"); return 2; }
-    sys.shell("rmdir /s /q " + W + " 2> nul");
+    if (fs.exists(W)) { sys.shell("rmdir /s /q " + W); }
     fs.make_directory(W);
     sys.shell("xcopy /e /i /q /y " + own + " " + W + "\\ours > nul");
     sys.shell("xcopy /e /i /q /y " + own + " " + W + "\\theirs > nul");
@@ -107,9 +106,8 @@ process main() -> Int {
     line("alone", "middle", "fastest");
     String nasm = q(W + "\\ours\\tools\\nasm\\nasm.exe") + " -O1 -f win64 -w-label-redef-late -o ";
     String options = " /NOLOGO /ENTRY:astra_entry /SUBSYSTEM:CONSOLE /STACK:67108864 " + W + "\\ours\\runtime\\runtime.obj ";
-    String link = "";
-    Int k = string.find(conf, "link=") + 5;
-    while (string.byte_at(conf, k) != 13 && string.byte_at(conf, k) != 10) { link += string.substring(conf, k, k + 1); k++; }
+    String rest = string.substring(conf, string.find(conf, "link=") + 5, string.length(conf));
+    String link = string.trim(collections.parts(rest, "\n")[0]);
     String kernel = "";
     for each (folder in collections.parts(string.substring(conf, string.find(conf, "libs=") + 5, string.length(conf)), ";")) {
         String at = string.trim(collections.parts(folder, "\n")[0]) + "\\kernel32.lib";

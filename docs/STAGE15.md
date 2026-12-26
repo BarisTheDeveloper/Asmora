@@ -245,7 +245,18 @@ the extension have to agree with it, or no download is made. `PATH` is never sea
 
 ### Measurements
 
-`docs/STAGE15_BENCH.txt`.
+`docs/STAGE15_BENCH.txt`. In milliseconds, the same download with either linker:
+
+| | Astra's | Microsoft's (with `.pdb`) |
+|---|---|---|
+| hello, whole build | 33 | 46 |
+| project of 2 files, everything new | 89 | 130 |
+| project, one file changed | 50 | 97 |
+| the compiler itself | 1391 | 1359 |
+| linker alone, hello / the compiler | 15 / 21 | 23 / 31 |
+
+Of a large build NASM takes the most: 1063 ms of the compiler's 1391. A program starts and ends
+in 8 ms. The ZIP file has 1.17 MB.
 
 ### Open before a public release
 
