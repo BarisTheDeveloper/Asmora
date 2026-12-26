@@ -690,6 +690,77 @@ process main() {
 });
 
 // -------------------------------------------------------------- completion ---
+// an editor that can fill in forms gets them; `$0` is written as `<0>` here, the marks are taken
+tests.completion_forms = async () => session([W], async (c) => {
+  const s = source('forms/main.asmo', '');
+  c.open(s.file);
+  let v = 2;
+  const typed = async (marked) => {
+    const m = source('forms/main.asmo', marked);
+    c.change(s.file, v++, m.text);
+    const r = await c.request('textDocument/completion', { textDocument: { uri: s.uri }, position: m.at[1] });
+    return (label) => ((r || { items: [] }).items.find((i) => i.label === label));
+  };
+  const text = (i) => i && (i.insertTextFormat === 2 ? i.insertText : i.insertText === undefined ? `=${i.label}` : 'a form without its mark');
+  // what the editor makes of an item: the form with its names, and the edits
+  const taken = (m, i, word) => {
+    const form = text(i).replace(/^=/, '').replace(/\$\{\d+:([^}]*)\}/g, '$1').replace(/\$\d/g, '').replace(/\t/g, '    ');
+    const p = m.at[1];
+    return apply(m.text, [...(i.additionalTextEdits || []), { range: { start: { line: p.line, character: p.character - word.length }, end: p }, newText: form }]);
+  };
+  const body = (b) => `struct P {\n    Int x;\n    process move(self, Int by) { self.x += by; }\n    process show(self) { }\n}\nprocess twice(Int n) -> Int { return n * 2; }\nprocess none() { }\nprocess larger[T](T a, T b) -> T { if (a > b) { return a; } return b; }\nprocess main() {\n    P p;\n    ${b}\n}\n`;
+  let i = await typed(body('fo$1'));
+  same('forms/for', text(i('for')), 'for (Int ${1:i} = 0; ${1:i} < ${2:count}; ${1:i}++) {\n\t$0\n}');
+  same('forms/for_each', text(i('for each')), 'for each (${1:value} in ${2:values}) {\n\t$0\n}');
+  same('forms/if', text(i('if')), 'if (${1:condition}) {\n\t$0\n}');
+  same('forms/call', [text(i('twice')), text(i('none')), text(i('larger'))], ['twice($0)', 'none()$0', 'larger[${1:T}]($0)']);
+  same('forms/plain_names', [text(i('p')), text(i('P')), text(i('io')), text(i('Int'))], ['=p', '=P', '=io', '=Int']);
+  i = await typed(body('tw$1(1);'));
+  same('forms/call_is_there', text(i('twice')), '=twice');
+  i = await typed(body('fo$1 (Int i = 0; i < 3; i++) { }'));
+  same('forms/for_is_there', text(i('for')), '=for');
+  i = await typed(body('p.$1'));
+  same('forms/methods', [text(i('move')), text(i('show')), text(i('x'))], ['move($0)', 'show()$0', '=x']);
+  i = await typed(body('io.pr$1'));
+  same('forms/io', text(i('println')), 'println($0)');
+  // the word between the names and the values of a loop
+  for (const [n, head, want] of [['one', 'for each (w $1', true], ['two', 'for each (w, i i$1', true], ['typed', 'for each (Int w $1', true],
+    ['behind', 'for each (w in p $1', false], ['call', 'twice(p $1', false], ['new_name', 'for each ($1', false]]) {
+    i = await typed(body(head));
+    ok(`forms/in_${n}`, !!i('in') === want, { want });
+  }
+  i = await typed(body('for ea$1'));
+  same('forms/each', text(i('each')), 'each (${1:value} in ${2:values}) {\n\t$0\n}');
+  // modules that are not imported bring their #use
+  const uses = async (name, marked, word, want) => {
+    const m = source('forms/main.asmo', marked);
+    i = await typed(marked);
+    const got = i('math');
+    ok(`forms/${name}`, got && got.detail === 'adds #use std.math' && taken(m, got, word) === want, got && taken(m, got, word));
+  };
+  await uses('use_first', 'process main() {\n    ma$1\n}\n', 'ma', '#use std.math\n\nprocess main() {\n    math\n}\n');
+  await uses('use_behind', '#use std.fs\n#use std.sys\n\nprocess main() {\n    fs.exists("a"); sys.ok();\n    ma$1\n}\n', 'ma', '#use std.fs\n#use std.sys\n#use std.math\n\nprocess main() {\n    fs.exists("a"); sys.ok();\n    math\n}\n');
+  i = await typed('#use std.math\nprocess main() {\n    ma$1\n}\n');
+  ok('forms/use_is_there', i('math') && !i('math').additionalTextEdits && !i('std').additionalTextEdits, i('math'));
+  // what a form makes is a program, and it is formatted already
+  c.change(s.file, v++, '');
+  i = await typed('$1');
+  same('forms/top', ['process main', 'process', 'struct', 'enum'].map((n) => text(i(n))),
+    ['process main() {\n\t$0\n}', 'process ${1:name}($2) {\n\t$0\n}', 'struct ${1:Name} {\n\t$0\n}', 'enum ${1:Name} { $0 }']);
+  ok('forms/one_main', !(await typed(body('').replace('process twice', '$1\nprocess twice')))('process main'));
+  const whole = async (word, before, change) => {
+    const marked = body(`Int condition_ = 0; Bool condition = condition_ == 0; Int count = 3; Int value = 1; Int[2] values = [1, 2];\n    ${before}${word.slice(0, 3)}$1`);
+    const m = source('forms/main.asmo', marked);
+    i = await typed(marked);
+    let t = taken(m, i(word), word.slice(0, 3));
+    if (change) { t = change(t); }
+    fs.writeFileSync(path.join(W, 'forms', 'made.asmo'), t);
+    const r = spawnSync(ASMORA, ['check', path.join(W, 'forms', 'made.asmo')], { encoding: 'utf8' });
+    ok(`forms/${word}_is_right`, r.status === 0, r.stdout + r.stderr + t);
+  };
+  for (const w of ['if', 'while', 'for', 'for each', 'switch', 'return']) { await whole(w, '', w === 'for each' ? (t) => t.replace('(value in', '(one in') : undefined); }
+}, { init: { capabilities: { workspace: { workspaceEdit: { documentChanges: true } }, textDocument: { hover: { contentFormat: ['markdown'] }, completion: { completionItem: { snippetSupport: true } } } } } });
+
 tests.completion = async () => session([W], async (c) => {
   source('comp/shapes.asmo', '// Shapes.\npub struct Box { Int w; Int h; }\nstruct Secret { Int s; }\n// The area.\npub process area(Box b) -> Int { return b.w * b.h; }\nprocess helper() { }\npub const Int SIDES = 4;\nInt hidden_counter;\n');
   source('comp/sub/deep.asmo', 'pub process deep() { }\n');

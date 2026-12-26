@@ -37,6 +37,9 @@ async function run() {
     const call = (name, ...args) => vscode.commands.executeCommand(name, main, ...args);
     const c = await call('vscode.executeCompletionItemProvider', at('p.x', 2));
     ok('completion', c.items.some((i) => i.label === 'x' && i.detail === 'Int'), c.items.length);
+    const words = await call('vscode.executeCompletionItemProvider', at('P p;', 4));
+    const word = (n) => words.items.find((i) => (i.label.label || i.label) === n);
+    ok('forms', word('if') && word('if').insertText.value.includes('${1:condition}') && word('twice').insertText.value === 'twice($0)' && word('math').additionalTextEdits.length === 1, words.items.length);
     const h = await call('vscode.executeHoverProvider', at('twice(', 1));
     ok('hover', h.length === 1 && h[0].contents.map((m) => m.value).join('').includes('Doubles.'), h);
     const d = await call('vscode.executeDefinitionProvider', at('twice(', 1));
@@ -56,6 +59,11 @@ async function run() {
     e.set(main, f);
     await vscode.workspace.applyEdit(e);
     ok('formatted', doc.getText().includes('process main() {\n    P p;') && (await call('vscode.executeFormatDocumentProvider', { tabSize: 4, insertSpaces: true }) || []).length === 0, doc.getText());
+    await doc.save();
+    const ended = new Promise((done) => vscode.tasks.onDidEndTaskProcess((x) => done(x.exitCode)));
+    await vscode.commands.executeCommand('asmora.run');
+    const code = await Promise.race([ended, new Promise((done) => setTimeout(() => done('no end'), 40000))]);
+    ok('run', code === 0, code);
     await vscode.commands.executeCommand('asmora.restartServer');
     const again = await until('the server after a restart', async () => { const x = await call('vscode.executeHoverProvider', at('twice(', 1)); return x.length ? x : undefined; });
     ok('restart', again.length === 1);

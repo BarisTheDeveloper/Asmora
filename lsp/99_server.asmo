@@ -145,6 +145,7 @@ process do_initialize(Int params) {
     Int client = j_get(params, "capabilities");
     Int hover = j_get2(j_get(client, "textDocument"), "hover", "contentFormat");
     for (Int f = JS[hover].first; f != 0; f = JS[f].next) { MARKDOWN = MARKDOWN || j_text(f) == "markdown"; }
+    SNIPPETS = j_true(j_get2(j_get2(client, "textDocument", "completion"), "completionItem", "snippetSupport"));
     DOC_CHANGES = j_true(j_get2(j_get(client, "workspace"), "workspaceEdit", "documentChanges"));
     answer();
     out("{\"capabilities\":{\"positionEncoding\":\"utf-16\",\"textDocumentSync\":{\"openClose\":true,\"change\":2,\"save\":true}");

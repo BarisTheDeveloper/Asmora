@@ -6,7 +6,9 @@ const vscode = require('vscode');
 const { Connection, CANCELLED } = require('./client');
 const { findServer } = require('./find');
 const features = require('./features');
+const { commands, compilerOf } = require('./run');
 
+const DOWNLOAD = 'https://github.com/BarisTheDeveloper/Asmora/releases/latest';
 const MAX_CRASHES = 4;                    // in CRASH_TIME; then the user decides
 const CRASH_TIME = 3 * 60 * 1000;
 
@@ -61,9 +63,11 @@ class Server {
       this.log(found.error);
       for (const t of found.tried) { this.log(`  not there: ${t}`); }
       this.show('$(warning) Asmora', found.error);
-      this.offer(found.error, 'Open Settings', 'Show Log');
+      if (found.missing) { this.offer('Asmora was not found on this computer. Highlighting works; suggestions, errors and the Run button need it.', 'Get Asmora', 'Open Settings', 'Show Log'); }
+      else { this.offer(found.error, 'Open Settings', 'Show Log'); }
       return false;
     }
+    this.path = found.path;
     this.log(`starting ${found.path} (from ${found.from})`);
     this.show('$(sync~spin) Asmora', 'The Asmora language server is starting');
     const connection = new Connection(found.path, [], { cwd: path.dirname(found.path) }, {
@@ -82,7 +86,7 @@ class Server {
         initializationOptions: this.options(),
         capabilities: {
           workspace: { workspaceEdit: { documentChanges: true }, workspaceFolders: true, didChangeWatchedFiles: { dynamicRegistration: false } },
-          textDocument: { hover: { contentFormat: ['markdown', 'plaintext'] }, publishDiagnostics: { versionSupport: true }, rename: { prepareSupport: true } },
+          textDocument: { hover: { contentFormat: ['markdown', 'plaintext'] }, publishDiagnostics: { versionSupport: true }, rename: { prepareSupport: true }, completion: { completionItem: { snippetSupport: true, documentationFormat: ['markdown', 'plaintext'] } } },
           general: { positionEncodings: ['utf-16'] },
         },
       });
@@ -99,6 +103,14 @@ class Server {
       if (turn === this.turn) { this.log(`the start failed: ${e.message}`); connection.kill(); }
       return false;
     }
+  }
+
+  // the compiler that belongs to the server
+  async compiler() {
+    if (!this.connection) { await this.start(); }
+    const exe = compilerOf(this.path);
+    if (!exe && this.path) { this.offer(`There is no asmora.exe beside ${this.path}.`, 'Get Asmora'); }
+    return exe;
   }
 
   async stop() {
@@ -139,6 +151,7 @@ class Server {
   offer(text, ...choices) {
     Promise.resolve(vscode.window.showErrorMessage(text, ...choices)).then((choice) => {
       if (choice === 'Restart') { this.restart(); }
+      if (choice === 'Get Asmora') { vscode.env.openExternal(vscode.Uri.parse(DOWNLOAD)); }
       if (choice === 'Show Log') { this.output.show(); }
       if (choice === 'Open Settings') { vscode.commands.executeCommand('workbench.action.openSettings', 'asmora.server.path'); }
     });
@@ -198,6 +211,7 @@ async function activate(context) {
   add(
     vscode.commands.registerCommand('asmora.restartServer', () => server.restart()),
     vscode.commands.registerCommand('asmora.showLog', () => server.output.show()),
+    ...commands(server),
     w.onDidOpenTextDocument((d) => server.open(d)),
     w.onDidCloseTextDocument((d) => server.close(d)),
     w.onDidChangeTextDocument((e) => server.change(e)),

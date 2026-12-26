@@ -55,7 +55,13 @@ function manifest() {
   const p = json('package.json');
   same('manifest/language', p.contributes.languages.map((l) => [l.id, l.extensions]), [['asmora', ['.asmo']]]);
   for (const f of [p.main, p.contributes.languages[0].configuration, p.contributes.grammars[0].path]) { ok(`manifest/${path.basename(f)}`, fs.existsSync(path.join(EXT, f))); }
-  same('manifest/activation', p.activationEvents, ['onLanguage:asmora', 'workspaceContains:asmora.toml']);
+  same('manifest/activation', p.activationEvents, ['onLanguage:asmora', 'workspaceContains:asmora.toml', 'onCommand:asmora.newProject']);
+  const icons = p.contributes.languages[0].icon;
+  for (const f of [p.icon, icons.light, icons.dark]) { ok(`manifest/${path.basename(f)}`, fs.existsSync(path.join(EXT, f))); }
+  const png = fs.readFileSync(path.join(EXT, p.icon));
+  same('manifest/icon_size', [png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', 256, 256]);
+  const known = p.contributes.commands.map((c) => c.command);
+  ok('manifest/menus', [...Object.values(p.contributes.menus).flat(), ...p.contributes.keybindings].every((m) => known.includes(m.command)));
   ok('manifest/no_packages', !p.dependencies && !p.devDependencies && !fs.existsSync(path.join(EXT, 'node_modules')));
   const sources = fs.readdirSync(path.join(EXT, 'src')).map((f) => fs.readFileSync(path.join(EXT, 'src', f), 'utf8')).join('\n');
   const used = [...sources.matchAll(/settings\(\)\.get\('([\w.]+)'/g)].map((m) => `asmora.${m[1]}`);
@@ -211,6 +217,9 @@ function finding() {
   same('find/path', find({ env: { Path: `relative;;"${d('bin dir')}";${d('asmora/build')}` } }), a);
   same('find/path_with_compiler', find({ env: { PATH: d('asmora/build') } }), b);
   same('find/workspace', find({ folders: [d('nothing'), d('asmora')] }), b);
+  const installed = write('find/local/Programs/Asmora/bin/asmora-lsp.exe', '');
+  same('find/installed', find({ env: { LOCALAPPDATA: d('local') }, trusted: false }), installed);
+  same('find/path_before_installed', find({ env: { PATH: d('bin dir'), LocalAppData: d('local') } }), a);
   same('find/not_from_untrusted', find({ folders: [d('asmora')], trusted: false }), undefined);
   same('find/wrong_setting_is_an_error', find({ setting: d('no'), env: { PATH: d('bin dir') } }), undefined);
   ok('find/error', /asmora\.server\.path/.test(findServer({ setting: '', folders: [], trusted: true, env: {} }).error));
@@ -281,6 +290,67 @@ async function features() {
     e.configure({ 'asmora.trace.server': 'verbose' });
     e.open(main);
     await until('the trace', () => e.seen.log.some((l) => l.includes('-> {"jsonrpc"')) && e.seen.log.some((l) => l.includes('diagnostics: ')));
+  });
+}
+
+// Run, Build and New Project: which program is started, where, with what
+async function running_programs() {
+  const here = path.join(W, 'run');
+  const alone = write('run/a b/alone & more.asmo', '#use std.io\nprocess main() { io.println("alone"); }\n');
+  const inside = write('run/project/src/main.asmo', '#use std.io\nprocess main() { io.println("project"); }\n');
+  write('run/project/asmora.toml', '[package]\nname = "project"\n');
+  const exe = path.join(ROOT, 'build', 'asmora.exe');
+  const plan = (t) => [t.execution.process.toLowerCase(), t.execution.args, t.execution.options.cwd.toLowerCase()];
+  const start = (t) => execFileSync(t.execution.process, t.execution.args, { cwd: t.execution.options.cwd }).toString().trim().split(/\r?\n/).pop();
+  const config = { 'asmora.server.path': SERVER, 'asmora.diagnostics.delay': 0 };
+  await editor({ name: 'run', folders: [here], config }, async (e) => {
+    const c = e.seen.commands;
+    await c['asmora.run']();
+    ok('run/no_file', e.seen.errors.length === 1 && e.seen.tasks.length === 0, e.seen.errors);
+    const d = e.open(alone);
+    e.vscode.window.activeTextEditor = { document: d };
+    e.replace(d, d.text.replace('"alone"', '"alone, saved"'));
+    d.isDirty = true;
+    await c['asmora.run']();
+    same('run/file', plan(e.seen.tasks[0]), [exe.toLowerCase(), ['run', 'alone & more.asmo'], path.dirname(alone).toLowerCase()]);
+    same('run/file_is_saved_and_runs', start(e.seen.tasks[0]), 'alone, saved');
+    e.vscode.window.activeTextEditor = { document: e.open(inside) };
+    await c['asmora.build']();
+    same('run/project', plan(e.seen.tasks[1]), [exe.toLowerCase(), ['build'], path.join(here, 'project').toLowerCase()]);
+    await c['asmora.run']();
+    same('run/project_runs', start(e.seen.tasks[2]), 'project');
+    e.seen.input = 'fresh';
+    e.seen.folder = here;
+    await c['asmora.newProject']();
+    ok('run/new_project', fs.existsSync(path.join(here, 'fresh', 'asmora.toml')) && e.seen.executed.some((x) => x.startsWith('vscode.openFolder ') && x.endsWith('/fresh')), e.seen.executed);
+    same('run/names', ['ok', 'a-b_2', 'Big', '2a', 'a b', '..', ''].filter((n) => e.seen.box.validateInput(n) === undefined), ['ok', 'a-b_2']);
+    const before = e.seen.errors.length;
+    await c['asmora.newProject']();
+    ok('run/new_project_is_there', e.seen.errors.length === before + 1, e.seen.errors);
+    e.vscode.workspace.isTrusted = false;
+    await c['asmora.run']();
+    ok('run/not_trusted', e.seen.tasks.length === 3 && /trust/.test(e.seen.errors[e.seen.errors.length - 1].text), e.seen.errors);
+  });
+  // a server without a compiler beside it
+  const { compilerOf } = e_run();
+  same('run/no_compiler', compilerOf(write('run/bin/asmora-lsp.exe', '')), undefined);
+}
+function e_run() {
+  const e = make({});
+  return e.extension(path.join(EXT, 'src', 'run.js'));
+}
+
+// what the editor is given to put into the text
+async function forms() {
+  const main = write('forms/main.asmo', 'process twice(Int n) -> Int { return 2 * n; }\nprocess main() {\n    tw\n}\n');
+  await editor({ name: 'forms', folders: [path.join(W, 'forms')], config: { 'asmora.server.path': SERVER, 'asmora.diagnostics.delay': 0 } }, async (e) => {
+    const d = e.open(main);
+    const c = await e.seen.providers.CompletionItem.provideCompletionItems(d, new Position(2, 6), { onCancellationRequested: () => ({ dispose() {} }) });
+    const of = (n) => c.items.find((i) => i.label === n);
+    same('forms/call', [of('twice').insertText, of('twice').command && of('twice').command.command], [{ value: 'twice($0)' }, 'editor.action.triggerParameterHints']);
+    ok('forms/if', of('if').insertText.value.startsWith('if (${1:condition})') && !of('if').command);
+    same('forms/import', of('math').additionalTextEdits.map((x) => [x.newText, x.range.start.line]), [['#use std.math\n\n', 0]]);
+    ok('forms/plain', of('true').insertText === undefined);
   });
 }
 
@@ -370,7 +440,7 @@ async function folders() {
 
 async function main() {
   fs.rmSync(W, { recursive: true, force: true });
-  for (const f of [manifest, packaging, language, grammar, finding, features, lifecycle, folders]) {
+  for (const f of [manifest, packaging, language, grammar, finding, features, forms, running_programs, lifecycle, folders]) {
     try { await f(); } catch (e) { ok(`${f.name}/completed`, false, e.stack); }
   }
   console.log(`passed: ${pass}   failed: ${fail}`);

@@ -1,36 +1,40 @@
 # Asmora for VS Code
 
-Support for the Asmora programming language (`.asmo`): errors and warnings while you
-type, completion, hover, go to definition, find references, safe rename, parameter
-help, outline, symbol search, formatting and highlighting.
+Support for the Asmora programming language (`.asmo`):
 
-All of it but the basic highlighting comes from `asmora-lsp.exe`, which is made of the
-front end of the Asmora compiler, so the editor and `asmora check` agree.
+* suggestions while you type: names, fields, modules, keywords with their brackets, and the `#use`
+  line of a module that is not imported yet
+* errors and warnings while you type, the same as those of the compiler
+* a Run button, a Build button, and new projects
+* hover, parameter help, go to definition, references, safe rename, outline, symbol search,
+  formatting and highlighting
 
 ## Setup
 
-1. Build the server once, in the Asmora repository: `bash tools/bootstrap.sh`, then
-   `bash tools/build_lsp.sh`. It is `build\self\asmora-lsp.exe`.
-2. Tell the extension where it is, unless it is found by itself: put
-   `...\Asmora\build` in `PATH`, or set `asmora.server.path` to that folder.
+Install Asmora from <https://github.com/BarisTheDeveloper/Asmora/releases/latest>. That is all: the
+extension finds it. Then *Asmora: New Project...* in the command palette (Ctrl+Shift+P), and Ctrl+F5
+runs it.
 
-The full guide is `docs/EDITOR_SETUP.md` in the repository.
+For an Asmora in another place, or one that you built yourself, add its folder to `PATH` or set
+`asmora.server.path`. The full guide is `docs/EDITOR_SETUP.md` in the repository.
 
 ## Settings
 
 | Setting | Default | |
 |---|---|---|
-| `asmora.server.path` | empty | `asmora-lsp.exe`, `asmora.exe`, or the folder they are in. Empty: search `PATH`, then `build\self` of the workspace folders |
+| `asmora.server.path` | empty | `asmora-lsp.exe`, `asmora.exe`, or the folder they are in. Empty: search `PATH`, the folder of the installer, then `build\self` of the workspace folders |
 | `asmora.diagnostics.delay` | 120 | milliseconds without typing before errors are updated |
 | `asmora.trace.server` | `off` | `messages`: how long requests took; `verbose`: every message |
 
 ## Commands
 
+* **Asmora: Run** (Ctrl+F5) and **Asmora: Build**: the project of the open file, or that file alone
+* **Asmora: New Project...**
 * **Asmora: Restart Language Server**
 * **Asmora: Show Language Server Log**
 
 In a folder that is not trusted, the extension starts no server from that folder and
-ignores `asmora.server.path` of that folder.
+ignores `asmora.server.path` of that folder, and runs no program.
 
 ## Licence
 

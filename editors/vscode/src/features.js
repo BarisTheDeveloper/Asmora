@@ -30,6 +30,12 @@ function completion(i) {
   out.detail = i.detail;
   out.sortText = i.sortText;
   if (i.documentation) { out.documentation = markup(i.documentation); }
+  if (i.insertText !== undefined) {
+    out.insertText = i.insertTextFormat === 2 ? new vscode.SnippetString(i.insertText) : i.insertText;
+    // the cursor is in the brackets of a call then: show what belongs there
+    if (i.insertText.endsWith('($0)')) { out.command = { command: 'editor.action.triggerParameterHints', title: 'Parameters' }; }
+  }
+  if (i.additionalTextEdits) { out.additionalTextEdits = i.additionalTextEdits.map(edit); }
   return out;
 }
 

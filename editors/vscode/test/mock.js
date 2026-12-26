@@ -24,7 +24,7 @@ function make(options = {}) {
   const on = {};
   for (const n of ['OpenTextDocument', 'CloseTextDocument', 'ChangeTextDocument', 'SaveTextDocument', 'ChangeWorkspaceFolders', 'ChangeConfiguration', 'GrantWorkspaceTrust', 'Create', 'Change', 'Delete']) { on[n] = new Emitter(); }
   const config = Object.assign({}, options.config);
-  const seen = { log: [], errors: [], diagnostics: new Map(), providers: {}, commands: {}, watchers: [], executed: [], choice: undefined, status: '' };
+  const seen = { log: [], errors: [], diagnostics: new Map(), providers: {}, commands: {}, watchers: [], executed: [], choice: undefined, status: '', tasks: [], input: undefined, folder: undefined };
   const provider = (name) => (...args) => {
     seen.providers[name] = args.find((a) => a && typeof a === 'object' && Object.keys(a).some((k) => /^(provide|prepare)/.test(k)));
     seen.providers[`${name}/args`] = args;
@@ -37,12 +37,18 @@ function make(options = {}) {
     CompletionItem: plain('label', 'kind'), CompletionList: plain('items', 'isIncomplete'), MarkdownString: plain('value'), DocumentHighlight: plain('range', 'kind'),
     SignatureHelp: plain(), SignatureInformation: plain('label', 'documentation'), ParameterInformation: plain('label'),
     SemanticTokens: plain('data'), SemanticTokensLegend: plain('types', 'modifiers'),
+    SnippetString: plain('value'), Task: plain('definition', 'scope', 'name', 'source', 'execution', 'problemMatchers'), ProcessExecution: plain('process', 'args', 'options'),
+    TaskScope: { Workspace: 2 }, TaskRevealKind: { Always: 1 }, TaskPanelKind: { Dedicated: 2 },
+    env: { openExternal: (u) => { seen.executed.push(`browser ${u}`); } },
+    tasks: { executeTask: (t) => { seen.tasks.push(t); return Promise.resolve({}); } },
     WorkspaceEdit: class { constructor() { this.files = new Map(); } set(uri, edits) { this.files.set(uri.toString(), edits); } },
     StatusBarAlignment: { Left: 1, Right: 2 },
     window: {
       createOutputChannel: (name) => ({ name, appendLine: (l) => seen.log.push(l), show: () => seen.executed.push('show log'), dispose() {} }),
       createStatusBarItem: () => ({ show() { seen.status = this.text; }, dispose() {} }),
       showErrorMessage: (text, ...choices) => { seen.errors.push({ text, choices }); const c = seen.choice; seen.choice = undefined; return Promise.resolve(c); },
+      showInputBox: (o) => { seen.box = o; return Promise.resolve(seen.input); },
+      showOpenDialog: () => Promise.resolve(seen.folder && [Uri.file(seen.folder)]),
       showInformationMessage: () => Promise.resolve(),
     },
     commands: {
@@ -70,7 +76,7 @@ function make(options = {}) {
   const editor = {
     vscode, seen, on, config,
     open(file, languageId = 'asmora', text = fs.readFileSync(file, 'utf8')) {
-      const d = { uri: file.includes('untitled:') ? new Uri(file) : Uri.file(file), languageId, version: 1, text, getText() { return this.text; } };
+      const d = { uri: file.includes('untitled:') ? new Uri(file) : Uri.file(file), languageId, version: 1, text, isUntitled: file.includes('untitled:'), isDirty: false, getText() { return this.text; }, save() { this.isDirty = false; fs.writeFileSync(file, this.text); return Promise.resolve(true); } };
       docs.push(d);
       on.OpenTextDocument.fire(d);
       return d;

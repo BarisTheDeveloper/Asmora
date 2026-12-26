@@ -1,7 +1,12 @@
 {
   "name": "asmora-language",
   "displayName": "Asmora",
-  "description": "The Asmora programming language: diagnostics, completion, navigation, rename, formatting and highlighting, from Asmora's own compiler.",
+  "description": "The Asmora programming language: suggestions while you type, errors, a Run button, navigation, rename, formatting and highlighting.",
+  "icon": "images/icon.png",
+  "galleryBanner": { "color": "#dfe2e4", "theme": "light" },
+  "keywords": ["asmora", "asmo", "compiler", "snippets"],
+  "homepage": "https://baristhedeveloper.github.io/Asmora/",
+  "bugs": { "url": "https://github.com/BarisTheDeveloper/Asmora/issues" },
   "version": "1.2.0",
   "publisher": "asmora-lang",
   "private": true,
@@ -9,9 +14,9 @@
   "repository": { "type": "git", "url": "https://github.com/BarisTheDeveloper/Asmora.git", "directory": "editors/vscode" },
   "engines": { "vscode": "^1.75.0" },
   "os": ["win32"],
-  "categories": ["Programming Languages", "Formatters"],
+  "categories": ["Programming Languages", "Snippets", "Formatters"],
   "main": "./src/extension.js",
-  "activationEvents": ["onLanguage:asmora", "workspaceContains:asmora.toml"],
+  "activationEvents": ["onLanguage:asmora", "workspaceContains:asmora.toml", "onCommand:asmora.newProject"],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
@@ -22,14 +27,33 @@
   },
   "contributes": {
     "languages": [
-      { "id": "asmora", "aliases": ["Asmora", "asmora"], "extensions": [".asmo"], "configuration": "./language-configuration.json" }
+      { "id": "asmora", "aliases": ["Asmora", "asmora"], "extensions": [".asmo"], "configuration": "./language-configuration.json", "icon": { "light": "./images/file.svg", "dark": "./images/file.svg" } }
     ],
     "grammars": [
       { "language": "asmora", "scopeName": "source.asmora", "path": "./syntaxes/asmora.tmLanguage.json" }
     ],
     "commands": [
+      { "command": "asmora.run", "title": "Run", "category": "Asmora", "icon": "$(play)" },
+      { "command": "asmora.build", "title": "Build", "category": "Asmora", "icon": "$(tools)" },
+      { "command": "asmora.newProject", "title": "New Project...", "category": "Asmora" },
       { "command": "asmora.restartServer", "title": "Restart Language Server", "category": "Asmora" },
       { "command": "asmora.showLog", "title": "Show Language Server Log", "category": "Asmora" }
+    ],
+    "menus": {
+      "editor/title/run": [
+        { "command": "asmora.run", "when": "resourceLangId == asmora", "group": "navigation@1" },
+        { "command": "asmora.build", "when": "resourceLangId == asmora", "group": "navigation@2" }
+      ],
+      "commandPalette": [
+        { "command": "asmora.run", "when": "editorLangId == asmora" },
+        { "command": "asmora.build", "when": "editorLangId == asmora" }
+      ]
+    },
+    "keybindings": [
+      { "command": "asmora.run", "key": "ctrl+f5", "when": "editorLangId == asmora" }
+    ],
+    "taskDefinitions": [
+      { "type": "asmora", "required": ["command"], "properties": { "command": { "type": "string", "description": "What asmora.exe is to do: run or build." } } }
     ],
     "configuration": {
       "title": "Asmora",
@@ -38,7 +62,7 @@
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "markdownDescription": "Path of `asmora-lsp.exe`, of `asmora.exe`, or of the folder they are in. Relative paths start at the workspace folder. Empty: search `PATH`, then `build\\self` of the workspace folders."
+          "markdownDescription": "Path of `asmora-lsp.exe`, of `asmora.exe`, or of the folder they are in. Relative paths start at the workspace folder. Empty: search `PATH`, the folder of the installer, then `build\\self` of the workspace folders."
         },
         "asmora.diagnostics.delay": {
           "type": "integer",
@@ -57,7 +81,7 @@
       }
     },
     "configurationDefaults": {
-      "[asmora]": { "editor.tabSize": 4, "editor.insertSpaces": true, "editor.detectIndentation": false }
+      "[asmora]": { "editor.tabSize": 4, "editor.insertSpaces": true, "editor.detectIndentation": false, "editor.wordBasedSuggestions": "off", "editor.quickSuggestions": { "other": "on", "comments": "off", "strings": "on" }, "editor.suggest.snippetsPreventQuickSuggestions": false, "editor.semanticHighlighting.enabled": true }
     }
   }
 }

@@ -5,6 +5,11 @@ global Bool C_MORE = false;         // the list has an item
 global Int C_MOD = 0;               // for this module
 global String[4096] C_SEEN;         // names in the list
 global Int NC_SEEN = 0;
+global Bool SNIPPETS = false;       // the editor can fill in forms: `\$1` is where one types next
+global Bool C_CALL = false;         // behind the word is no `(` yet
+global Bool C_ALONE = false;        // behind the word is nothing on its line
+global String C_FORM = "";          // what the next item puts in instead of its name
+global String C_USE = "";           // the `#use` that the next item adds
 
 const Int CK_METHOD = 2;            // CompletionItemKind
 const Int CK_FUNCTION = 3;
@@ -13,6 +18,7 @@ const Int CK_VARIABLE = 6;
 const Int CK_MODULE = 9;
 const Int CK_ENUM = 13;
 const Int CK_KEYWORD = 14;
+const Int CK_SNIPPET = 15;
 const Int CK_FILE = 17;
 const Int CK_FOLDER = 19;
 const Int CK_VALUE = 20;
@@ -30,6 +36,10 @@ process seen_before(String name) -> Bool {
 process item(String name, Int kind, String detail, String doc) {
     Int group = kind >> 8;
     kind = kind & 255;
+    String form = C_FORM;
+    String use = C_USE;
+    C_FORM = "";
+    C_USE = "";
     if (seen_before(name)) { return; }
     if (C_MORE) { out(","); }
     C_MORE = true;
@@ -48,7 +58,56 @@ process item(String name, Int kind, String detail, String doc) {
     out_int(group);
     out("_");
     out(name);
-    out("\"}");
+    out("\"");
+    if (form != "" && SNIPPETS) {
+        out(",\"insertTextFormat\":2,");
+        out_key("insertText", form);
+    }
+    if (use != "") { out_use(use); }
+    out("}");
+}
+
+// the edit that imports: behind the last `#use` of the file, or at its beginning
+process out_use(String use) {
+    Int line = 0;
+    Int last = -1;
+    for (Int t = MODS[C_MOD].first; t < MODS[C_MOD].last; t++) { if (tk_kind(t) == T_HASH && in_import(t + 1)) { last = t; } }
+    String text = cat3("#use ", use, "\n\n");
+    if (last >= 0) {
+        String s = MODS[C_MOD].src;
+        Int end = line_end(s, tk_start(last));
+        line = (tk_line(last) & 4294967295) - 1;
+        if (__at(s, end) >= 0) { line += 1; text = cat3("#use ", use, "\n"); }
+        else { return; }                // the cursor is in that line
+    }
+    out(",\"additionalTextEdits\":[{\"range\":{\"start\":");
+    put_position(B_OUT, line, 0);
+    out(",\"end\":");
+    put_position(B_OUT, line, 0);
+    out("},");
+    out_key("newText", text);
+    out("}]");
+}
+
+// what stands behind the word around `at`: nothing, a call, something else
+process look_behind(Int m, Int at) {
+    String s = MODS[m].src;
+    while (is_name_byte(__at(s, at))) { at += 1; }
+    while (__at(s, at) == 32 || __at(s, at) == 9) { at += 1; }
+    C_CALL = __at(s, at) != 40 && __at(s, at) != 91;
+    C_ALONE = at == line_end(s, at);
+}
+process is_name_byte(Int c) -> Bool { return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 95; }
+
+// `name(` with the cursor where the first value goes; NPARAMS is from put_signature
+process call_form(String name, Int f) -> String {
+    if (!C_CALL) { return ""; }
+    Int given = NPARAMS;
+    if (is_method(f) && has_self(f)) { given -= 1; }
+    String which = "";
+    if (tk_kind(ntk(FNS[f].node) + 1) == T_LBRACK) { which = "[\${1:T}]"; }
+    if (given > 0) { return cat3(name, which, "(\$0)"); }
+    return cat3(name, which, "()\$0");
 }
 
 process item_of(Int s, Int group) {
@@ -57,7 +116,7 @@ process item_of(Int s, Int group) {
     Int k = sy_kind(s);
     Int kind = CK_VARIABLE;
     __sb_reset(B_LIST);
-    if (k == SY_FN) { kind = CK_FUNCTION; if (is_method(sy_index(s))) { kind = CK_METHOD; } put_signature(B_LIST, sy_index(s)); }
+    if (k == SY_FN) { kind = CK_FUNCTION; if (is_method(sy_index(s))) { kind = CK_METHOD; } put_signature(B_LIST, sy_index(s)); C_FORM = call_form(name, sy_index(s)); }
     else if (k == SY_STRUCT && is_enum_struct(sy_index(s))) { kind = CK_ENUM; __sb_puts(B_LIST, "enum in "); __sb_puts(B_LIST, module_name(tk_mod(decl_token(s)))); }
     else if (k == SY_STRUCT) { kind = CK_STRUCT; __sb_puts(B_LIST, "struct in "); __sb_puts(B_LIST, module_name(tk_mod(decl_token(s)))); }
     else if (is_value(s)) { kind = CK_VALUE; put_declaration(B_LIST, s); }
@@ -85,10 +144,18 @@ process module_items(Int m, Bool own, Bool types_only, Int group) {
 }
 
 process print_items() {
-    for (Int i = 1; i < 5; i++) { item(print_name(i), CK_FUNCTION, print_text(i), print_doc(i)); }
+    for (Int i = 1; i < 5; i++) {
+        if (C_CALL) { C_FORM = cat2(print_name(i), "(\$0)"); }
+        item(print_name(i), CK_FUNCTION, print_text(i), print_doc(i));
+    }
 }
 
 process keyword(String name, String detail) { item(name, CK_KEYWORD | 1280, detail, ""); }
+// a keyword with what belongs to it, when it starts a line of its own
+process keyword_form(String name, String detail, String form) {
+    if (C_ALONE) { C_FORM = form; }
+    keyword(name, detail);
+}
 
 process type_items() {
     for (Int k = K_Int; k <= K_Char; k++) { item(kw_name(k - KW), CK_TYPE | 1024, "built-in type", ""); }
@@ -102,6 +169,23 @@ process namespace_items(Int m) {
         item(NAMES[IMPS[i].ns], CK_MODULE | 768, cat2("module ", module_name(IMPS[i].mod)), doc_of(sy(SY_MODULE, IMPS[i].mod)));
     }
     if (std) { item("std", CK_MODULE | 768, "the standard library", ""); }
+}
+
+// the modules of the standard library that are not imported yet: they bring their `#use`
+process more_modules(Int m) {
+    String dir = cat2(STD_ROOT, "std\\");
+    collections.StringList names = each_file(dir);
+    for (Int i = 0; i < names.count; i++) {
+        String n = collections.string_list_get(&names, i);
+        if (__at(n, __len(n) - 1) != 92 || !__exists(cat3(dir, n, "mod.asmo"))) { continue; }
+        n = __sub(n, 0, __len(n) - 1);
+        Bool there = n == "io";         // needs none
+        for (Int k = MODS[m].imports; k != 0; k = IMPS[k].next) { there = there || (IMPS[k].std && module_name(IMPS[k].mod) == cat2("std.", n)); }
+        if (there) { continue; }
+        C_USE = cat2("std.", n);
+        item(n, CK_MODULE | 1536, cat3("adds #use std.", n, ""), "");
+    }
+    collections.string_list_free(&names);
 }
 
 // -------------------------------------------------------- after `#use` ---
@@ -365,6 +449,7 @@ process in_comment(Int m, Int from, Int at) -> Bool {
 process do_completion(Int m, Int at) {
     C_MOD = m;
     C_MORE = false;
+    look_behind(m, at);
     NC_SEEN = 0;
     answer();
     out("{\"isIncomplete\":false,\"items\":[");
@@ -407,6 +492,8 @@ process completion_items(Int m, Int at) {
     if (k == T_DOT) { member_items(m, t); return; }
     // the name of something new
     if (k == K_process || k == K_struct || k == K_enum || (k >= K_Int && k <= K_AnyType)) { return; }
+    if (k == K_for) { keyword_form("each", "for each (value in values) { }", "each (\${1:value} in \${2:values}) {\n\t\$0\n}"); return; }
+    if (k == T_IDENT && in_each_head(t)) { keyword("in", "for each (value in values)"); return; }
     if (k == T_IDENT && (sy_kind(sym_of(t)) == SY_STRUCT || line_end(MODS[m].src, tk_start(t)) >= at)) { return; }
     if (k == T_RBRACK && ends_type(t)) { return; }
     // `t + 1` is the token the word is or would be
@@ -422,7 +509,7 @@ process completion_items(Int m, Int at) {
         for (Int s = 0; s < NSTRUCTS; s++) {
             if (is_enum_struct(s) || STRUCTS[s].mod != m || STRUCTS[s].tok > t || struct_end(s) <= t) { continue; }
             if (k == T_SEMI || k == T_RBRACE || k == T_LBRACE) { keyword("pub", "other modules can call it"); }
-            if (k == T_SEMI || k == T_RBRACE || k == T_LBRACE || k == K_pub) { keyword("process", "a method"); }
+            if (k == T_SEMI || k == T_RBRACE || k == T_LBRACE || k == K_pub) { keyword_form("process", "a method: process name(self) { }", "process \${1:name}(self\$2) {\n\t\$0\n}"); }
             k = T_LPAREN;                   // nothing else but types
             break;
         }
@@ -431,6 +518,7 @@ process completion_items(Int m, Int at) {
         namespace_items(m);
         module_items(m, true, true, 1);
         for (Int i = MODS[m].imports; i != 0; i = IMPS[i].next) { module_items(IMPS[i].mod, false, true, 2); }
+        more_modules(m);
         return;
     }
     if (k == K_case || k == T_COMMA) {
@@ -450,10 +538,21 @@ process completion_items(Int m, Int at) {
     item("io", CK_MODULE | 768, "io.print, io.println, io.eprint, io.eprintln", "");
     type_items();
     if (k == T_SEMI || k == T_LBRACE || k == T_RBRACE || k == T_RPAREN || k == T_COLON || k == K_else) { statement_items(); }
+    more_modules(m);
     keyword("new", "new T: a zeroed T in the heap");
     keyword("null", "the pointer to nothing");
     keyword("true", "Bool");
     keyword("false", "Bool");
+}
+
+// is t the name in `for each (name` or `for each (name, i`, before `in`?
+process in_each_head(Int t) -> Bool {
+    for (Int i = t; i > t - 12 && i >= MODS[tk_mod(t)].first + 2; i--) {
+        Int k = tk_kind(i);
+        if (k == T_LPAREN) { return tk_kind(i - 1) == K_each && i < t; }
+        if (k == T_SEMI || k == T_LBRACE || k == T_RBRACE || (k == T_IDENT && token_text(i) == "in")) { return false; }
+    }
+    return false;
 }
 
 // does the bracket at token t end a type, as in `Int[3]` and `Ptr[Int]`?
@@ -472,31 +571,39 @@ process ends_type(Int t) -> Bool {
 }
 
 process top_items(Int k) {
-    keyword("process", "a function");
-    keyword("struct", "a structure");
-    keyword("enum", "a type that is one of several names");
-    keyword("const", "a constant");
-    keyword("global", "a global variable");
-    keyword("let", "a variable with the type of its value");
+    if (k != K_pub && k != K_priv && k != K_prot && C_ALONE && SNIPPETS && !has_main()) {
+        C_FORM = "process main() {\n\t\$0\n}";
+        item("process main", CK_SNIPPET | 1024, "where the program starts", "");
+    }
+    keyword_form("process", "a function: process name(Int a) -> Int { }", "process \${1:name}(\$2) {\n\t\$0\n}");
+    keyword_form("struct", "a structure: struct Name { Int a; }", "struct \${1:Name} {\n\t\$0\n}");
+    keyword_form("enum", "a type that is one of several names: enum Name { A, B }", "enum \${1:Name} { \$0 }");
+    keyword_form("const", "a constant: const Int NAME = 1;", "const \${1:Int} \${2:NAME} = \$0;");
+    keyword_form("global", "a global variable: global Int name = 0;", "global \${1:Int} \${2:name} = \$0;");
+    keyword_form("let", "a variable with the type of its value: let name = 1;", "let \${1:name} = \$0;");
     if (k == K_pub || k == K_priv || k == K_prot) { return; }
     keyword("pub", "other modules can use it");
     keyword("priv", "only this file can use it");
     item("#use", CK_KEYWORD | 1280, "import a module", "");
 }
+process has_main() -> Bool {
+    for (Int f = 0; f < NFNS; f++) { if (tk_mod(ntk(FNS[f].node)) == C_MOD && !is_method(f) && token_text(ntk(FNS[f].node)) == "main") { return true; } }
+    return false;
+}
 
 process statement_items() {
-    keyword("if", "");
-    keyword("else", "");
-    keyword("while", "");
-    keyword("for", "");
-    keyword("for each", "a loop over the values of an array or a text");
-    keyword("switch", "one of several cases");
-    keyword("case", "a case of a switch");
-    keyword("default", "the case for every other value");
-    keyword("return", "");
-    keyword("break", "leave the loop");
-    keyword("continue", "the next round of the loop");
-    keyword("const", "a constant");
-    keyword("let", "a variable with the type of its value");
-    keyword("delete", "give back what `new` made");
+    keyword_form("if", "if (condition) { }", "if (\${1:condition}) {\n\t\$0\n}");
+    keyword_form("else", "else { }", "else {\n\t\$0\n}");
+    keyword_form("while", "while (condition) { }", "while (\${1:condition}) {\n\t\$0\n}");
+    keyword_form("for", "for (Int i = 0; i < count; i++) { }", "for (Int \${1:i} = 0; \${1:i} < \${2:count}; \${1:i}++) {\n\t\$0\n}");
+    keyword_form("for each", "a loop over the values of an array or a text: for each (value in values) { }", "for each (\${1:value} in \${2:values}) {\n\t\$0\n}");
+    keyword_form("switch", "one of several cases: switch (value) { case 1: ... default: ... }", "switch (\${1:value}) {\n\tcase \${2:1}: \$3\n\tdefault: \$0\n}");
+    keyword_form("case", "a case of a switch: case 1:", "case \${1:value}: \$0");
+    keyword_form("default", "the case for every other value", "default: \$0");
+    keyword_form("return", "return value;", "return \$0;");
+    keyword_form("break", "leave the loop", "break;");
+    keyword_form("continue", "the next round of the loop", "continue;");
+    keyword_form("const", "a constant: const Int NAME = 1;", "const \${1:Int} \${2:NAME} = \$0;");
+    keyword_form("let", "a variable with the type of its value: let name = 1;", "let \${1:name} = \$0;");
+    keyword_form("delete", "give back what `new` made: delete pointer;", "delete \$0;");
 }

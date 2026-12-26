@@ -35,10 +35,16 @@ function findServer({ setting, folders, trusted, env }) {
     const found = first(c);
     if (found) { return { path: found, from: 'PATH' }; }
   }
+  // where the installer puts it: VS Code may have been open then, and has the old PATH
+  const local = Object.keys(env).find((k) => k.toUpperCase() === 'LOCALAPPDATA');
+  if (local && path.isAbsolute(env[local])) {
+    const found = first([path.join(env[local], 'Programs', 'Asmora', 'bin', SERVER)]);
+    if (found) { return { path: found, from: 'the installed Asmora' }; }
+  }
   if (trusted) {
     for (const f of folders) { const found = first([path.join(f, 'build', 'self', SERVER)]); if (found) { return { path: found, from: 'the workspace' }; } }
   }
-  return { error: `The Asmora language server (${SERVER}) was not found. Set asmora.server.path, or add its folder to PATH.`, tried };
+  return { error: `The Asmora language server (${SERVER}) was not found. Set asmora.server.path, or add its folder to PATH.`, tried, missing: true };
 }
 
 module.exports = { findServer, SERVER };

@@ -13,7 +13,7 @@ const out = process.argv[2] || path.join(ROOT, 'build', `${p.name}-${p.version}.
 
 // what the extension is; tests are not
 const files = ['package.json', 'README.md', 'language-configuration.json'];
-for (const d of ['src', 'syntaxes']) { for (const n of fs.readdirSync(path.join(EXT, d)).sort()) { files.push(`${d}/${n}`); } }
+for (const d of ['src', 'syntaxes', 'images']) { for (const n of fs.readdirSync(path.join(EXT, d)).sort()) { files.push(`${d}/${n}`); } }
 
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const manifest = `<?xml version="1.0" encoding="utf-8"?>
@@ -22,21 +22,24 @@ const manifest = `<?xml version="1.0" encoding="utf-8"?>
     <Identity Language="en-US" Id="${xml(p.name)}" Version="${xml(p.version)}" Publisher="${xml(p.publisher)}" TargetPlatform="win32-x64"/>
     <DisplayName>${xml(p.displayName)}</DisplayName>
     <Description xml:space="preserve">${xml(p.description)}</Description>
+    <Tags>${xml(p.keywords.join(','))}</Tags>
     <Categories>${xml(p.categories.join(','))}</Categories>
     <Properties><Property Id="Microsoft.VisualStudio.Code.Engine" Value="${xml(p.engines.vscode)}"/></Properties>
     <License>extension/LICENSE.txt</License>
+    <Icon>extension/${xml(p.icon)}</Icon>
   </Metadata>
   <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>
   <Dependencies/>
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/${xml(p.icon)}" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true"/>
   </Assets>
 </PackageManifest>
 `;
 const types = `<?xml version="1.0" encoding="utf-8"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".md" ContentType="text/markdown"/><Default Extension=".txt" ContentType="text/plain"/><Default Extension=".js" ContentType="application/javascript"/><Default Extension=".vsixmanifest" ContentType="text/xml"/></Types>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".md" ContentType="text/markdown"/><Default Extension=".txt" ContentType="text/plain"/><Default Extension=".png" ContentType="image/png"/><Default Extension=".svg" ContentType="image/svg+xml"/><Default Extension=".js" ContentType="application/javascript"/><Default Extension=".vsixmanifest" ContentType="text/xml"/></Types>
 `;
 
 // a zip: each file behind a header, then the headers again as a directory. Times are
@@ -45,7 +48,7 @@ const parts = [];
 const directory = [];
 let at = 0;
 function add(name, data) {
-  data = Buffer.from(data.toString('utf8').replace(/\r\n/g, '\n'));
+  if (!name.endsWith('.png')) { data = Buffer.from(data.toString('utf8').replace(/\r\n/g, '\n')); }
   const packed = zlib.deflateRawSync(data, { level: 9 });
   const n = Buffer.from(name);
   const h = Buffer.alloc(26);

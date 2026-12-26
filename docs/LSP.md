@@ -90,7 +90,13 @@ the declarations of the file, public ones of the modules it imports, module name
 types, and the keywords the grammar has in that place. After a dot: the fields of a
 struct, the public names of a module, `io.print...`, the modules of `std`. After `#use`:
 `std`, the packages of the project, then their modules; in quotes, files and folders.
-Private names of other modules are not offered.
+Private names of other modules are not offered. After `for` comes `each`, and between the names and
+the values of a `for each` comes `in`.
+
+An editor that says it can fill in forms (`snippetSupport`) gets some: a keyword that is alone on its
+line brings the rest of its statement or declaration, a function its brackets, unless they are there
+already. A module of the standard library that the file does not import yet is offered with the edit
+that adds its `#use` (`additionalTextEdits`), behind the last one of the file.
 
 ## Hover
 

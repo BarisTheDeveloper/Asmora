@@ -2,15 +2,15 @@
 
 ## VS Code with an installed Asmora
 
-You need VS Code 1.75 or newer and Asmora installed as in `INSTALLATION.md`, so that its
-`bin` is in `PATH`. The extension is in the folder `editors` of Asmora:
+You need VS Code 1.75 or newer and Asmora installed as in `INSTALLATION.md`. The installer
+(`asmora-VERSION-setup.exe`) sets up VS Code, too. After `install.cmd` do it by hand; the extension is
+in the folder `editors` of Asmora:
 
 ```powershell
 code --install-extension "$env:LOCALAPPDATA\Programs\Asmora\editors\asmora-language-1.2.0.vsix"
 ```
 
-If `code` is not found, in VS Code: Extensions, `...`, *Install from VSIX...*. Start VS Code
-again if it was open while Asmora was installed. With a portable Asmora set
+If `code` is not found, in VS Code: Extensions, `...`, *Install from VSIX...*. With a portable Asmora set
 `asmora.server.path` in the settings to its folder `bin`. Go on with step 4 below.
 
 ## VS Code with the repository
@@ -48,6 +48,23 @@ If `code` is not found, in VS Code: Extensions, `...`, *Install from VSIX...*.
 
 **4. Try it.** Open a folder with `asmora.toml` (`asmora new hello` makes one) and a `.asmo`
 file. At the right of the status bar is `✓ Asmora`. Type `io.`: four names are offered.
+
+### While you type
+
+Suggestions open by themselves, and with Ctrl+Space. Tab or Enter takes one:
+
+* `if`, `while`, `for`, `for each`, `switch`, `process`, `struct`, `enum` bring their brackets and braces;
+  Tab goes from one place to fill in to the next. In an empty file `process main` is the first.
+* A function brings its brackets and shows its parameters.
+* A module of the standard library that the file does not import yet, `math` for example, writes its
+  `#use std.math` at the top as well.
+
+### Run, build, new project
+
+The triangle at the right above the text (or Ctrl+F5) runs the project of the file, or the file
+alone when there is no `asmora.toml`; the tool beside it only builds. *Asmora: New Project...* in the
+command palette (Ctrl+Shift+P) makes a project and opens it. Programs are only started in folders
+that you trust.
 
 ### Format on save
 
@@ -88,7 +105,7 @@ arguments, for files `*.asmo`; the root is the folder with `asmora.toml`.
 Neovim 0.11:
 
 ```lua
-vim.filetype.add({ extension = { ast = 'asmora' } })
+vim.filetype.add({ extension = { asmo = 'asmora' } })
 vim.lsp.config('asmora', { cmd = { 'C:/path/to/build/self/asmora-lsp.exe' }, filetypes = { 'asmora' }, root_markers = { 'asmora.toml', '.git' } })
 vim.lsp.enable('asmora')
 ```
