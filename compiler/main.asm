@@ -99,7 +99,7 @@ msg_usage:
         db "  asmora fmt [--check] [FILE.asmo | FOLDER ...]", 10
         db "  asmora lsp                   (the language server, on standard input and output)", 10, 10
         db "not implemented in this build: debug, lock, search, info", 10, 0
-msg_version: db "asmora 1.2.0 (x86-64 Windows, compiler written in NASM)", 10, 0    ; as in VERSION
+msg_version: db "asmora 1.3.0 (x86-64 Windows, compiler written in NASM)", 10, 0    ; as in VERSION
 msg_nofile:  db "error: no input file (expected main.asmo)", 10
         db "       and no asmora.toml here: name a project or a source file", 10, 0
 msg_noread:  db "error: cannot read source file: ", 0

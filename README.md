@@ -16,10 +16,11 @@ Hello, Asmora!
 
 ## Using it
 
-**[Download Asmora](https://github.com/BarisTheDeveloper/Asmora/releases/latest)**: one
-ZIP file of about 1 MB with everything in it. No assembler, no Visual Studio and no administrator
-needed. Extract it, double-click `install.cmd`, and in a
-new terminal:
+**[Download the installer](https://baristhedeveloper.github.io/Asmora/)**: one file of about 1 MB with
+everything in it. No assembler and no Visual Studio needed. It goes to Program Files, into `PATH` and,
+if you have it, into VS Code; `uninstall.exe` takes it out again. There is also a
+[ZIP file](https://github.com/BarisTheDeveloper/Asmora/releases/latest) that needs no administrator. Then, in
+a new terminal:
 
 ```
 asmora new hello
@@ -27,11 +28,11 @@ asmora run hello
 ```
 
 Then read `docs/BEGINNER_GUIDE.md`, `docs/INSTALLATION.md` and the programs in
-`examples/beginner/`. How the ZIP file is made from this repository: `docs/RELEASING.md`.
+`examples/beginner/`. How the downloads are made from this repository: `docs/RELEASING.md`.
 
 ## Status
 
-Version 1.2.0. The language, the self-hosted compiler, modules,
+Version 1.3.0. The language, the self-hosted compiler, modules,
 projects, packages, the language server, the everyday conveniences and the standalone download of
 Stage 15 (`docs/STAGE15.md`) are done. Programs written for 1.0 are meant to keep working with
 every 1.x.
