@@ -373,12 +373,13 @@ process parse_type_in() -> Int {
             }
             return TY_ERR;
         }
-        if (peek1() != T_INT) {
+        Int last = length_at(PPOS + 1);
+        if (last < 0) {
             // it follows from an error in the name
             if (t != TY_ERR) {
                 adv();
-                if (cur() == T_IDENT || top_type(cur())) { perr(114, "array length must be an integer literal from 1 to 65536, and what is in front is no generic"); }
-                else { perr(114, "array length must be an integer literal from 1 to 65536"); }
+                if (cur() == T_IDENT || top_type(cur())) { perr(114, "array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic"); }
+                else { perr(114, "array length must be an integer literal or constant from 1 to 65536"); }
                 PPOS -= 1;
                 t = TY_ERR;
             }
@@ -386,19 +387,19 @@ process parse_type_in() -> Int {
             continue;
         }
         adv();
-        if (tk_val(PPOS) < 1 || tk_val(PPOS) > 65536) {
-            perr(114, "array length must be an integer literal from 1 to 65536");
-            adv();
+        if (LEN_VAL < 1 || LEN_VAL > 65536) {
+            if (LEN_VAL != -1) { perr(114, "array length must be an integer literal or constant from 1 to 65536"); }
+            PPOS = last + 1;
             if (!expect(T_RBRACK, "expected ']'")) { return TY_ERR; }
             t = TY_ERR;
             continue;
         }
-        dims[nd_] = tk_val(PPOS);
+        dims[nd_] = LEN_VAL;
         nd_ += 1;
-        adv();
+        PPOS = last + 1;
         if (!expect(T_RBRACK, "expected ']'")) { return TY_ERR; }
         if (nd_ > 8) {
-            perr(114, "array length must be an integer literal from 1 to 65536");
+            perr(114, "array length must be an integer literal or constant from 1 to 65536");
             sync();
             return TY_ERR;
         }
@@ -1094,6 +1095,7 @@ process declare_struct_names() {
         if (k == T_LBRACE) { depth += 1; }
         if (k == T_RBRACE) { depth -= 1; }
         if (k == K_process && depth <= 0 && tk_kind(i + 1) == T_IDENT && tk_kind(i + 2) == T_LBRACK) { declare_generic(i, vis_before(i)); }
+        if (k == K_const && depth <= 0) { declare_const(i, vis_before(i)); }
         if ((k == K_struct || k == K_enum) && tk_kind(i + 1) == T_IDENT) {
             Int name = mangle(tk_val(i + 1));
             if (struct_of_name(name) >= 0) { continue; }
@@ -1320,6 +1322,12 @@ process at_self() -> Bool {
 }
 
 process parse_fn(Int owner, Int owner_ty) -> Int {
+    FN_TOK = PPOS;
+    Int n = parse_fn_in(owner, owner_ty);
+    FN_TOK = -1;
+    return n;
+}
+process parse_fn_in(Int owner, Int owner_ty) -> Int {
     adv();
     if (cur() != T_IDENT) { perr(100, "expected a function name"); sync(); return 0; }
     Int t = adv();

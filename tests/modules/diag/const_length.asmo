@@ -1,0 +1,26 @@
+#use "../lib/lengths.asmo"
+const Int ZERO = 0;
+const Int MANY = 65537;
+const Int LESS = -3;
+const Float HALF = 0.5;
+global Int count = 4;
+struct S { Int[ZERO] a; Int[count] b; Int size; Int[size] c; }
+struct G[SIZE] { Int[SIZE] c; }
+const Int size2 = 3;
+process f(Int size2, Int[size2] v) { }
+process main() -> Void {
+    Int[MANY] a;
+    Int[LESS] b;
+    Int[HALF] c;
+    Int[NOTHING] d;
+    Int[SECRET] e;
+    Int[lengths.SECRET] g;
+    Int[lengths.NOTHING] h;
+    Int SIZE = 3;
+    Int[SIZE] i;
+    Int[SIZE + 1] j;
+    for each (size2 in [1, 2]) { Int[size2] k; }
+    for each (x, size2 in [1, 2]) { Int[size2] k; }
+    const Int bad = 70000;
+    Int[bad] l;
+}

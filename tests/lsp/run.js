@@ -923,6 +923,36 @@ process main() {
   same('signature/outside', [await help('three(1); $1'), await help('$1'), await help('if ($1')], [null, null, null]);
 });
 
+// --------------------------------------------- constants as array lengths ---
+tests.lengths = async () => session([W], async (c) => {
+  source('lengths/sizes.asmo', 'pub const Int WIDE = 3;\n');
+  const s = source('lengths/main.asmo', `#use std.io
+#use "sizes.asmo"
+const Int $1HIGH = 2;
+struct Grid { Int[$2HIGH][sizes.$3WIDE] cells; }
+process main() {
+    const Int $4NEAR = 4;
+    Int[$5NEAR] a;
+    Grid g;
+    io.println(a[0], g.cells[HIGH - 1][0]);
+}
+`);
+  c.open(s.file);
+  same('lengths/no_problems', codes(await c.diagnosed(s.file, () => true)), []);
+  const hover = async (n) => (await c.request('textDocument/hover', doc(s, n))).contents.value;
+  ok('lengths/hover', (await hover(2)).includes('HIGH') && (await hover(5)).includes('NEAR'));
+  same('lengths/definition', (await c.request('textDocument/definition', doc(s, 2))).range.start.line, 2);
+  const there = await c.request('textDocument/definition', doc(s, 3));
+  ok('lengths/definition_elsewhere', there.uri.endsWith('sizes.asmo') && there.range.start.line === 0, there);
+  same('lengths/references', (await c.request('textDocument/references', doc(s, 1, { context: { includeDeclaration: true } }))).length, 3);
+  let r = await c.request('textDocument/rename', doc(s, 1, { newName: 'TALL' }));
+  let text = apply(s.text, r.documentChanges[0].edits);
+  ok('lengths/rename', text.split('TALL').length === 4 && !text.includes('HIGH'), text);
+  r = await c.request('textDocument/rename', doc(s, 5, { newName: 'CLOSE' }));
+  text = apply(s.text, r.documentChanges[0].edits);
+  ok('lengths/rename_local', text.split('CLOSE').length === 3 && !text.includes('NEAR'), text);
+});
+
 // ------------------------------------------------------------------ rename ---
 tests.rename = async () => session([W], async (c) => {
   const lib = source('ren/lib.asmo', 'pub struct Pair { Int a; Int b; }\npub process twice(Int n) -> Int { return 2 * n; }\npub Int shared;\n');

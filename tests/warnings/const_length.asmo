@@ -1,0 +1,1 @@
+process main() -> Void { const Int N = 3; const Int M = 3; Int[N] a; a[0] = 1; io.println(a[0]); }

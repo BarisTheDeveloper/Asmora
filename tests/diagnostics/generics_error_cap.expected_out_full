@@ -12,7 +12,7 @@ error[E0114]: invalid index expression
   --> tests/diagnostics/generics_error_cap.asmo:6:10
    |
  6 |     Nope[Int] c;
-   |          ^^^ array length must be an integer literal from 1 to 65536, and what is in front is no generic
+   |          ^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
 error[E0100]: syntax error
   --> tests/diagnostics/generics_error_cap.asmo:7:14
    |

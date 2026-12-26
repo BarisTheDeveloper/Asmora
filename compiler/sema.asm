@@ -3440,6 +3440,12 @@ check_fn:
         mov     eax, [rdi+NA_FLAGS]
         test    eax, FL_PARAM
         jnz     .warn_next
+        mov     rcx, [rdi+NA_A]           ; the token
+        test    rcx, rcx
+        jz      .warn_name
+        cmp     qword [rcx+TK_VAL], TK_AS_LENGTH
+        je      .warn_next
+.warn_name:
         mov     rcx, rdi
         call    node_name
         cmp     byte [rax], '_'

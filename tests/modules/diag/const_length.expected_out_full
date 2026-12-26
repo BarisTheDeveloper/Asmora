@@ -1,0 +1,86 @@
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:7:16
+   |
+ 7 | struct S { Int[ZERO] a; Int[count] b; Int size; Int[size] c; }
+   |                ^^^^ array length must be an integer literal or constant from 1 to 65536
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:7:29
+   |
+ 7 | struct S { Int[ZERO] a; Int[count] b; Int size; Int[size] c; }
+   |                             ^^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:7:53
+   |
+ 7 | struct S { Int[ZERO] a; Int[count] b; Int size; Int[size] c; }
+   |                                                     ^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:8:22
+   |
+ 8 | struct G[SIZE] { Int[SIZE] c; }
+   |                      ^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:10:26
+   |
+ 10 | process f(Int size2, Int[size2] v) { }
+   |                          ^^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:12:9
+   |
+ 12 |     Int[MANY] a;
+   |         ^^^^ array length must be an integer literal or constant from 1 to 65536
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:13:9
+   |
+ 13 |     Int[LESS] b;
+   |         ^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:14:9
+   |
+ 14 |     Int[HALF] c;
+   |         ^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:15:9
+   |
+ 15 |     Int[NOTHING] d;
+   |         ^^^^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0128]: private declaration
+  --> tests/modules/diag/const_length.asmo:16:9
+   |
+ 16 |     Int[SECRET] e;
+   |         ^^^^^^ 'SECRET' is declared without 'pub' at tests/modules/diag/../lib/lengths.asmo:4
+error[E0128]: private declaration
+  --> tests/modules/diag/const_length.asmo:17:9
+   |
+ 17 |     Int[lengths.SECRET] g;
+   |         ^^^^^^^^^^^^^^ 'SECRET' is declared without 'pub' at tests/modules/diag/../lib/lengths.asmo:4
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:18:9
+   |
+ 18 |     Int[lengths.NOTHING] h;
+   |         ^^^^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:20:9
+   |
+ 20 |     Int[SIZE] i;
+   |         ^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:21:9
+   |
+ 21 |     Int[SIZE + 1] j;
+   |         ^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:22:38
+   |
+ 22 |     for each (size2 in [1, 2]) { Int[size2] k; }
+   |                                      ^^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:23:41
+   |
+ 23 |     for each (x, size2 in [1, 2]) { Int[size2] k; }
+   |                                         ^^^^^ array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic
+error[E0114]: invalid index expression
+  --> tests/modules/diag/const_length.asmo:25:9
+   |
+ 25 |     Int[bad] l;
+   |         ^^^ array length must be an integer literal or constant from 1 to 65536
+error: could not compile 'tests/modules/diag/const_length.asmo' due to 17 previous errors

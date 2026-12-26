@@ -1,0 +1,6 @@
+warning[W0001]: unused variable
+  --> tests/warnings/const_length.asmo:1:53
+   |
+ 1 | process main() -> Void { const Int N = 3; const Int M = 3; Int[N] a; a[0] = 1; io.println(a[0]); }
+   |                                                     ^ prefix the name with '_' if it is intentional
+ok: tests/warnings/const_length.asmo

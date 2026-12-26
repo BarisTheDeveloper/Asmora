@@ -167,6 +167,10 @@ xs[0] = 7;
 ```
 
 * The length is an integer literal from 1 to 65536 and is part of the type.
+  It may also be the name of a constant whose value is such a literal, declared anywhere
+  outside of functions (`const Int ROWS = 2; Int[ROWS][3] grid;`), also `math.ROWS` of an
+  imported module, or before it in the same function. A local variable or parameter with
+  the name hides the constant, and is no length itself (`E0114`), nor is `ROWS + 1`.
   Storage is inline and zero-initialised. One array or struct type may be at
   most 16 MiB. The locals of one function may take up to 32 MiB of frame, and
   at most 8192 variables (`E0201`); globals are not limited by this.

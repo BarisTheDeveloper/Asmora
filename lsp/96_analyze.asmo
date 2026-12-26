@@ -16,6 +16,7 @@ const Int SY_FIELD = 4;             // FIELDS
 const Int SY_LOCAL = 5;             // LV
 const Int SY_MODULE = 6;            // MODS
 const Int SY_PRINT = 7;             // 1 to 4: io.print, println, eprint, eprintln
+const Int SY_LENGTH = 8;            // the token where the constant is declared; only until index_program()
 process sy(Int kind, Int i) -> Int { return kind << 32 | i; }
 process sy_kind(Int s) -> Int { return s >> 32; }
 process sy_index(Int s) -> Int { return s & 4294967295; }
@@ -72,6 +73,7 @@ process reset_front_end() {
     NTYS = 12; NSTRUCTS = 0; NFIELDS = 0;
     NMODS = 0; CUR_MOD = 0; NIMPS = 1; IMPORT_PKG = false; QUAL_LEN = 0; NO_NAME = 0; BAD_NAME = 0;
     NNODES = 1; PPOS = 0; PNEST = 0; NSYNTAX = 0; PERR_AT = -1; PFATAL = false; NTYNAMES = 0; IN_NEW = false;
+    NCONSTS = 0; FN_TOK = -1; LEN_VAL = 0;
     NGENS = 0; NINSTS = 0; NGP = 0; GEN_BASE = false; IN_BASE = false; INST_NAME = -1; IN_INST = false; INST_SHOWN = 0; NSAID = 0;
     UNKNOWN_NAME = 0; TOP_HEAD = 0; TOP_TAIL = 0; NSD = 0; NDUP = 0; NSPARE = 8192;
     for (Int i = 0; i < 10; i++) { TEXT_FN[i] = 0; }
@@ -218,6 +220,8 @@ process index_program() {
     for (Int f = NFNS - 1; f >= 0; f--) { if (!is_made_fn(f)) { set_sym(ntk(FNS[f].node), sy(SY_FN, f)); } }
     for (Int t = 0; t < NTOK; t++) { if (sym_of(t) != 0) { name_sym(t, sym_of(t)); } }
     for (Int f = 0; f < NFNS; f++) { if (!is_made_fn(f) && !is_instance(f)) { index_function(f); } }
+    // the constants that are the length of an array
+    for (Int t = 0; t < NTOK; t++) { if (sy_kind(sym_of(t)) == SY_LENGTH) { set_sym(t, sym_of(sy_index(sym_of(t)))); } }
     // `math` in math.abs, `std` and `math` in std.math.abs
     for (Int t = 2; t < NTOK; t++) {
         Int s = sym_of(t);

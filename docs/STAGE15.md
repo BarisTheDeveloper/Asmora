@@ -281,6 +281,15 @@ programs are small". In bytes, both made by `asmorac build` with our linker:
 | the linker (made by Microsoft's) | 71 168 | 64 512 |
 | the self-hosted compiler (also) | 703 488 | 700 928 |
 
+## After 1.1.0: constants as array lengths
+
+`Bool[HEIGHT][WIDTH] cells;` with `const Int HEIGHT = 40;`: section 3b of the language
+specification. Types are read before the checker knows any value, so both compilers note every
+`const` with an integer literal before parsing, as they do with the names of structs
+(`declare_const`), and look a length up there (`mod_length` in `compiler/module.asm`, `length_at`
+in `selfhost/25_modules.asmo`). The parser knows no scopes: a local variable of that name is found
+by going back over the tokens of the function (`local_named`). Later passes see a number, as before.
+
 ## Outside
 
 Not part of it: classes, async, a debugger, other systems than Windows x64, updates by itself, a

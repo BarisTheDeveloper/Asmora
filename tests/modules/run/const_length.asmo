@@ -1,0 +1,21 @@
+// a constant as the length of an array: wherever a type stands, before its declaration, of
+// another module, of the same function
+#use "../lib/lengths.asmo"
+struct World { Bool[HEIGHT][WIDTH] cells; process size(self) -> Int { return HEIGHT * WIDTH; } }
+process total(Int[N] a) -> Int { Int s = 0; for each (x in a) { s += x; } return s; }
+process make() -> Int[N] { Int[N] a; for (Int i = 0; i < N; i++) { a[i] = i; } return a; }
+process shadow() { const Int N = 2; Int[N] a = [1, 2]; { const M = 5; Int[M] b; b[4] = 9; io.println(b[4]); } io.println(a[1]); }
+process later() { for (Int N = 0; N < 1; N++) { io.println(N); } Int[N] a; a[3] = 7; io.println(a[3]);
+  switch (a[3]) { case 1: const Int WIDTH = 1; io.println(WIDTH); case 7: Int[WIDTH] w; w[2] = 5; io.println(w[2]); } }
+struct Box[T] { T[N] v; process put(self, Int i, T x) { self.v[i] = x; } }
+process main() -> Void {
+    World w; w.cells[1][2] = true; io.println(w.cells[1][2], w.size());
+    io.println(total(make())); shadow(); later();
+    Box[String] b; b.put(3, "hi"); io.println(b.v[3]);
+    Int[lengths.SIZE] q; q[6] = 1; io.println(q[6]); Int[SIZE][2] r; r[6][1] = 2; io.println(r[6][1]);
+    Int[ROWS][lengths.ROWS] z = [[1, 2], [3, 4]]; io.println(z[1][0], lengths.secret());
+    Ptr[Int[N]] p; io.println(p == null);
+}
+const Int N = 4;
+const HEIGHT = 2;
+pub const let WIDTH = 3;

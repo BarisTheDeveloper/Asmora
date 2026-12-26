@@ -1368,7 +1368,7 @@ process check_fn(Int f) {
         warn_span(2, loc(tk_line(ntk(n)), tk_col(ntk(n)), tk_len(ntk(n))), "a path reaches the end without a return and gives back zero");
     }
     for (Int v = 0; v < NVARS; v++) {
-        if (VARS[v].used == 0 && VARS[v].param == 0 && __at(NAMES[VARS[v].name], 0) != 95) {
+        if (VARS[v].used == 0 && VARS[v].param == 0 && TK[VARS[v].tok >> 16][VARS[v].tok & 65535].big == 0 && __at(NAMES[VARS[v].name], 0) != 95) {
             warn_span(1, loc(tk_line(VARS[v].tok), tk_col(VARS[v].tok), tk_len(VARS[v].tok)), "prefix the name with '_' if it is intentional");
         }
     }

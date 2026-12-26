@@ -1,0 +1,5 @@
+// lengths of arrays, for the tests const_length
+pub const Int SIZE = 7;
+pub const let ROWS = 2;
+const Int SECRET = 3;
+pub process secret() -> Int { Int[SECRET] a; a[SECRET - 1] = 5; return a[2]; }

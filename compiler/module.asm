@@ -47,6 +47,9 @@ global mod_show
 global mod_scan_structs
 global mod_own_name
 global mod_qual_at
+global mod_length
+global mod_len_val
+global mod_fn_tok
 global mod_type_name
 global mod_mangle_decl
 global mod_bind
@@ -87,6 +90,8 @@ global k_i64
 extern gn_recs
 extern gn_n
 extern gn_declare
+extern gn_param
+extern is_type_word
 extern dg_inst
 
 ; ---- one module
@@ -125,6 +130,15 @@ extern dg_inst
 %define KD_FN       0
 %define KD_VAR      1
 %define KD_TYPE     2                   ; KD_GEN is in asmora.inc
+%define KD_CONST    4                   ; a constant that can be the length of an array
+; ---- one of those; the first four as in the table of structs
+%define CO_NAME     0
+%define CO_NLEN     8
+%define CO_LINE     16
+%define CO_FLAGS    20
+%define CO_VAL      24
+%define CO_SIZE     32
+%define MAX_CONSTS  4096
 %define UNKNOWN     0
 %define REPORTED    -1
 
@@ -165,6 +179,9 @@ mod_cur:        dd 0            ; the module being parsed or checked
 mod_lexing:     dd 0            ; lx_src belongs to this one
 nimps:          dd 1            ; 0 ends a list
 nstructs:       dd 0
+nconsts:        dd 0
+mod_len_val:    dq 0            ; the length mod_length read
+mod_fn_tok:     dq 0            ; `process` of the function being parsed
 ncand:          dd 0
 ; a qualifier: `math` or, with mq_std, `std.math`; mq_len 0 = none
 mq_std:         dd 0
@@ -178,6 +195,7 @@ alignb 8
 mods:           resb MP_SIZE * MOD_MAX
 imps:           resb IM_SIZE * MAX_IMPS
 structs:        resb MS_SIZE * MAX_MSTR
+consts:         resb CO_SIZE * MAX_CONSTS
 c_mod:          resd MAX_CAND   ; declarations with the name that is looked up
 c_line:         resd MAX_CAND
 c_pub:          resd MAX_CAND
@@ -191,6 +209,8 @@ finalbuf:       resb FINAL_MAX
 section .rdata
 w_use:          db "use"
 w_std:          db "std"
+w_let:          db "let"
+w_in:           db "in"
 w_io:           db "io"
 x_empty:        db 0
 x_bad:          db "@"
@@ -1292,6 +1312,8 @@ mod_scan_structs:
         je      .type
         cmp     eax, TT_PROCESS
         je      .function
+        cmp     eax, TT_CONST
+        je      .const
         cmp     eax, TT_LBRACE
         jne     .not_open
         inc     dword [rbp-64]
@@ -1313,6 +1335,16 @@ mod_scan_structs:
         mov     rcx, rsi
         mov     edx, eax
         call    gn_declare
+        jmp     .next
+.const:
+        cmp     dword [rbp-64], 0
+        jg      .next
+        mov     rcx, rsi
+        mov     rdx, r13
+        call    written_vis
+        mov     rcx, rsi
+        mov     edx, eax
+        call    declare_const
         jmp     .next
 .type:
         cmp     dword [rsi+TK_SIZE+TK_TYPE], TT_IDENT
@@ -1470,6 +1502,11 @@ find_all:
         lea     rbx, [structs]
         mov     r12d, [nstructs]
         mov     r13d, MS_SIZE
+        cmp     ecx, KD_TYPE
+        je      .one
+        lea     rbx, [consts]
+        mov     r12d, [nconsts]
+        mov     r13d, CO_SIZE
         cmp     ecx, KD_GEN
         jne     .one
         lea     rbx, [gn_recs]
@@ -1612,8 +1649,11 @@ resolve:
         jne     .take
         cmp     r13d, -1
         jne     .private
+        cmp     dword [rbp-64], KD_CONST
+        je      .unknown
         cmp     qword [mq_len], 0
         jne     .missing
+.unknown:
         xor     eax, eax
         jmp     .out
 .take:
@@ -1840,6 +1880,278 @@ ps_token:
         imul    rax, TK_SIZE
         add     rax, [ps_tok]
         ret
+
+; ----------------------------------------------- constants as array lengths ---
+; Types are read before the checker knows any value, so every `const Int N = 4;` outside
+; of functions is noted before anything is parsed, as the names of structs are.
+; The same in Asmora: selfhost/25_modules.asmo.
+
+; const_name(rcx = token) -> rax = the name in `const Int N = 4;`, `const let N = 4;` or
+; `const N = 4;` with `const` at that token, or 0; the number is two tokens behind it
+const_name:
+        cmp     dword [rcx+TK_TYPE], TT_CONST
+        jne     .no
+        add     rcx, TK_SIZE
+        cmp     dword [rcx+TK_TYPE], TT_INT_T
+        je      .typed
+        cmp     dword [rcx+TK_TYPE], TT_IDENT
+        jne     .no
+        cmp     dword [rcx+TK_SIZE+TK_TYPE], TT_IDENT
+        jne     .name
+        push    rcx
+        sub     rsp, 32
+        mov     edx, [rcx+TK_LEN]
+        mov     rcx, [rcx+TK_PTR]
+        lea     r8, [w_let]
+        mov     r9d, 3
+        call    text_eq
+        add     rsp, 32
+        pop     rcx
+        test    eax, eax
+        jz      .no
+.typed:
+        add     rcx, TK_SIZE
+.name:
+        cmp     dword [rcx+TK_TYPE], TT_IDENT
+        jne     .no
+        cmp     dword [rcx+TK_SIZE+TK_TYPE], TT_ASSIGN
+        jne     .no
+        cmp     dword [rcx+2*TK_SIZE+TK_TYPE], TT_INTLIT
+        jne     .no
+        cmp     dword [rcx+3*TK_SIZE+TK_TYPE], TT_SEMI
+        jne     .no
+        mov     rax, rcx
+        ret
+.no:
+        xor     eax, eax
+        ret
+
+; declare_const(rcx = the token `const`, edx = visibility)
+declare_const:
+        FN      0
+        mov     r12d, edx
+        call    const_name
+        test    rax, rax
+        jz      .out
+        mov     rsi, rax
+        mov     ebx, [nconsts]
+        cmp     ebx, MAX_CONSTS         ; sema reports a limit far below
+        jae     .out
+        inc     dword [nconsts]
+        shl     rbx, 5
+        lea     rax, [consts]
+        add     rbx, rax
+        mov     rcx, [rsi+TK_PTR]
+        mov     edx, [rsi+TK_LEN]
+        call    mod_own_name
+        mov     [rbx+CO_NAME], rax
+        mov     [rbx+CO_NLEN], rdx
+        mov     eax, [rsi+TK_LINE]
+        mov     [rbx+CO_LINE], eax
+        mov     [rbx+CO_FLAGS], r12d
+        mov     rax, [rsi+2*TK_SIZE+TK_VAL]
+        mov     [rbx+CO_VAL], rax
+.out:
+        RET_FN
+
+; declares_local(rcx = name token) -> eax = 1 when it declares a local variable, a
+; parameter or a variable of `for each`
+declares_local:
+        FN      0
+        mov     rbx, rcx
+        mov     esi, [rbx-TK_SIZE+TK_TYPE]
+        cmp     esi, TT_IDENT
+        je      .yes
+        cmp     esi, TT_RBRACKET
+        je      .yes
+        cmp     esi, TT_CONST
+        je      .yes
+        mov     ecx, esi
+        call    is_type_word
+        test    eax, eax
+        jnz     .yes
+        ; `for each (x in xs)`, `for each (x, i in xs)`
+        cmp     esi, TT_LPAREN
+        jne     .second
+        cmp     dword [rbx-2*TK_SIZE+TK_TYPE], TT_EACH
+        je      .yes
+        jmp     .no
+.second:
+        cmp     esi, TT_COMMA
+        jne     .no
+        cmp     dword [rbx+TK_SIZE+TK_TYPE], TT_IDENT
+        jne     .no
+        mov     rcx, [rbx+TK_SIZE+TK_PTR]
+        mov     edx, [rbx+TK_SIZE+TK_LEN]
+        lea     r8, [w_in]
+        mov     r9d, 2
+        call    text_eq
+        jmp     .out
+.yes:
+        mov     eax, 1
+        jmp     .out
+.no:
+        xor     eax, eax
+.out:
+        RET_FN
+
+; local_named(rcx = name token) -> rax = the token that declares the local variable it
+; would be, or 0: back to the start of the function, past the blocks that have ended
+local_named:
+        FN      0
+        mov     r12, rcx
+        mov     rbx, rcx
+        mov     r13, [mod_fn_tok]
+        test    r13, r13
+        jz      .none
+        add     r13, TK_SIZE            ; the name of the function
+        xor     esi, esi                ; the blocks that have ended
+        xor     edi, edi                ; 1: in the cases of a switch in front of this one
+.back:
+        sub     rbx, TK_SIZE
+        cmp     rbx, r13
+        jbe     .none
+        mov     eax, [rbx+TK_TYPE]
+        cmp     eax, TT_RBRACE
+        jne     .not_end
+        inc     esi
+        jmp     .back
+.not_end:
+        cmp     eax, TT_LBRACE
+        jne     .inside
+        test    esi, esi
+        jnz     .begins
+        xor     edi, edi
+        jmp     .back
+.begins:
+        dec     esi
+        jnz     .back
+        ; and what is in parentheses in front of the block, as in `for (...) {`
+        cmp     dword [rbx-TK_SIZE+TK_TYPE], TT_RPAREN
+        jne     .back
+        xor     ecx, ecx
+.parens:
+        sub     rbx, TK_SIZE
+        cmp     rbx, r13
+        jbe     .none
+        cmp     dword [rbx+TK_TYPE], TT_RPAREN
+        jne     .not_close
+        inc     ecx
+.not_close:
+        cmp     dword [rbx+TK_TYPE], TT_LPAREN
+        jne     .parens
+        dec     ecx
+        jnz     .parens
+        jmp     .back
+.inside:
+        test    esi, esi
+        jnz     .back
+        cmp     eax, TT_CASE
+        je      .case
+        cmp     eax, TT_DEFAULT
+        je      .case
+        cmp     eax, TT_IDENT
+        jne     .back
+        test    edi, edi
+        jnz     .back
+        mov     rcx, [rbx+TK_PTR]
+        mov     edx, [rbx+TK_LEN]
+        mov     r8, [r12+TK_PTR]
+        mov     r9d, [r12+TK_LEN]
+        call    text_eq
+        test    eax, eax
+        jz      .back
+        mov     rcx, rbx
+        call    declares_local
+        test    eax, eax
+        jz      .back
+        mov     rax, rbx
+        jmp     .out
+.case:
+        mov     edi, 1
+        jmp     .back
+.none:
+        xor     eax, eax
+.out:
+        RET_FN
+
+; mod_length() -> eax = how many tokens behind the one at ps_i are the length of an array,
+; `4`, `N` or `math.N`, with its value in mod_len_val; 0: they are none; -1: there was an
+; error
+mod_length:
+        FN      0
+        call    ps_token
+        lea     rbx, [rax+TK_SIZE]
+        mov     r12d, 1
+        mov     rax, [rbx+TK_VAL]
+        cmp     dword [rbx+TK_TYPE], TT_INTLIT
+        je      .value
+        cmp     dword [rbx+TK_TYPE], TT_IDENT
+        jne     .none
+        mov     ecx, 1
+        call    mod_qual_at
+        mov     r13d, eax
+        lea     r12d, [rax+1]
+        imul    rsi, rax, TK_SIZE
+        add     rsi, rbx                ; the name itself
+        cmp     dword [rsi+TK_TYPE], TT_IDENT
+        jne     .none
+        cmp     dword [rsi+TK_SIZE+TK_TYPE], TT_RBRACKET
+        jne     .none
+        test    r13d, r13d
+        jnz     .global
+        mov     rcx, rbx
+        call    gn_param                ; `T` of a generic
+        cmp     eax, -1
+        jne     .none
+        mov     rcx, rbx
+        call    local_named
+        test    rax, rax
+        jz      .global
+        mov     rdi, rax
+        lea     rcx, [rdi-TK_SIZE]
+        call    const_name
+        cmp     rax, rdi
+        je      .local
+        lea     rcx, [rdi-2*TK_SIZE]
+        call    const_name
+        cmp     rax, rdi
+        jne     .none
+.local:
+        mov     qword [rdi+TK_VAL], TK_AS_LENGTH        ; it is used
+        mov     rax, [rdi+2*TK_SIZE+TK_VAL]
+        jmp     .value
+.global:
+        mov     rcx, rbx
+        mov     rdx, rsi
+        call    set_at
+        mov     ecx, KD_CONST
+        mov     rdx, [rsi+TK_PTR]
+        mov     r8d, [rsi+TK_LEN]
+        call    resolve
+        cmp     rax, UNKNOWN
+        je      .none
+        cmp     rax, REPORTED
+        je      .reported
+        lea     rcx, [consts]
+.find:
+        cmp     [rcx+CO_NAME], rax
+        je      .found
+        add     rcx, CO_SIZE
+        jmp     .find
+.found:
+        mov     rax, [rcx+CO_VAL]
+.value:
+        mov     [mod_len_val], rax
+        mov     eax, r12d
+        jmp     .out
+.reported:
+        mov     eax, -1
+        jmp     .out
+.none:
+        xor     eax, eax
+.out:
+        RET_FN
 
 ; ---------------------------------------------------------- names in bodies ---
 ; mod_bad_name(rcx = name, rdx = length) -> eax = 1 when its error was reported

@@ -297,6 +297,16 @@ for o in "" --release; do
   r run kp $o; t $k/runs 0 41
 done
 fi
+# a constant that is the length of an array in another module
+if unit; then
+project p
+printf 'pub const Int SIZE = 3;\n' > p/src/leaf.asmo
+printf '#use "leaf.asmo"\npub process text(Int n) -> Int {\n    Int[SIZE] a;\n    Int k = 0;\n    for each (x in a) { k += n; }\n    return k;\n}\n' > p/src/mid.asmo
+r run p; t const_length 0 "60"
+sed -i 's/= 3/= 4/' p/src/leaf.asmo
+r build p; t const_length_changed 0; same const_length_same p; r run p; t const_length_changed_run 0 "80"
+
+fi
 # warnings come back each time, also when nothing changed
 if unit; then
 project p; printf 'process main() {\n    Int unused = 1;\n    io.println("w");\n}\n' > p/src/main.asmo

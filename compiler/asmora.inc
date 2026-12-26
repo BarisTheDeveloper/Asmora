@@ -366,6 +366,7 @@ extern b2_space
 %define MOD_GEN_SIZE    72   ; the same in generic.asm
 %define MOD_GEN_FN      64
 %define KD_GEN          3    ; resolve(): a generic function
+%define TK_AS_LENGTH    1    ; TK_VAL of a name: a local constant that is the length of an array
 %define MOD_FN_NPARAM   28
 %define MOD_FN_NODE     16
 %define MOD_GLOB_NODE   24

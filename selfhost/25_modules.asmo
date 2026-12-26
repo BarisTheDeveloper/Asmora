@@ -318,6 +318,7 @@ const Int KD_FN = 0;
 const Int KD_VAR = 1;
 const Int KD_TYPE = 2;
 const Int KD_GEN = 3;                // a generic function
+const Int KD_CONST = 4;              // a constant that can be the length of an array
 const Int Q_STD = 65536;            // a qualifier is a name, plus this for std.name
 const Int UNKNOWN = -1;             // nothing has that name
 const Int REPORTED = -2;            // there was an error
@@ -327,19 +328,121 @@ process is_declared(Int kind, Int name) -> Bool {
     if (kind == KD_FN) { return NAME_FN[name] != 0; }
     if (kind == KD_VAR) { return NAME_GL[name] != 0; }
     if (kind == KD_GEN) { return generic_of(name, true) >= 0; }
+    if (kind == KD_CONST) { return length_const(name) >= 0; }
     return struct_of_name(name) >= 0;
 }
 process is_public(Int kind, Int name) -> Bool {
     if (kind == KD_FN) { return (nd(FNS[NAME_FN[name] - 1].node) & F_PUB) != 0; }
     if (kind == KD_VAR) { return (nd(GLOBALS[NAME_GL[name] - 1].node) & F_PUB) != 0; }
     if (kind == KD_GEN) { return (GENS[generic_of(name, true)].vis & F_PUB) != 0; }
+    if (kind == KD_CONST) { return (CONSTS[length_const(name)].vis & F_PUB) != 0; }
     return (STRUCTS[struct_of_name(name)].vis & F_PUB) != 0;
 }
 process declared_line(Int kind, Int name) -> Int {
     if (kind == KD_FN) { return nline(FNS[NAME_FN[name] - 1].node); }
     if (kind == KD_VAR) { return nline(GLOBALS[NAME_GL[name] - 1].node); }
     if (kind == KD_GEN) { return tk_line(GENS[generic_of(name, true)].tok + 1); }
+    if (kind == KD_CONST) { return tk_line(CONSTS[length_const(name)].tok); }
     return tk_line(STRUCTS[struct_of_name(name)].tok);
+}
+
+// ----------------------------------------------- constants as array lengths ---
+// Types are read before the checker knows any value, so every `const Int N = 4;`
+// outside of functions is noted before anything is parsed, as the names of structs are.
+struct Const { Int name; Int vis; Int tok; }
+global Const[4096] CONSTS;
+global Int NCONSTS = 0;
+
+process length_const(Int name) -> Int {
+    for (Int c = 0; c < NCONSTS; c++) { if (CONSTS[c].name == name) { return c; } }
+    return -1;
+}
+
+// the name in `const Int N = 4;`, `const let N = 4;` or `const N = 4;` with `const` at
+// token t, or -1; the number is two tokens behind it
+process const_name(Int t) -> Int {
+    if (tk_kind(t) != K_const) { return -1; }
+    t += 1;
+    if (tk_kind(t) == K_Int || (tk_kind(t) == T_IDENT && tk_kind(t + 1) == T_IDENT && NAMES[tk_val(t)] == "let")) { t += 1; }
+    if (tk_kind(t) == T_IDENT && tk_kind(t + 1) == T_ASSIGN && tk_kind(t + 2) == T_INT && tk_kind(t + 3) == T_SEMI) { return t; }
+    return -1;
+}
+
+process declare_const(Int t, Int vis) {
+    Int at = const_name(t);
+    if (at < 0 || NCONSTS >= 4096) { return; }
+    CONSTS[NCONSTS].name = mangle(tk_val(at));
+    CONSTS[NCONSTS].vis = vis;
+    CONSTS[NCONSTS].tok = at;
+    NCONSTS += 1;
+}
+
+global Int FN_TOK = -1;             // the function being parsed
+
+// Does the name at token i declare a local variable, a parameter or one of `for each`?
+process declares_local(Int i) -> Bool {
+    Int k = tk_kind(i - 1);
+    if (k == T_IDENT || k == T_RBRACK || k == K_const || top_type(k)) { return true; }
+    // `for each (x in xs)`, `for each (x, i in xs)`
+    if (k == T_LPAREN && tk_kind(i - 2) == K_each) { return true; }
+    return k == T_COMMA && tk_kind(i + 1) == T_IDENT && NAMES[tk_val(i + 1)] == "in";
+}
+
+// the declaration of the local variable that the name at token t would be, or -1:
+// from t back to the start of the function, past the blocks that have ended
+process local_named(Int t) -> Int {
+    if (FN_TOK < 0) { return -1; }
+    Int depth = 0;                  // of blocks that have ended
+    Bool elsewhere = false;         // in the cases of a switch in front of this one
+    for (Int i = t - 1; i > FN_TOK + 1; i--) {
+        Int k = tk_kind(i);
+        if (k == T_RBRACE) { depth += 1; }
+        else if (k == T_LBRACE) {
+            if (depth == 0) { elsewhere = false; continue; }
+            depth -= 1;
+            // and what is in parentheses in front of the block, as in `for (...) {`
+            if (depth == 0 && tk_kind(i - 1) == T_RPAREN) {
+                Int parens = 0;
+                while (i > FN_TOK + 1) {
+                    i -= 1;
+                    if (tk_kind(i) == T_RPAREN) { parens += 1; }
+                    if (tk_kind(i) == T_LPAREN) { parens -= 1; if (parens == 0) { break; } }
+                }
+            }
+        } else if (depth > 0) { continue; }
+        else if (k == K_case || k == K_default) { elsewhere = true; }
+        else if (k == T_IDENT && !elsewhere && tk_val(i) == tk_val(t) && declares_local(i)) { return i; }
+    }
+    return -1;
+}
+
+global Int LEN_VAL = 0;             // the length read last; -1: there was an error
+
+// The length of an array at token t, `4`, `N` or `math.N`: its last token, or -1
+process length_at(Int t) -> Int {
+    if (tk_kind(t) == T_INT) { LEN_VAL = tk_val(t); return t; }
+    Int qual = qualifier_at(t);
+    Int last = t;
+    if (qual >= 0) { last += QUAL_LEN; }
+    if (tk_kind(last) != T_IDENT || tk_kind(last + 1) != T_RBRACK) { return -1; }
+    Int from = -1;
+    if (qual < 0) {
+        for (Int i = 0; i < NGP; i++) { if (GP_NAME[i] == tk_val(t)) { return -1; } }
+        from = local_named(t);
+        if (from >= 0) {
+            if (const_name(from - 1) != from && const_name(from - 2) != from) { return -1; }
+            TK[from >> 16][from & 65535].big = 1;       // it is used
+        }
+    }
+    if (from < 0) {
+        Int name = resolve_name(KD_CONST, ref(tk_val(last), qual), loc_tokens(t, last));
+        if (name == UNKNOWN) { return -1; }
+        if (name == REPORTED) { LEN_VAL = -1; return last; }
+        from = CONSTS[length_const(name)].tok;
+    }
+    LEN_VAL = tk_val(from + 2);
+    note_length(last, from);
+    return last;
 }
 
 process import_matches(Int i, Int qual) -> Bool {
@@ -412,7 +515,7 @@ process resolve_name(Int kind, Ref r, Loc at) -> Int {
         err_span(128, at, __sb_str(4));
         return REPORTED;
     }
-    if (r.qual < 0) { return UNKNOWN; }
+    if (r.qual < 0 || kind == KD_CONST) { return UNKNOWN; }
     __sb_reset(4);
     __sb_puts(4, "module '");
     if (r.qual >= Q_STD) { __sb_puts(4, "std."); }

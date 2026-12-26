@@ -57,8 +57,8 @@ t_expected_rbracket: db "expected ']'", 0
 t_many_names: db "more than 1024 distinct type names", 0
 t_table_full: db "too many distinct types (the type table holds 4096)", 0
 t_type_big: db "a type cannot be larger than 16 MiB", 0
-t_array_len: db "array length must be an integer literal from 1 to 65536", 0
-t_array_gen: db "array length must be an integer literal from 1 to 65536, and what is in front is no generic", 0
+t_array_len: db "array length must be an integer literal or constant from 1 to 65536", 0
+t_array_gen: db "array length must be an integer literal or constant from 1 to 65536, and what is in front is no generic", 0
 t_no_module: db "there is no module with this name here; is a '#use' missing?", 0
 t_empty_struct: db "a struct needs at least one field", 0
 t_expected_rbrace: db "expected '}'", 0
@@ -122,6 +122,9 @@ extern mod_qual_at
 extern mod_type_name
 extern mod_select
 extern mod_scan_structs
+extern mod_length
+extern mod_len_val
+extern mod_fn_tok
 extern mod_mangle_decl
 global ps_nnames
 
@@ -843,7 +846,7 @@ parse_base_type:
 parse_type_at:
         push    rbp
         mov     rbp, rsp
-        sub     rsp, 96
+        sub     rsp, 112
         call    ps_cur
         mov     [rbp-8], rax
         call    parse_base_type
@@ -857,13 +860,16 @@ parse_type_at:
         call    ps_type
         cmp     eax, TT_LBRACKET
         jne     .build
-        mov     ecx, 1
-        call    ps_type_n
-        cmp     eax, TT_INTLIT
-        jne     .no_length
+        call    mod_length                    ; behind the `[`
+        test    eax, eax
+        jz      .no_length
+        mov     [rbp-68], eax                 ; how many tokens it has
         call    ps_adv
-        call    ps_cur
-        mov     rcx, [rax+TK_VAL]
+        mov     eax, [rbp-68]
+        mov     dword [rbp-24], 1
+        cmp     eax, -1
+        je      .said
+        mov     rcx, [mod_len_val]
         mov     [rbp-24], ecx
         cmp     rcx, 1
         jl      .len_bad
@@ -874,8 +880,21 @@ parse_type_at:
         lea     rdx, [rel t_array_len]
         call    ps_err
         mov     dword [rbp-24], 1
+        jmp     .len_ok
+.said:                                        ; an error about its name
+        call    ps_cur
+        mov     rcx, [ps_i]
+.past:
+        inc     rcx
+        add     rax, TK_SIZE
+        cmp     dword [rax+TK_TYPE], TT_RBRACKET
+        jne     .past
+        mov     [ps_i], rcx
+        jmp     .len_read
 .len_ok:
-        call    ps_adv
+        mov     eax, [rbp-68]
+        add     [ps_i], rax
+.len_read:
         mov     ecx, TT_RBRACKET
         lea     rdx, [rel t_expected_rbracket]
         call    ps_expect
@@ -1730,6 +1749,15 @@ parse_enum:
 ; parse_fn() -> rax = N_FN node (current token is 'process')
 ; ---------------------------------------------------------------------------
 parse_fn:
+        sub     rsp, 40
+        call    ps_cur
+        mov     [mod_fn_tok], rax
+        call    parse_fn_in
+        mov     qword [mod_fn_tok], 0
+        add     rsp, 40
+        ret
+
+parse_fn_in:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 160
