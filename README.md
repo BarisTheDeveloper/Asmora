@@ -29,9 +29,10 @@ There is no public release yet. The file is made from this repository with
 
 ## Status
 
-Not released yet. The language, the self-hosted compiler, modules, projects, packages, the
-language server, the everyday conveniences and the standalone download of Stage 15
-(`docs/STAGE15.md`) are done; the language can still change before 1.0.
+Version 1.0.0, not published as a release yet. The language, the self-hosted compiler, modules,
+projects, packages, the language server, the everyday conveniences and the standalone download of
+Stage 15 (`docs/STAGE15.md`) are done. Programs written for 1.0 are meant to keep working with
+every 1.x.
 
 Astra is open source under the Apache License 2.0 with LLVM Exceptions (`LICENSE`). Programs
 that you compile with it are yours, without conditions: `docs/LICENSING.md`. What others wrote is

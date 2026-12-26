@@ -4,7 +4,7 @@ For people who have never written Astra, or anything else.
 
 ## Get it
 
-You have a file `astra-0.15.0-windows-x64.zip`. Everything is in it.
+You have a file `astra-1.0.0-windows-x64.zip`. Everything is in it.
 
 1. Right-click it, *Extract All*.
 2. In the folder `Astra` that this makes, double-click `install.cmd`. It installs for you
@@ -15,7 +15,7 @@ You have a file `astra-0.15.0-windows-x64.zip`. Everything is in it.
 astra --version
 ```
 
-It answers `astra 0.15.0` and some more. If it does not, or if you do not want to install
+It answers `astra 1.0.0` and some more. If it does not, or if you do not want to install
 anything: `INSTALLATION.md`.
 
 ## The first program

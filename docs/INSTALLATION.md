@@ -10,7 +10,7 @@ Get `astra-VERSION-windows-x64.zip` and `SHA256SUMS.txt`. To check the download,
 this number with the one in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash astra-0.15.0-windows-x64.zip
+Get-FileHash astra-1.0.0-windows-x64.zip
 ```
 
 Right-click the ZIP file, *Extract All*. That makes a folder `Astra`. Extract it completely:

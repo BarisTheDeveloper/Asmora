@@ -210,7 +210,7 @@ process compile_exe() -> String {
 process main() -> Int {
     if (__argc() < 2) { usage(); return 2; }
     String cmd = __argv(1);
-    if (cmd == "version" || cmd == "--version") { io.println("astrac 0.15.0 (x86-64 Windows, compiler written in Astra)"); return 0; }      // as in VERSION
+    if (cmd == "version" || cmd == "--version") { io.println("astrac 1.0.0 (x86-64 Windows, compiler written in Astra)"); return 0; }      // as in VERSION
     if (cmd == "build-test") { return build_test(); }
     if (cmd == "fmt" || cmd == "lsp") { return editor_command(); }
     if (is_project_command(cmd)) { return project_command(cmd); }

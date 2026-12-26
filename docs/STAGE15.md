@@ -260,8 +260,8 @@ in 8 ms. The ZIP file has 1.17 MB.
 
 ### Open before a public release
 
-* The licence is chosen: Apache-2.0 with LLVM Exceptions (`docs/LICENSING.md`). Whether and when
-  a version is called 1.0 and published is the author's decision.
+* The licence is chosen: Apache-2.0 with LLVM Exceptions (`docs/LICENSING.md`). The author
+  made this version 1.0.0 on 2026-12-26. Publishing it is a decision of its own.
 * The programs are not signed, so Windows may warn about the download.
 * No `.pdb` with our linker, so a debugger shows no source lines.
 

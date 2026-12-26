@@ -2,7 +2,7 @@
   "name": "astra-language",
   "displayName": "Astra",
   "description": "The Astra programming language: diagnostics, completion, navigation, rename, formatting and highlighting, from Astra's own compiler.",
-  "version": "0.15.0",
+  "version": "1.0.0",
   "publisher": "astra-lang",
   "private": true,
   "license": "Apache-2.0 WITH LLVM-exception",

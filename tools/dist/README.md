@@ -25,6 +25,7 @@ astra run hello
 
 Source and problems: https://github.com/BarisTheDeveloper/AstraLang
 
-Windows 10 (1903) or later, x64. This is a version before 1.0: the language can still change.
+Windows 10 (1903) or later, x64. Programs written for 1.0 are meant to keep
+working with every 1.x.
 
 Copyright 2026 BarisTheDeveloper
