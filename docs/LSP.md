@@ -28,7 +28,11 @@ Nothing but messages is written there.
 | `textDocument/publishDiagnostics` | sent by the server, with the version it is about |
 | `textDocument/completion` | asked for by `.` `"` `/` `#` and while a name is typed |
 | `textDocument/hover` | Markdown, or plain text when the editor has no Markdown |
-| `textDocument/definition`, `references`, `documentHighlight` | |
+| `textDocument/definition`, `typeDefinition`, `references`, `documentHighlight` | |
+| `textDocument/prepareCallHierarchy`, `callHierarchy/incomingCalls`, `outgoingCalls` | who calls whom, in the program that is open |
+| `textDocument/codeAction` | see "Repairs" |
+| `textDocument/inlayHint` | see "Hints" |
+| `textDocument/foldingRange` | brackets over several lines, comments, the `#use` lines |
 | `textDocument/prepareRename`, `rename` | see "Rename" |
 | `textDocument/signatureHelp` | asked for by `(` `,` |
 | `textDocument/documentSymbol`, `workspace/symbol` | |
@@ -46,6 +50,8 @@ Options, in `initializationOptions` or as `settings.asmora` of
 | Option | Default | |
 |---|---|---|
 | `debounce` | 120 | milliseconds without an edit before diagnostics are made |
+| `inlayHints.types` | true | hints for types that are not written |
+| `inlayHints.parameterNames` | `literals` | hints for the names of parameters: `none`, `literals`, `all` |
 | `log` | false | `window/logMessage` for each request with its time |
 
 `asmora/status` is a request of its own: how many programs were analyzed, how many modules
@@ -97,6 +103,29 @@ An editor that says it can fill in forms (`snippetSupport`) gets some: a keyword
 line brings the rest of its statement or declaration, a function its brackets, unless they are there
 already. A module of the standard library that the file does not import yet is offered with the edit
 that adds its `#use` (`additionalTextEdits`), behind the last one of the file.
+
+In `asmora.toml` the tables and keys are offered that a build reads there; hover says what they are.
+
+## Repairs
+
+`textDocument/codeAction` answers for the errors and warnings that touch the range:
+
+* habits from other languages: `class` with its fields and constructor, `this`, `function`, `def`,
+  `x: Int`, `var`, `None`, `elif`, `console.log`, conditions without parentheses, `import x;`
+* a missing `;` or bracket, a name that is nearly one that exists, a missing `#use`
+* an unused variable: remove it, or put `_` in front
+* a name of another file that is not `pub`: make it `pub` there
+* the cases that a `switch` over an enum lacks, a missing `main`
+
+`isPreferred` is set for the first one. `source.organizeImports` sorts the `#use` lines and takes out
+those that nothing uses. A repair changes text and nothing else; it is made from the tokens and the names the
+compiler found. The tests apply every one of them and compile the result.
+
+## Hints
+
+The type behind the name of a `let`, of a variable of `for each`, and of a `const` or `global` without
+a type; the name of a parameter in front of an argument that says nothing about itself (`move(dx: 1)`).
+None in front of an argument that has the name of the parameter.
 
 ## Hover
 

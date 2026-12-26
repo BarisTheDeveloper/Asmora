@@ -1,0 +1,400 @@
+// ------------------------------------------------------------- inlay hints ---
+// What the editor writes between the code: the type of a `let`, the names of parameters.
+const Int HINT_NONE = 0;
+const Int HINT_LITERALS = 1;        // only at values that do not say what they are
+const Int HINT_ALL = 2;
+global Bool HINT_TYPES = true;
+global Int HINT_NAMES = 1;
+
+global Bool V_MORE = false;         // the list has an item
+process next_item() {
+    if (V_MORE) { out(","); }
+    V_MORE = true;
+}
+
+process put_hint(Int m, Int at, String text, Int kind) {
+    next_item();
+    out("{\"position\":");
+    look_at(m);
+    Int line = line_index(at);
+    put_position(B_OUT, line, units(SRC, line_begin(line), at));
+    out(",");
+    out_key("label", text);
+    out(",\"kind\":");
+    out_int(kind);
+    if (kind == 2) { out(",\"paddingRight\":true}"); } else { out("}"); }
+}
+
+// is the type of the declaration whose name is token t not written?
+process is_untyped(Int t) -> Bool {
+    Int k = tk_kind(t - 1);
+    if (k == T_IDENT) { return token_text(t - 1) == "let" && !(tk_kind(t - 2) == T_DOT); }
+    if (k == K_const || k == K_global) { return true; }
+    // for each (x in xs)
+    return k == T_LPAREN && tk_kind(t - 2) == K_each;
+}
+
+// does the value that starts at token a and ends before b tell nothing about itself?
+process is_plain_value(Int a, Int b) -> Bool {
+    if (tk_kind(a) == T_MINUS && b == a + 2) { a += 1; }
+    Int k = tk_kind(a);
+    if (k == T_TOPEN) { return true; }
+    if (k == T_LBRACK) { return true; }
+    return b == a + 1 && (k == T_INT || k == T_FLOAT || k == T_STR || k == T_CHAR || k == K_true || k == K_false || k == K_null);
+}
+
+// the names of parameters at the call whose function f is named by token t
+process name_hints(Int m, Int t, Int f, Int from, Int to) {
+    Int open = t + 1;
+    if (tk_kind(open) == T_LBRACK) { open = closing(open) + 1; }
+    if (open <= 0 || tk_kind(open) != T_LPAREN) { return; }
+    Int close = closing(open);
+    if (close < 0 || close == open + 1) { return; }
+    __sb_reset(B_LIST);
+    put_signature(B_LIST, f);
+    Int p = 0;
+    if (has_self(f)) { p = 1; }
+    if (NPARAMS - p < 1) { return; }
+    Int depth = 0;
+    Int a = open + 1;
+    for (Int i = open + 1; i <= close; i++) {
+        Int k = tk_kind(i);
+        if (k == T_LPAREN || k == T_LBRACK || k == T_LBRACE || k == T_TOPEN) { depth += 1; }
+        if ((k == T_COMMA && depth == 0) || i == close) {
+            if (p < NPARAMS && a < i) {
+                String name = __sub(PARAMS[p], string.find_last(PARAMS[p], " ") + 1, __len(PARAMS[p]));
+                Bool wanted = HINT_NAMES == HINT_ALL || is_plain_value(a, i);
+                // `move(width)` for `Int width` says it already
+                if (i == a + 1 && tk_kind(a) == T_IDENT && token_text(a) == name) { wanted = false; }
+                if (tk_kind(i - 1) == T_IDENT && token_text(i - 1) == name) { wanted = false; }
+                if (wanted && __len(name) > 1 && tk_start(a) >= from && tk_start(a) <= to) { put_hint(m, tk_start(a), cat2(name, ":"), 2); }
+            }
+            p += 1;
+            a = i + 1;
+        }
+        if (k == T_RPAREN || k == T_RBRACK || k == T_RBRACE || k == T_TCLOSE) { depth -= 1; }
+    }
+}
+
+process do_hints(Int m, Int from, Int to) {
+    V_MORE = false;
+    answer();
+    out("[");
+    for (Int t = MODS[m].first; t < MODS[m].last - 1; t++) {
+        if (tk_kind(t) != T_IDENT || tk_end(t) < from) { continue; }
+        if (tk_start(t) > to) { break; }
+        Int s = sym_of(t);
+        Int k = sy_kind(s);
+        if (s == 0) { continue; }
+        Bool here = !is_module(s) && k != SY_PRINT && decl_token(s) == t;
+        if (here && HINT_TYPES && (k == SY_LOCAL || k == SY_VAR) && t > MODS[m].first + 1 && is_untyped(t)) {
+            Int ty = 0;
+            if (k == SY_VAR) { ty = GLOBALS[sy_index(s)].ty; }
+            else {
+                ty = LV[sy_index(s)].ty;
+                Int f = function_at(t);             // in a generic nobody knows it
+                if (f >= 0 && (nd(FNS[f].node) & F_GENERIC) != 0) { continue; }
+            }
+            if (ty <= 0 || ty >= NTYS) { continue; }
+            __sb_reset(B_LIST);
+            put_type(B_LIST, ty);
+            String text = __sb_str(B_LIST);
+            if (__len(text) > 40) { text = cat2(__sub(text, 0, 37), "..."); }
+            put_hint(m, tk_end(t), cat2(": ", text), 1);
+        }
+        if (k == SY_FN && !here && HINT_NAMES != HINT_NONE) { name_hints(m, t, sy_index(s), from, to); }
+    }
+    out("]");
+    answer_end();
+}
+
+// ---------------------------------------------------------------- folding ---
+process put_fold(Int from, Int to, String kind) {       // lines, from 0
+    if (to <= from) { return; }
+    next_item();
+    out("{\"startLine\":");
+    out_int(from);
+    out(",\"endLine\":");
+    out_int(to);
+    if (kind != "") { out(","); out_key("kind", kind); }
+    out("}");
+}
+process line_of(Int t) -> Int { return (tk_line(t) & 4294967295) - 1; }
+
+// what can be folded: brackets over several lines, `#use` lines, comments
+process do_folding(Int m) {
+    look_at(m);
+    V_MORE = false;
+    answer();
+    out("[");
+    Int first = MODS[m].first;
+    Int end = MODS[m].last - 1;
+    Int use_first = -1;
+    Int use_last = -1;
+    Int at = 0;
+    for (Int t = first; t <= end; t++) {
+        // the comments in front of this token
+        Int stop = __len(SRC);
+        if (t < end) { stop = tk_start(t); }
+        Int run = -1;
+        Int last = -1;
+        while (at < stop) {
+            Int c = __at(SRC, at);
+            if (c == 47 && __at(SRC, at + 1) == 47) {
+                Int line = line_index(at);
+                Bool alone = string.trim(__sub(SRC, line_begin(line), at - line_begin(line))) == "";
+                if (!alone || line != last + 1 || run < 0) {
+                    if (run >= 0) { put_fold(run, last, "comment"); }
+                    run = line;
+                    if (!alone) { run = -1; }
+                }
+                last = line;
+                at = line_end(SRC, at);
+            } else if (c == 47 && __at(SRC, at + 1) == 42) {
+                Int close = string.find_from(SRC, "*/", at + 2);
+                if (close < 0) { close = stop; }
+                put_fold(line_index(at), line_index(close), "comment");
+                at = close + 2;
+            } else { at += 1; }
+        }
+        if (run >= 0) { put_fold(run, last, "comment"); }
+        if (t == end) { break; }
+        at = tk_end(t);
+        Int k = tk_kind(t);
+        if (k == T_HASH && in_import(t + 1)) { if (use_first < 0) { use_first = line_of(t); } use_last = line_of(t); }
+        if (k == T_LBRACE || k == T_LBRACK || k == T_LPAREN) {
+            Int close = closing(t);
+            // the line of the closing one stays, so that `} else {` can be seen
+            if (close >= 0) { put_fold(line_of(t), line_of(close) - 1, ""); }
+        }
+    }
+    if (use_first >= 0) { put_fold(use_first, use_last, "imports"); }
+    out("]");
+    answer_end();
+}
+
+// ---------------------------------------------------------- the type of a name ---
+process do_type_definition(Int m, Int at) {
+    Int s = symbol_at(m, at);
+    Int k = sy_kind(s);
+    Int ty = 0;
+    if (k == SY_LOCAL) { ty = local_type(sy_index(s)); }
+    else if (k == SY_VAR) { ty = GLOBALS[sy_index(s)].ty; }
+    else if (k == SY_FIELD) { ty = FIELDS[sy_index(s)].ty; }
+    else if (k == SY_FN) { ty = nty(FNS[sy_index(s)].node); }
+    else if (k == SY_STRUCT) { ty = STRUCTS[sy_index(s)].ty; }
+    while (ty > 0 && ty < NTYS && (TYS[ty].kind == TK_PTR || TYS[ty].kind == TK_ARRAY)) { ty = TYS[ty].elem; }
+    if (ty <= 0 || ty >= NTYS || (TYS[ty].kind != TK_STRUCT && !is_enum(ty)) || STRUCTS[TYS[ty].sid].tok <= 0) { answer_null(); return; }
+    answer();
+    put_location(B_OUT, STRUCTS[TYS[ty].sid].tok);
+    answer_end();
+}
+
+// ------------------------------------------------------------- who calls whom ---
+// The program in the tables is all that is looked at, as for `documentHighlight`.
+process put_call_item(Int f) {
+    Int t = ntk(FNS[f].node);
+    out("{");
+    out_key("name", token_text(t));
+    out(",\"kind\":");
+    out_int(symbol_kind(sy(SY_FN, f)));
+    out(",");
+    __sb_reset(B_LIST);
+    if (is_method(f) && owner_of(f) >= 0) { __sb_puts(B_LIST, token_text(STRUCTS[owner_of(f)].tok)); __sb_puts(B_LIST, ", "); }
+    __sb_puts(B_LIST, module_name(tk_mod(t)));
+    out_key("detail", __sb_str(B_LIST));
+    out(",");
+    out_key("uri", uri_of_path(MOD_PATH[tk_mod(t)]));
+    out(",\"range\":");
+    put_span(B_OUT, tk_mod(t), tk_start(first_token(t)), tk_end(last_token(sy(SY_FN, f))));
+    out(",\"selectionRange\":");
+    put_token(B_OUT, t);
+    out("}");
+}
+
+process do_call_item(Int m, Int at) {
+    Int s = symbol_at(m, at);
+    if (sy_kind(s) != SY_FN) { answer_null(); return; }
+    answer();
+    out("[");
+    put_call_item(sy_index(s));
+    out("]");
+    answer_end();
+}
+
+global Bool[8192] C_DONE;
+process put_call(Int f, Bool incoming, Int want, Int a, Int b) {
+    next_item();
+    if (incoming) { out("{\"from\":"); } else { out("{\"to\":"); }
+    put_call_item(f);
+    out(",\"fromRanges\":[");
+    Bool more = false;
+    for (Int t = a; t < b; t++) {
+        if (sym_of(t) != want || t == decl_token(want)) { continue; }
+        if (more) { out(","); }
+        more = true;
+        put_token(B_OUT, t);
+    }
+    out("]}");
+}
+
+process do_calls(Int m, Int at, Bool incoming) {
+    Int s = symbol_at(m, at);
+    if (sy_kind(s) != SY_FN) { answer_null(); return; }
+    for (Int f = 0; f < NFNS; f++) { C_DONE[f] = false; }
+    V_MORE = false;
+    answer();
+    out("[");
+    if (incoming) {
+        for (Int f = 0; f < NFNS; f++) {
+            Int n = FNS[f].node;
+            if (is_made_fn(f) || is_instance(f) || end_of(n) == 0) { continue; }
+            Bool calls = false;
+            for (Int t = ntk(n) + 1; t < end_of(n) && !calls; t++) { calls = sym_of(t) == s; }
+            if (calls) { put_call(f, true, s, ntk(n) + 1, end_of(n)); }
+        }
+    } else {
+        Int n = FNS[sy_index(s)].node;
+        for (Int t = ntk(n) + 1; t < end_of(n); t++) {
+            Int c = sym_of(t);
+            if (sy_kind(c) != SY_FN || C_DONE[sy_index(c)]) { continue; }
+            C_DONE[sy_index(c)] = true;
+            put_call(sy_index(c), false, c, ntk(n) + 1, end_of(n));
+        }
+    }
+    out("]");
+    answer_end();
+}
+
+// ------------------------------------------------------------- asmora.toml ---
+// Its tables and keys, as 82_toml.asmo and 90_deps.asmo read them
+const Int NTOML = 24;
+process toml_line(Int i) -> String {        // table|key|what is put in|what it is
+    if (i == 0) { return "package|name|name = \"\${1:my_app}\"|The name of the project: letters, digits, `-` and `_`, a letter first. For a library it is what `#use` says."; }
+    if (i == 1) { return "package|version|version = \"\${1:0.1.0}\"|The version, `X.Y.Z`. A release of a package has a Git tag of the same name, like `v0.1.0`."; }
+    if (i == 2) { return "build|entry|entry = \"\${1:src/main.asmo}\"|The file with `process main()`. Leave out all of `[build]` for a library."; }
+    if (i == 3) { return "build|output|output = \"\${1:my_app}\"|The name of the executable, without a folder."; }
+    if (i == 4) { return "build|profile|profile = \"\${1|debug,release|}\"|What `asmora build` makes without `--debug` or `--release`."; }
+    if (i == 5) { return "build.debug|optimize|optimize = \${1|false,true|}|Whether the optimizer runs."; }
+    if (i == 6) { return "build.release|optimize|optimize = \${1|true,false|}|Whether the optimizer runs."; }
+    if (i == 7) { return "library|entry|entry = \"\${1:src/lib.asmo}\"|The file that `#use` of this package imports. Without it `src/lib.asmo`."; }
+    if (i == 8) { return "format|indent|indent = \${1:4}|Blanks for one step of indentation, 1 to 16, for `asmora fmt` and the editor."; }
+    if (i == 9) { return "format|max_blank_lines|max_blank_lines = \${1:1}|Empty lines that may follow each other, 0 to 10."; }
+    if (i == 10) { return "dependencies|git|\${1:name} = { git = \"\${2:owner/repository}\", version = \"\${3:1.0.0}\" }|A package from GitHub. `asmora add owner/repository` writes this line for you."; }
+    if (i == 11) { return "dependencies|path|\${1:name} = { path = \"\${2:../name}\" }|A package in another folder. `asmora add --path ../name` writes this line for you."; }
+    if (i == 12) { return "dependencies|global|\${1:name} = { global = \"\${2:1.0.0}\" }|A package that is installed for this user."; }
+    if (i == 13) { return "|[package]|[package]\nname = \"\${1:my_app}\"\nversion = \"\${2:0.1.0}\"|What this project is. The only table that has to be there."; }
+    if (i == 14) { return "|[build]|[build]\nentry = \"\${1:src/main.asmo}\"|How the program is made. Leave it out for a library."; }
+    if (i == 15) { return "|[build.debug]|[build.debug]\noptimize = \${1|false,true|}|The profile `debug`."; }
+    if (i == 16) { return "|[build.release]|[build.release]\noptimize = \${1|true,false|}|The profile `release`."; }
+    if (i == 17) { return "|[library]|[library]\nentry = \"\${1:src/lib.asmo}\"|What other projects import. Not needed when the file is `src/lib.asmo`."; }
+    if (i == 18) { return "|[format]|[format]\nindent = \${1:4}|How `asmora fmt` writes the sources of this project."; }
+    if (i == 19) { return "|[dependencies]|[dependencies]\n\$0|The packages this project imports. `asmora add` writes them."; }
+    // inside of `{ ... }`: only shown when the cursor is on them
+    if (i == 20) { return "dependencies|version|-|This version or a later one that still fits: 1.x for `1.2.0`, 0.3.x for `0.3.1`."; }
+    if (i == 21) { return "dependencies|tag|-|Exactly this tag of the repository."; }
+    if (i == 22) { return "dependencies|branch|-|The newest commit of this branch; `asmora.lock` keeps which one it was."; }
+    return "dependencies|rev|-|Exactly this commit, all 40 digits.";
+}
+// part k of `a|b|c|d`; `|` inside of `\${1|a,b|}` belongs to the part
+process part_of(String s, Int k) -> String {
+    Int a = 0;
+    Int i = 0;
+    Bool choice = false;
+    while (__at(s, i) >= 0) {
+        if (__at(s, i) == 36 && __at(s, i + 1) == 123 && __at(s, i + 3) == 124) { choice = true; i += 4; continue; }
+        if (__at(s, i) == 124) {
+            if (choice) { choice = false; }
+            else {
+                if (k == 0) { return __sub(s, a, i - a); }
+                k -= 1;
+                a = i + 1;
+            }
+        }
+        i += 1;
+    }
+    return __sub(s, a, i - a);
+}
+
+// the table that byte `at` of an asmora.toml is in
+process toml_table(String s, Int at) -> String {
+    Int i = 0;
+    String table = "";
+    while (i < at && __at(s, i) >= 0) {
+        Int end = line_end(s, i);
+        String line = string.trim(__sub(s, i, end - i));
+        if (__at(line, 0) == 91 && end < at) {
+            Int close = string.find(line, "]");
+            if (close > 0) { table = string.trim(__sub(line, 1, close - 1)); }
+        }
+        i = end + 1;
+    }
+    if (string.starts_with(table, "dependencies.")) { return "dependencies"; }
+    return table;
+}
+
+process toml_completion(String s, Int at) {
+    Int begin = at;
+    while (begin > 0 && __at(s, begin - 1) != 10 && __at(s, begin - 1) != 13) { begin -= 1; }
+    String line = string.trim_start(__sub(s, begin, at - begin));
+    String table = toml_table(s, begin);
+    C_MORE = false;
+    NC_SEEN = 0;
+    C_FORM = "";
+    C_USE = "";
+    answer();
+    out("{\"isIncomplete\":false,\"items\":[");
+    Bool open = __at(line, 0) == 91;
+    Bool key = !open && !string.contains(line, "=") && !string.contains(line, "#");
+    for (Int i = 0; i < NTOML && (open || key); i++) {
+        String row = toml_line(i);
+        String where = part_of(row, 0);
+        String name = part_of(row, 1);
+        String form = part_of(row, 2);
+        if (form == "-") { continue; }
+        if (where == "") {
+            // a table that is there cannot come twice
+            if (string.contains(cat2("\n", s), cat2("\n", name))) { continue; }
+            if (open) {
+                Bool closed = string.starts_with(string.trim(__sub(s, at, line_end(s, at) - at)), "]");
+                form = __sub(name, 1, __len(name) - 1);
+                if (closed) { form = __sub(form, 0, __len(form) - 1); }
+                if (string.contains(line, ".") && string.contains(form, ".")) { form = __sub(form, string.find(form, ".") + 1, __len(form)); }
+                name = __sub(name, 1, __len(name) - 2);
+            }
+            C_FORM = form;
+            item(name, CK_MODULE | 256, "table", part_of(row, 3));
+        } else if (key && where == table) {
+            C_FORM = form;
+            item(name, CK_FIELD, cat3("[", where, "]"), part_of(row, 3));
+        }
+    }
+    out("]}");
+    answer_end();
+}
+
+process toml_hover(String s, Int at) {
+    Int a = at;
+    Int b = at;
+    while (a > 0 && (is_name_byte(__at(s, a - 1)) || __at(s, a - 1) == 46)) { a -= 1; }
+    while (is_name_byte(__at(s, b)) || __at(s, b) == 46) { b += 1; }
+    Int begin = a;
+    while (begin > 0 && __at(s, begin - 1) != 10 && __at(s, begin - 1) != 13) { begin -= 1; }
+    String word = __sub(s, a, b - a);
+    Bool open = string.trim(__sub(s, begin, a - begin)) == "[";
+    Bool named = open || string.trim(__sub(s, begin, a - begin)) == "" || (__at(s, b) == 32 || __at(s, b) == 61);
+    String table = toml_table(s, begin);
+    if (open) { table = ""; word = cat3("[", word, "]"); }
+    for (Int i = 0; i < NTOML && named; i++) {
+        String row = toml_line(i);
+        if (part_of(row, 0) != table || part_of(row, 1) != word) { continue; }
+        answer();
+        out("{\"contents\":{\"kind\":");
+        if (MARKDOWN) { out("\"markdown\","); } else { out("\"plaintext\","); }
+        out_key("value", part_of(row, 3));
+        out("}}");
+        answer_end();
+        return;
+    }
+    answer_null();
+}

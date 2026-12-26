@@ -131,6 +131,12 @@ process drop_root(String uri) {
 }
 
 process settings(Int o) {
+    Int hints = j_get(o, "inlayHints");
+    if (j_get(hints, "types") != 0) { HINT_TYPES = j_true(j_get(hints, "types")); }
+    String names = j_text(j_get(hints, "parameterNames"));
+    if (names == "none") { HINT_NAMES = HINT_NONE; }
+    if (names == "literals") { HINT_NAMES = HINT_LITERALS; }
+    if (names == "all") { HINT_NAMES = HINT_ALL; }
     Int wait = j_int(j_get(o, "debounce"), DEBOUNCE);
     if (wait >= 0 && wait <= 10000) { DEBOUNCE = wait; }
     if (j_get(o, "log") != 0) { LOG = j_true(j_get(o, "log")); }
@@ -154,6 +160,8 @@ process do_initialize(Int params) {
     out(",\"renameProvider\":{\"prepareProvider\":true}");
     out(",\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]}");
     out(",\"documentSymbolProvider\":true,\"workspaceSymbolProvider\":true");
+    out(",\"typeDefinitionProvider\":true,\"foldingRangeProvider\":true,\"inlayHintProvider\":true,\"callHierarchyProvider\":true");
+    out(",\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\",\"source.organizeImports\"]}");
     out(",\"documentFormattingProvider\":true,\"documentRangeFormattingProvider\":true");
     out(",\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":");
     out(TOKEN_TYPES);
@@ -252,6 +260,23 @@ process with_place(Int params) -> Int {
     return i;
 }
 
+// the function that an item of a call list is: where its name stands
+process do_hierarchy(Int params, Bool incoming) {
+    Int item = j_get(params, "item");
+    String path = full_path(path_of_uri(j_text(j_get(item, "uri"))));
+    // the program that is in the tables has it, unless something changed meanwhile
+    if (DONE_GEN != GEN || !USABLE) {
+        R_MOD = -1;
+        for (Int i = 0; i < NSRC && R_MOD < 0; i++) {
+            if (!SRCS[i].open || !is_ast(SRCS[i].path)) { continue; }
+            open_program(i);
+            if (USABLE && !ABORT) { R_MOD = module_at(path); }
+        }
+    } else { R_MOD = module_at(path); }
+    if (R_MOD < 0) { answer_null(); return; }
+    do_calls(R_MOD, offset_of(MODS[R_MOD].src, j_get2(item, "selectionRange", "start")), incoming);
+}
+
 process do_request(String method, Int params) {
     if (method == "shutdown") { STOPPED = true; answer_null(); return; }
     if (method == "workspace/symbol") { do_workspace_symbols(j_text(j_get(params, "query"))); return; }
@@ -268,9 +293,24 @@ process do_request(String method, Int params) {
         answer_end();
         return;
     }
+    if (method == "callHierarchy/incomingCalls" || method == "callHierarchy/outgoingCalls") { do_hierarchy(params, method == "callHierarchy/incomingCalls"); return; }
     if (!string.starts_with(method, "textDocument/")) { answer_error(-32601, cat2("there is no method ", method)); return; }
     Int i = document(params);
     String name = __sub(method, 13, __len(method));
+    if (i >= 0 && SRCS[i].open && string.ends_with(SRCS[i].path, "\\asmora.toml") && (name == "completion" || name == "hover")) {
+        Int here = offset_of(SRCS[i].text, j_get(params, "position"));
+        if (name == "hover") { toml_hover(SRCS[i].text, here); } else { toml_completion(SRCS[i].text, here); }
+        return;
+    }
+    if (name == "codeAction" || name == "inlayHint") {
+        i = with_place(params);
+        if (R_MOD < 0) { answer_null(); return; }
+        Int first = offset_of(SRCS[i].text, j_get2(params, "range", "start"));
+        Int last = offset_of(SRCS[i].text, j_get2(params, "range", "end"));
+        if (name == "inlayHint") { do_hints(R_MOD, first, last); return; }
+        do_actions(R_MOD, first, last, j_get2(params, "context", "only"));
+        return;
+    }
     if (name == "formatting" || name == "rangeFormatting") {
         if (i < 0 || !SRCS[i].open) { answer_null(); return; }
         Int options = j_get(params, "options");
@@ -285,6 +325,7 @@ process do_request(String method, Int params) {
         return;
     }
     Bool known = name == "completion" || name == "hover" || name == "definition" || name == "references" || name == "rename"
+        || name == "typeDefinition" || name == "foldingRange" || name == "prepareCallHierarchy"
         || name == "prepareRename" || name == "signatureHelp" || name == "documentSymbol" || name == "documentHighlight" || name == "semanticTokens/full";
     if (!known) { answer_error(-32601, cat2("there is no method ", method)); return; }
     i = with_place(params);
@@ -296,7 +337,7 @@ process do_request(String method, Int params) {
     Int m = R_MOD;
     Int position = j_get(params, "position");
     Int at = 0;
-    if (name != "documentSymbol" && name != "semanticTokens/full") {
+    if (name != "documentSymbol" && name != "semanticTokens/full" && name != "foldingRange") {
         if (JS[position].kind != J_OBJECT) { answer_error(-32602, "a position is missing"); return; }
         at = offset_of(SRCS[i].text, position);
     }
@@ -310,6 +351,9 @@ process do_request(String method, Int params) {
     else if (name == "prepareRename") { do_prepare_rename(m, at); }
     else if (name == "signatureHelp") { do_signature(m, at); }
     else if (name == "documentSymbol") { do_outline(m); }
+    else if (name == "foldingRange") { do_folding(m); }
+    else if (name == "typeDefinition") { do_type_definition(m, at); }
+    else if (name == "prepareCallHierarchy") { do_call_item(m, at); }
     else if (name == "documentHighlight") { do_highlight(m, at); }
     else { do_tokens(m); }
 }

@@ -82,7 +82,7 @@ tests.protocol = async () => {
   same('protocol/initialize_twice', r.error && r.error.code, -32600);
   r = await c.ask('asmora/nothing', {});
   same('protocol/unknown_method', r.error && r.error.code, -32601);
-  r = await c.ask('textDocument/foldingRange', {});
+  r = await c.ask('textDocument/moniker', {});
   same('protocol/unknown_document_method', r.error && r.error.code, -32601);
   r = await c.ask('textDocument/hover', { textDocument: { uri: 'file:///c%3A/not/open.asmo' }, position: { line: 0, character: 0 } });
   same('protocol/document_not_open', r.result, null);
@@ -1482,6 +1482,336 @@ tests.replay = async () => {
       ok(`replay/${n}`, c.code === undefined && c.published > 0 && [...c.diagnostics.values()].every((d) => d.diagnostics.every((x) => /^[ -~]*$/.test(x.message))), [...c.diagnostics.values()]);
     });
   }
+};
+
+// ------------------------------------------------------------- quick fixes ---
+// Every fix is made, and what comes out must be this text and be accepted.
+tests.fixes = async () => session([W], async (c) => {
+  let n = 0;
+  let version = 0;
+  const all = async (s, range, only) => {
+    c.open(s.file, s.text, ++version);
+    const d = await c.diagnosed(s.file, (x) => x.version === version);
+    const lines = s.text.split('\n');
+    const whole = { start: { line: 0, character: 0 }, end: { line: lines.length - 1, character: 0 } };
+    const r = await c.request('textDocument/codeAction', { textDocument: { uri: s.uri }, range: range || whole, context: { diagnostics: d.diagnostics, only } });
+    c.close(s.file);
+    return r;
+  };
+  const clean = async (name, text) => {
+    const s = source(`fix/clean${n++}.asmo`, text.replace(/\$/g, '$'));
+    fs.writeFileSync(s.file, text);
+    c.open(s.file, text);
+    const d = await c.diagnosed(s.file);
+    c.close(s.file);
+    same(`fixes/${name}/accepted`, d.diagnostics.filter((x) => x.severity === 1).map((x) => x.message), []);
+  };
+  // the fix with this title; `rest`: it is not the only mistake in the source
+  const fix = async (name, text, title, want, rest) => {
+    const s = source(`fix/f${n++}.asmo`, text);
+    const r = await all(s);
+    const a = r.find((x) => x.title === title);
+    ok(`fixes/${name}/offered`, a, r.map((x) => x.title));
+    if (!a) { return; }
+    const got = apply(s.text, a.edit.changes[s.uri]);
+    ok(`fixes/${name}/text`, got === want, `want\n${want}\ngot\n${got}`);
+    if (!rest) { await clean(name, got); }
+  };
+  const main = (body) => `process main() { ${body} }\n`;
+
+  await fix('class', `class Seed {
+    pub field value: Int;
+    name: string;
+    private int count;
+
+    pub process init(Int val) {
+        this.value = val;
+    }
+    process twice() -> Int { return this.value * 2; }
+    function add(n: Int) { this.value += n; }
+    process empty() { }
+}
+${main('Seed s = Seed.make(4); s.add(1); s.empty(); io.println(s.twice(), s.name, s.count);')}`, 'Write a struct instead of a class', `struct Seed {
+    Int value;
+    String name;
+    Int count;
+
+    pub process make(Int val) -> Seed {
+        Seed self;
+        self.value = val;
+        return self;
+    }
+    process twice(self) -> Int { return self.value * 2; }
+    process add(self, Int n) { self.value += n; }
+    process empty() { }
+}
+${main('Seed s = Seed.make(4); s.add(1); s.empty(); io.println(s.twice(), s.name, s.count);')}`, true);
+  await fix('class_constructor', `class A { x: Int; constructor(x: int) { this.x = x; } }\n${main('A a = A.make(1); io.println(a.x);')}`,
+    'Write a struct instead of a class', `struct A { Int x; process make(Int x) -> A { A self; self.x = x; return self; } }\n${main('A a = A.make(1); io.println(a.x);')}`);
+  await fix('this', `struct S { Int x; process a() { this.x = 1; this.x += 1; } }\n${main('S s; s.a();')}`, "Change 'this' to 'self'",
+    `struct S { Int x; process a(self) { self.x = 1; self.x += 1; } }\n${main('S s; s.a();')}`);
+  await fix('this_with_self', `struct S { Int x; process a(self, Int n) { this.x = n; } }\n${main('S s; s.a(1);')}`, "Change 'this' to 'self'",
+    `struct S { Int x; process a(self, Int n) { self.x = n; } }\n${main('S s; s.a(1);')}`);
+  for (const w of ['function', 'fn', 'func', 'def']) { await fix(w, `${w} f() { }\n${main('f();')}`, `Change '${w}' to 'process'`, `process f() { }\n${main('f();')}`); }
+  await fix('c_function', `int f(Int a) { return a; }\n${main('io.println(f(1));')}`, 'Write it as a process', `process f(Int a) -> Int { return a; }\n${main('io.println(f(1));')}`);
+  await fix('c_void', `void f() { }\n${main('f();')}`, 'Write it as a process', `process f() { }\n${main('f();')}`);
+  await fix('colon_parameter', `process f(x: Int) { io.println(x); }\n${main('f(1);')}`, 'Write the type first: Int x', `process f(Int x) { io.println(x); }\n${main('f(1);')}`);
+  await fix('colon_let', main('let y: string = "a"; io.println(y);'), 'Write the type first: String y', main('String y = "a"; io.println(y);'));
+  await fix('var', main('var y = 1; io.println(y);'), "Change 'var' to 'let'", main('let y = 1; io.println(y);'));
+  await fix('int', main('int y = 1; io.println(y);'), "Change 'int' to 'Int'", main('Int y = 1; io.println(y);'));
+  await fix('null', main('Ptr[Int] p = None; io.println(p == null);'), "Change 'None' to 'null'", main('Ptr[Int] p = null; io.println(p == null);'));
+  await fix('true', main('io.println(True);'), "Change 'True' to 'true'", main('io.println(true);'));
+  await fix('println', main('println("a");'), "Change 'println' to 'io.println'", main('io.println("a");'));
+  await fix('console', main('console.log("a");'), "Change 'console.log' to 'io.println'", main('io.println("a");'));
+  await fix('elif', main('if (true) { } elif (false) { }'), "Change 'elif' to 'else if'", main('if (true) { } else if (false) { }'));
+  await fix('condition', main('if 1 < 2 { }'), 'Put it in parentheses', main('if (1 < 2) { }'));
+  await fix('for_in', main('for (x in [1, 2]) { io.println(x); }'), "Change 'for' to 'for each'", main('for each (x in [1, 2]) { io.println(x); }'));
+  await fix('for_in_bare', main('for x in [1, 2] { io.println(x); }'), 'Put it in parentheses', main('for each (x in [1, 2]) { io.println(x); }'));
+  await fix('fat_arrow', `process f() => Int { return 1; }\n${main('io.println(f());')}`, "Change '=>' to '->'", `process f() -> Int { return 1; }\n${main('io.println(f());')}`);
+  await fix('import', `import std.string;\n${main('io.println(string.trim("a"));')}`, 'Write #use std.string', `#use std.string\n${main('io.println(string.trim("a"));')}`);
+  await fix('init', `struct S { Int x; process init(self) { } }\n${main('S s; s.make();')}`, "'init' is a word of the language: write 'make'", `struct S { Int x; process make(self) { } }\n${main('S s; s.make();')}`);
+
+  await fix('semicolon', 'process main() {\n    let a = 5\n    io.println(a);\n}\n', "Add ';'", 'process main() {\n    let a = 5;\n    io.println(a);\n}\n');
+  await fix('use', main('io.println(string.trim("a"));'), 'Add #use std.string', `#use std.string\n\n${main('io.println(string.trim("a"));')}`);
+  await fix('use_more', `// about\n#use std.math\n${main('io.println(string.trim("a"), math.abs(1));')}`, 'Add #use std.string', `// about\n#use std.math\n#use std.string\n${main('io.println(string.trim("a"), math.abs(1));')}`);
+  await fix('use_type', main('collections.List[Int] x; x.push(1);'), 'Add #use std.collections', `#use std.collections\n\n${main('collections.List[Int] x; x.push(1);')}`);
+  await fix('use_std_io', main('String s = std.io.read_line(); io.println(s);'), 'Add #use std.io', `#use std.io\n\n${main('String s = std.io.read_line(); io.println(s);')}`);
+  await fix('near_local', main('let count = 5; io.println(cuont);'), "Change 'cuont' to 'count'", main('let count = 5; io.println(count);'));
+  await fix('near_function', `process compute() { }\n${main('comptue();')}`, "Change 'comptue' to 'compute'", `process compute() { }\n${main('compute();')}`);
+  await fix('near_module', `#use std.string\n${main('io.println(string.trm("a"));')}`, "Change 'trm' to 'trim'", `#use std.string\n${main('io.println(string.trim("a"));')}`);
+  await fix('near_field', `struct P { Int width; }\n${main('P p; io.println(p.widht);')}`, "Change 'widht' to 'width'", `struct P { Int width; }\n${main('P p; io.println(p.width);')}`);
+  await fix('near_method', `struct P { Int width; process area(self) -> Int { return self.width; } }\n${main('P p; io.println(p.aera());')}`, "Change 'aera' to 'area'",
+    `struct P { Int width; process area(self) -> Int { return self.width; } }\n${main('P p; io.println(p.area());')}`);
+  await fix('near_type', `struct Point { Int x; }\n${main('Piont p; io.println(p.x);')}`, "Change 'Piont' to 'Point'", `struct Point { Int x; }\n${main('Point p; io.println(p.x);')}`);
+  await fix('near_print', main('io.prnitln(1);'), "Change 'prnitln' to 'println'", main('io.println(1);'));
+  await fix('near_value', `enum E { Red, Green }\n${main('io.println(E.Rde);')}`, "Change 'Rde' to 'Red'", `enum E { Red, Green }\n${main('io.println(E.Red);')}`);
+  await fix('cases', 'enum E { A, B, C }\nprocess main() {\n    E e = E.A;\n    switch (e) {\n        case A: io.println(1);\n    }\n}\n', 'Add the missing cases',
+    'enum E { A, B, C }\nprocess main() {\n    E e = E.A;\n    switch (e) {\n        case A: io.println(1);\n        case B:\n        case C:\n    }\n}\n');
+  await fix('cases_line', `enum E { A, B, C }\n${main('E e = E.A; switch (e) { case A: io.println(1); }')}`, 'Add the missing cases', `enum E { A, B, C }\n${main('E e = E.A; switch (e) { case A: io.println(1); case B: case C: }')}`);
+
+  const unused = 'process main() {\n    Int a = 5;\n    Int b = f();\n    Int c = 1; Int d;\n}\nprocess f() -> Int { return 1; }\n';
+  await fix('unused_line', unused, "Remove the unused variable 'a'", unused.replace('    Int a = 5;\n', ''));
+  await fix('unused_first', unused, "Remove the unused variable 'c'", unused.replace('Int c = 1; ', ''));
+  await fix('unused_last', unused, "Remove the unused variable 'd'", unused.replace(' Int d;', ''));
+  await fix('unused_rename', unused, "Rename it to '_b': it is unused on purpose", unused.replace('Int b', 'Int _b'));
+  let r = await all(source('fix/unused.asmo', unused));
+  ok('fixes/unused_call_stays', !r.some((a) => a.title === "Remove the unused variable 'b'"), r.map((a) => a.title));
+
+  // only what the cursor's line is about, the best one first
+  let s = source('fix/lines.asmo', 'process main() {\n    println(1);\n    prnt(2);\n    let ok = 1;\n    io.println(ok);\n}\n');
+  r = await all(s, { start: { line: 1, character: 5 }, end: { line: 1, character: 5 } });
+  same('fixes/line', r.map((a) => [a.title, a.kind, a.isPreferred]), [["Change 'println' to 'io.println'", 'quickfix', true]]);
+  same('fixes/nothing', await all(s, { start: { line: 4, character: 5 }, end: { line: 4, character: 5 } }), []);
+  same('fixes/not_asked', await all(s, undefined, ['refactor']), []);
+  // names that exist are left alone
+  s = source('fix/own.asmo', `struct int { Int x; }\nprocess print(Int a) { io.println(a); }\n${main('int i; print(i.x); let elif = 1; nope(elif);')}`);
+  r = await all(s);
+  same('fixes/own_names', r.filter((a) => /^Change '(int|print|elif)/.test(a.title)), []);
+  // text in other scripts and CRLF
+  await fix('utf16', main('io.println("\u{1F600}ä", cuont, 1); let count = 1;').replace('io', 'let count = 2; io').replace(' let count = 1;', ''), "Change 'cuont' to 'count'", main('let count = 2; io.println("\u{1F600}ä", count, 1);'));
+
+  // another file: `pub` goes in front of the declaration there
+  source('fix/lib.asmo', 'struct Box { Int x; }\nprocess open() { }\nInt level = 1;\n');
+  const lib = uriOf(path.join(W, 'fix', 'lib.asmo'));
+  for (const [name, line, body] of [['open', 1, 'lib.open();'], ['Box', 0, 'lib.Box b; io.println(b.x);'], ['level', 2, 'io.println(lib.level);']]) {
+    r = await all(source('fix/uses.asmo', `#use "lib.asmo"\n${main(body)}`));
+    same(`fixes/pub/${name}`, r.map((a) => [a.title, a.edit.changes[lib]]), [[`Make '${name}' public in lib.asmo`, [{ range: { start: { line, character: 0 }, end: { line, character: 0 } }, newText: 'pub ' }]]]);
+  }
+
+  // imports
+  const organize = async (name, text, want) => {
+    s = source(`fix/o${n++}.asmo`, text);
+    const list = await all(s, undefined, ['source.organizeImports']);
+    if (want === undefined) { same(`fixes/${name}`, list, []); return; }
+    same(`fixes/${name}`, list.map((a) => [a.kind, apply(s.text, a.edit.changes[s.uri])]), [['source.organizeImports', want]]);
+  };
+  const uses = main('io.println(string.trim("a"), math.abs(-1));');
+  await organize('organize', `#use "lib.asmo"\n#use std.sys\n#use std.string\n#use std.math\n#use std.string\n\n${uses}`, `#use std.math\n#use std.string\n\n${uses}`);
+  await organize('organize_all_unused', `#use std.sys\n\n${main('')}`, main(''));
+  await organize('organize_sorted', `#use std.math\n#use std.string\n\n${uses}`);
+  await organize('organize_std_io', `#use std.io\n\n${main('std.io.println(1);')}`);
+  await organize('organize_comment', `#use std.string // for trim\n#use std.math\n\n${uses}`);
+  await organize('organize_errors', `#use std.string\n#use std.math\n\n${main('nope();')}`, `#use std.math\n#use std.string\n\n${main('nope();')}`);
+  await organize('organize_methods', `#use std.collections\n#use "vec.asmo"\n\n${main('let v = vec.make(); v.push(1);')}`);
+});
+
+// ------------------------------------------ hints, folding, types, calls ---
+tests.hints = async () => {
+  const text = `#use std.string
+#use std.collections
+const LIMIT = 10;
+global total = 0;
+const Int WRITTEN = 1;
+struct P { Int width; process move(self, Int dx, Int dy) { self.width += dx + dy; } process make(Int width) -> P { P p; p.width = width; return p; } }
+process area(Int width, Int height, String name) -> Int { let sum = width * height; return sum + string.length(name); }
+process id[T](T value) -> T { let copy = value; return copy; }
+process one(Int x) { }
+process main() {
+    let count = 5;
+    let p = P.make(3);
+    let list = [1, 2];
+    collections.List[String] names;
+    p.move(1, -count);
+    p.move(-1, count);
+    for each (x, i in list) { total += x * i; }
+    for each (n in names) { io.println(n); }
+    Int width = 4;
+    io.println(area(width, 2, "ä\${count}"), area(p.width, count, "b"), id[Int](7), LIMIT, WRITTEN);
+    one(1);
+}
+`;
+  // the text with the hints in it
+  const shown = async (c, s, range) => {
+    const lines = s.text.split('\n');
+    const h = await c.request('textDocument/inlayHint', { textDocument: { uri: s.uri }, range: range || { start: { line: 0, character: 0 }, end: { line: lines.length, character: 0 } } });
+    const out = apply(s.text, h.map((x) => ({ range: { start: x.position, end: x.position }, newText: `<${x.label}>` }))).split('\n');
+    return out.filter((l, i) => l !== lines[i]).map((l) => l.trim());
+  };
+  await session([W], async (c) => {
+    const s = source('hints.asmo', text.replace(/\\\$/g, '\u0001'));
+    s.text = s.text.replace(/\u0001/g, '$');
+    fs.writeFileSync(s.file, s.text);
+    c.open(s.file, s.text);
+    same('hints/no_errors', (await c.diagnosed(s.file)).diagnostics.filter((d) => d.severity === 1), []);
+    same('hints/literals', await shown(c, s), [
+      'const LIMIT<: Int> = 10;', 'global total<: Int> = 0;',
+      'process area(Int width, Int height, String name) -> Int { let sum<: Int> = width * height; return sum + string.length(name); }',
+      'let count<: Int> = 5;', 'let p<: P> = P.make(<width:>3);', 'let list<: Int[2]> = [1, 2];',
+      'p.move(<dx:>1, -count);', 'p.move(<dx:>-1, count);',
+      'for each (x<: Int>, i in list) { total += x * i; }', 'for each (n<: String> in names) { io.println(n); }',
+      'io.println(area(width, <height:>2, <name:>"ä${count}"), area(p.width, count, <name:>"b"), id[Int](<value:>7), LIMIT, WRITTEN);',
+    ]);
+    same('hints/range', await shown(c, s, { start: { line: 10, character: 0 }, end: { line: 11, character: 0 } }), ['let count<: Int> = 5;']);
+    c.notify('workspace/didChangeConfiguration', { settings: { asmora: { inlayHints: { types: false, parameterNames: 'all' } } } });
+    same('hints/all_names', await shown(c, s), ['let p = P.make(<width:>3);', 'p.move(<dx:>1, <dy:>-count);', 'p.move(<dx:>-1, <dy:>count);',
+      'io.println(area(width, <height:>2, <name:>"ä${count}"), area(p.width, <height:>count, <name:>"b"), id[Int](<value:>7), LIMIT, WRITTEN);']);
+    c.notify('workspace/didChangeConfiguration', { settings: { asmora: { inlayHints: { parameterNames: 'none' } } } });
+    same('hints/none', await shown(c, s), []);
+    // in code that is not finished, too
+    c.notify('workspace/didChangeConfiguration', { settings: { asmora: { inlayHints: { types: true, parameterNames: 'literals' } } } });
+    const u = source('hints2.asmo', 'process main() {\n    let a = 1;\n    let b = a + ;\n    let c = "x";\n    if (\n}\n');
+    c.open(u.file, u.text);
+    same('hints/unfinished', (await shown(c, u))[0], 'let a<: Int> = 1;');
+  });
+};
+
+tests.folding = async () => session([W], async (c) => {
+  const s = source('fold.asmo', `// about this file
+// in two lines
+#use std.string
+#use std.math
+
+/* a longer
+   comment */
+struct P {
+    Int x;      // one
+    Int y;      // two
+    process f(self) { }
+}
+// alone
+process main() {
+    if (true) {
+        io.println("// no comment");
+        // first
+        // second
+    } else {
+        io.println(
+            1,
+            2
+        );
+    }
+}
+// the
+// end`);
+  c.open(s.file, s.text);
+  await c.diagnosed(s.file);
+  const r = await c.request('textDocument/foldingRange', { textDocument: { uri: s.uri } });
+  same('folding/ranges', r.map((f) => [f.startLine, f.endLine, f.kind]).sort((a, b) => a[0] - b[0]), [[0, 1, 'comment'], [2, 3, 'imports'], [5, 6, 'comment'], [7, 10, undefined],
+    [13, 23, undefined], [14, 17, undefined], [16, 17, 'comment'], [18, 22, undefined], [19, 21, undefined], [25, 26, 'comment']]);
+});
+
+tests.type_definition = async () => session([W], async (c) => {
+  source('tlib.asmo', 'pub struct Far { Int x; }\npub process far() -> Far { Far f; return f; }\n');
+  const s = source('tdef.asmo', `#use "tlib.asmo"
+struct Near { Int x; tlib.Far far; }
+enum Color { Red }
+process make() -> Near[2] { Near[2] n; return n; }
+process main() {
+    Ptr[Near] $1n = new Near;
+    let $2f = tlib.far();
+    Color $3c = Color.Red;
+    Int $4i = n.$5far.x + f.x;
+    io.println(i, c, $6make()[0].x);
+}
+`);
+  c.open(s.file, s.text);
+  await c.diagnosed(s.file);
+  const at = async (mark) => { const r = await c.request('textDocument/typeDefinition', doc(s, mark)); return r && `${path.basename(pathOf(r.uri))} ${span(r.range)}`; };
+  same('type_definition/places', [await at('1'), await at('2'), await at('3'), await at('4'), await at('5'), await at('6')],
+    ['tdef.asmo 1:7-1:11', 'tlib.asmo 0:11-0:14', 'tdef.asmo 2:5-2:10', null, 'tlib.asmo 0:11-0:14', 'tdef.asmo 1:7-1:11']);
+});
+
+tests.calls = async () => session([W], async (c) => {
+  const s = source('calls.asmo', `#use std.math
+struct S { Int x; process $2get(self) -> Int { return $1low(self.x); } }
+process low(Int a) -> Int { return math.abs(a) + math.abs(-a); }
+process $3main() { S s; io.println(s.get(), low(1), low(2)); }
+`);
+  c.open(s.file, s.text);
+  await c.diagnosed(s.file);
+  const item = async (mark) => (await c.request('textDocument/prepareCallHierarchy', doc(s, mark)))[0];
+  const calls = async (way, it, key) => (await c.request(`callHierarchy/${way}Calls`, { item: it })).map((x) => [x[key].name, x[key].detail, x.fromRanges.map((r) => span(r))]);
+  const low = await item('1');
+  same('calls/item', [low.name, low.kind, low.detail, span(low.selectionRange)], ['low', 12, 'calls.asmo', '2:8-2:11']);
+  same('calls/incoming', await calls('incoming', low, 'from'), [['get', 'S, calls.asmo', ['1:52-1:55']], ['main', 'calls.asmo', ['3:42-3:45', '3:50-3:53']]]);
+  same('calls/outgoing', await calls('outgoing', low, 'to'), [['abs', 'std.math', ['2:40-2:43', '2:54-2:57']]]);
+  same('calls/method', await calls('incoming', await item('2'), 'from'), [['main', 'calls.asmo', ['3:35-3:38']]]);
+  same('calls/of_main', [await calls('incoming', await item('3'), 'from'), (await calls('outgoing', await item('3'), 'to')).map((x) => x[0])], [[], ['get', 'low']]);
+  // an item in another file, and after an edit
+  const abs = (await c.request('callHierarchy/outgoingCalls', { item: low }))[0].to;
+  same('calls/other_file', (await calls('incoming', abs, 'from')).filter((x) => x[1] !== 'std.math'), [['low', 'calls.asmo', ['2:40-2:43', '2:54-2:57']]]);
+  c.change(s.file, 2, s.text + '\n// more\n');
+  same('calls/after_edit', (await calls('incoming', abs, 'from'))[0].slice(0, 2), ['low', 'calls.asmo']);
+  same('calls/nothing', await c.request('textDocument/prepareCallHierarchy', { textDocument: { uri: s.uri }, position: { line: 0, character: 0 } }), null);
+});
+
+// ------------------------------------------------------------ asmora.toml ---
+tests.project_file = async () => {
+  await session([W], async (c) => {
+    const ask = async (text, method = 'completion') => {
+      const s = source('toml/asmora.toml', text);
+      c.open(s.file, s.text);
+      const r = await c.request(`textDocument/${method}`, doc(s, '1'));
+      c.close(s.file);
+      return r;
+    };
+    same('project_file/empty', labels(await ask('$1')), ['[package]', '[build]', '[build.debug]', '[build.release]', '[library]', '[format]', '[dependencies]']);
+    same('project_file/package', labels(await ask('[package]\n$1')), ['name', 'version', '[build]', '[build.debug]', '[build.release]', '[library]', '[format]', '[dependencies]']);
+    same('project_file/build', labels(await ask('[package]\r\nname = "a"\r\n\r\n[build]\r\nen$1\r\n')).slice(0, 3), ['entry', 'output', 'profile']);
+    same('project_file/table', labels(await ask('[package]\nname = "a"\n[$1]\n')), ['build', 'build.debug', 'build.release', 'library', 'format', 'dependencies']);
+    same('project_file/dependencies', labels(await ask('[dependencies]\n$1\n[build]\n')).slice(0, 4), ['git', 'path', 'global', '[package]']);
+    same('project_file/value', labels(await ask('[package]\nname = "$1"\n')), []);
+    const h = await ask('[package]\nna$1me = "a"\n', 'hover');
+    ok('project_file/hover', /what `#use` says/.test(h.contents.value), h);
+    ok('project_file/hover_table', /Leave it out for a library/.test((await ask('[bu$1ild]\n', 'hover')).contents.value));
+    ok('project_file/hover_dependency', /Exactly this tag/.test((await ask('[dependencies]\nx = { git = "a/b", t$1ag = "v1.0.0" }\n', 'hover')).contents.value));
+    same('project_file/hover_nothing', await ask('[package]\nname = "a$1"\n', 'hover'), null);
+  });
+  // what is offered is what a build accepts: every form, filled in with what it suggests
+  const forms = {};
+  await session([W], async (c) => {
+    const s = source('toml/asmora.toml', '$1');
+    c.open(s.file, s.text);
+    for (const i of (await c.request('textDocument/completion', doc(s, '1'))).items) { forms[i.label] = i.insertText; }
+  }, { init: { capabilities: { textDocument: { completion: { completionItem: { snippetSupport: true } } } } } });
+  const plain = (t) => t.replace(/\$\{\d\|([^,|]*)[^}]*\}/g, '$1').replace(/\$\{\d:([^}]*)\}/g, '$1').replace(/\$0/g, '');
+  const dir = path.join(W, 'toml_build');
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'main.asmo'), 'process main() { io.println(1); }\n');
+  fs.writeFileSync(path.join(dir, 'src', 'lib.asmo'), 'pub process f() { }\n');
+  fs.writeFileSync(path.join(dir, 'asmora.toml'), Object.values(forms).map(plain).join('\n\n') + '\n');
+  const out = spawnSync(ASMORA, ['check'], { cwd: dir, encoding: 'utf8' });
+  ok('project_file/accepted', Object.keys(forms).length === 7 && out.status === 0, `${fs.readFileSync(path.join(dir, 'asmora.toml'), 'utf8')}\n${out.stdout}${out.stderr}`);
 };
 
 // Many edits: memory does not grow with them, and the last text counts.

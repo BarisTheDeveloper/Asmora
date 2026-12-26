@@ -1,0 +1,843 @@
+// ------------------------------------------------------------ quick fixes ---
+// What the light bulb offers. A fix starts from a message of the checker on the line
+// that is asked about, and is found in the tokens: the tolerant pass has them all, also
+// where the parser gave up. Nothing here decides whether code is right; the checker
+// does, after the edit as before it.
+//
+// Many come from habits of other languages (`class`, `this`, `function`, `x: Int`).
+struct Edit { Int from; Int to; String text; }
+global Edit[2048] EDITS;            // of the fix that is being made, by their place
+global Int NEDITS = 0;
+global Bool TOO_LONG = false;       // it had no room: the fix is not offered
+global Bool A_MORE = false;         // the answer has a fix
+global Int A_MOD = 0;               // the module that is asked about
+global Int[256] A_SEEN;             // titles and places of the fixes in the answer
+global Int NA_SEEN = 0;
+global Int NFOUND = 0;              // fixes that were found, also those that are there already
+
+process edit_at(Int from, Int to, String text) {
+    if (NEDITS == 2048) { TOO_LONG = true; return; }
+    EDITS[NEDITS].from = from;
+    EDITS[NEDITS].to = to;
+    EDITS[NEDITS].text = text;
+    NEDITS += 1;
+}
+process swap_token(Int t, String text) { edit_at(tk_start(t), tk_end(t), text); }
+
+process put_edits(Int m) {
+    out("[");
+    for (Int i = 0; i < NEDITS; i++) {
+        if (i > 0) { out(","); }
+        out("{\"range\":");
+        put_span(B_OUT, m, EDITS[i].from, EDITS[i].to);
+        out(",");
+        out_key("newText", EDITS[i].text);
+        out("}");
+    }
+    out("]");
+}
+
+// the edits so far are a fix of module m
+process offer_in(Int m, String title, String kind) {
+    Int count = NEDITS;
+    Bool good = count > 0 && !TOO_LONG;
+    TOO_LONG = false;
+    if (good) {
+        NFOUND += 1;
+        Int mark = path_hash(title) ^ EDITS[0].from * 7919;
+        for (Int i = 0; i < NA_SEEN; i++) { if (A_SEEN[i] == mark) { good = false; } }
+        if (NA_SEEN == 256) { good = false; }
+        if (good) { A_SEEN[NA_SEEN] = mark; NA_SEEN += 1; }
+    }
+    if (good) {
+        if (A_MORE) { out(","); }
+        A_MORE = true;
+        String uri = uri_of_path(MOD_PATH[m]);
+        out("{");
+        out_key("title", title);
+        out(",");
+        out_key("kind", kind);
+        if (kind == "quickfix" && NA_SEEN == 1) { out(",\"isPreferred\":true"); }
+        out(",\"edit\":{\"changes\":{");
+        out_str(uri);
+        out(":");
+        put_edits(m);
+        out("}}}");
+    }
+    NEDITS = 0;
+}
+process offer(String title) { offer_in(A_MOD, title, "quickfix"); }
+
+process named(String s) -> String { return cat3("'", s, "'"); }
+process change_text(String a, String b) -> String { return string.concat(cat3("Change ", named(a), " to "), named(b)); }
+
+// --------------------------------------------------------------- helpers ---
+process text_is(Int t, String s) -> Bool { return tk_kind(t) == T_IDENT && token_text(t) == s; }
+process in_mod(Int t) -> Bool { return t >= MODS[A_MOD].first && t < MODS[A_MOD].last - 1; }
+process first_on_line(Int t) -> Int {
+    while (t > MODS[A_MOD].first && tk_line(t - 1) == tk_line(t)) { t -= 1; }
+    return t;
+}
+
+// the blanks that the line of byte `at` starts with
+process indent_of(String s, Int at) -> String {
+    while (at > 0 && __at(s, at - 1) != 10 && __at(s, at - 1) != 13) { at -= 1; }
+    Int a = at;
+    while (blank(__at(s, at))) { at += 1; }
+    return __sub(s, a, at - a);
+}
+
+// the token that closes the bracket at token t, -1: none
+process closing(Int t) -> Int {
+    Int open = tk_kind(t);
+    Int close = open + 1;                       // `(` and `)`, `{` and `}`, `[` and `]`
+    Int depth = 0;
+    Int end = MODS[tk_mod(t)].last;
+    while (t < end) {
+        if (tk_kind(t) == open) { depth += 1; }
+        if (tk_kind(t) == close) { depth -= 1; if (depth == 0) { return t; } }
+        t += 1;
+    }
+    return -1;
+}
+
+// the token behind the type that starts at token t, or t when none does
+process behind_type(Int t) -> Int {
+    Int k = tk_kind(t);
+    if (k != T_IDENT && !(k >= K_Int && k <= K_AnyType)) { return t; }
+    Int e = t + 1;
+    while (tk_kind(e) == T_DOT && tk_kind(e + 1) == T_IDENT) { e += 2; }
+    while (tk_kind(e) == T_LBRACK) {
+        Int c = closing(e);
+        if (c < 0) { return t; }
+        e = c + 1;
+    }
+    return e;
+}
+process source_of(Int a, Int b) -> String {     // tokens a to b - 1
+    Int from = tk_start(a);
+    return __sub(MODS[tk_mod(a)].src, from, tk_end(b - 1) - from);
+}
+
+// what others call a type of ours, "" for nothing
+process our_type(String s) -> String {
+    if (s == "int" || s == "i64" || s == "i32" || s == "long" || s == "integer" || s == "Integer" || s == "number" || s == "usize" || s == "u32" || s == "u64") { return "Int"; }
+    if (s == "string" || s == "str" || s == "Str") { return "String"; }
+    if (s == "bool" || s == "boolean" || s == "Boolean") { return "Bool"; }
+    if (s == "float" || s == "double" || s == "Double" || s == "f64" || s == "f32") { return "Float"; }
+    if (s == "char" || s == "u8" || s == "byte") { return "Char"; }
+    if (s == "void" || s == "unit") { return "Void"; }
+    return "";
+}
+// the type of tokens a to b - 1, as we call it
+process type_text(Int a, Int b) -> String {
+    String s = source_of(a, b);
+    if (our_type(s) != "") { return our_type(s); }
+    return s;
+}
+// `x: int` at token t becomes `Int x`
+process colon_type(Int t) {
+    if (tk_kind(t) != T_IDENT || tk_kind(t + 1) != T_COLON) { return; }
+    Int behind = behind_type(t + 2);
+    if (behind > t + 2) { edit_at(tk_start(t), tk_end(behind - 1), cat3(type_text(t + 2, behind), " ", token_text(t))); }
+}
+// what others call a word of ours
+process our_word(String s) -> String {
+    if (s == "None" || s == "nil" || s == "NULL" || s == "nullptr" || s == "Null") { return "null"; }
+    if (s == "True" || s == "TRUE") { return "true"; }
+    if (s == "False" || s == "FALSE") { return "false"; }
+    return "";
+}
+process is_function_word(String s) -> Bool { return s == "function" || s == "fn" || s == "func" || s == "fun" || s == "def"; }
+process is_print_word(String s) -> Bool { return s == "print" || s == "println" || s == "printf" || s == "puts" || s == "echo"; }
+
+// ---------------------------------------------------------------- imports ---
+process imports_std(Int m, String name) -> Bool {
+    for (Int k = MODS[m].imports; k != 0; k = IMPS[k].next) {
+        if (IMPS[k].std && module_name(IMPS[k].mod) == cat2("std.", name)) { return true; }
+    }
+    return false;
+}
+
+// what `#use` would make `name` a module, "": nothing would
+process use_for(String name) -> String {
+    for (Int k = MODS[A_MOD].imports; k != 0; k = IMPS[k].next) { if (NAMES[IMPS[k].ns] == name) { return ""; } }
+    if (__exists(string.concat(cat3(STD_ROOT, "std\\", name), "\\mod.asmo"))) { return cat2("std.", name); }
+    if (PACKAGES && NPKGS != 0 && find_package(MODS[A_MOD].pkg, name) != 0) { return name; }
+    return "";
+}
+
+process edit_use(String use) {
+    Int last = -1;
+    for (Int t = MODS[A_MOD].first; t < MODS[A_MOD].last - 1; t++) { if (tk_kind(t) == T_HASH && in_import(t + 1)) { last = t; } }
+    String s = MODS[A_MOD].src;
+    if (last < 0) {
+        Int at = 0;
+        if (__at(s, 0) == 239 && __at(s, 1) == 187 && __at(s, 2) == 191) { at = 3; }
+        edit_at(at, at, cat3("#use ", use, "\n\n"));
+        return;
+    }
+    Int end = line_end(s, tk_start(last));
+    edit_at(end, end, cat2("\n#use ", use));
+}
+
+process fix_imports(Int first, Int line) {
+    for (Int t = first; in_mod(t) && tk_line(t) == line; t++) {
+        if (tk_kind(t) != T_IDENT || tk_kind(t + 1) != T_DOT || in_import(t)) { continue; }
+        if (t > MODS[A_MOD].first && tk_kind(t - 1) == T_DOT) { continue; }
+        if (sym_of(t) != 0 || names_variable(A_MOD, t) || type_at(A_MOD, t) >= 0) { continue; }
+        Int name = t;
+        if (text_is(t, "std") && tk_kind(t + 2) == T_IDENT) { name = t + 2; }
+        if (text_is(name, "io") && tk_kind(name + 1) == T_DOT) {
+            String what = token_text(name + 2);
+            if (name == t && (what == "" || (what != "read_line" && what != "at_end"))) { continue; }
+        }
+        String use = use_for(token_text(name));
+        if (name != t && (use == "" || !string.starts_with(use, "std."))) { continue; }
+        if (use == "") { continue; }
+        edit_use(use);
+        offer(cat2("Add #use ", use));
+    }
+}
+
+// ----------------------------------------------------------- similar names ---
+global Int[2][64] ROWS;
+// how many letters have to be changed, added or taken out; more than 60 letters: far away
+process distance(String a, String b) -> Int {
+    Int n = __len(a);
+    Int k = __len(b);
+    if (n > 60 || k > 60) { return 1000; }
+    for (Int j = 0; j <= k; j++) { ROWS[0][j] = j; }
+    Int row = 0;
+    for (Int i = 1; i <= n; i++) {
+        Int next = 1 - row;
+        ROWS[next][0] = i;
+        for (Int j = 1; j <= k; j++) {
+            Int c = __at(a, i - 1);
+            Int d = __at(b, j - 1);
+            Int cost = ROWS[row][j - 1];
+            if (c != d) { if ((c ^ d) == 32 && is_alpha(c)) { cost += 0; } else { cost += 1; } }
+            if (ROWS[row][j] + 1 < cost) { cost = ROWS[row][j] + 1; }
+            if (ROWS[next][j - 1] + 1 < cost) { cost = ROWS[next][j - 1] + 1; }
+            ROWS[next][j] = cost;
+        }
+        row = next;
+    }
+    // two letters that changed places count as one
+    if (ROWS[row][k] == 2 && n == k) {
+        Int i = 0;
+        while (i < n && __at(a, i) == __at(b, i)) { i += 1; }
+        if (__at(a, i) == __at(b, i + 1) && __at(a, i + 1) == __at(b, i) && __sub(a, i + 2, n) == __sub(b, i + 2, n)) { return 1; }
+    }
+    return ROWS[row][k];
+}
+
+const Int MAX_NEAR = 3;
+global String[3] NEAR;
+global Int[3] NEAR_FAR;
+global Int NNEAR = 0;
+global String WANTED = "";
+process near(String name) {
+    if (name == "" || name == WANTED) { return; }
+    Int far = distance(WANTED, name);
+    if (far > (__len(WANTED) + 1) / 3) { return; }
+    for (Int i = 0; i < NNEAR; i++) { if (NEAR[i] == name) { return; } }
+    Int at = NNEAR;
+    if (NNEAR < MAX_NEAR) { NNEAR += 1; }
+    else {
+        at = MAX_NEAR - 1;
+        if (NEAR_FAR[at] <= far) { return; }
+    }
+    while (at > 0 && NEAR_FAR[at - 1] > far) { NEAR[at] = NEAR[at - 1]; NEAR_FAR[at] = NEAR_FAR[at - 1]; at -= 1; }
+    NEAR[at] = name;
+    NEAR_FAR[at] = far;
+}
+
+process near_in_module(Int m, Bool own, Int kind) {
+    for (Int s = 0; s < NSTRUCTS; s++) {
+        if (STRUCTS[s].mod == m && !STRUCTS[s].inst && (own || is_public_symbol(sy(SY_STRUCT, s)))) { near(symbol_name(sy(SY_STRUCT, s))); }
+    }
+    if (kind == SY_STRUCT) { return; }
+    for (Int f = 0; f < NFNS; f++) {
+        if (tk_mod(ntk(FNS[f].node)) == m && !is_made_fn(f) && !is_instance(f) && !is_method(f) && (own || is_public_symbol(sy(SY_FN, f)))) { near(symbol_name(sy(SY_FN, f))); }
+    }
+    for (Int g = 0; g < NGLOBALS; g++) {
+        if (tk_mod(ntk(GLOBALS[g].node)) == m && (own || is_public_symbol(sy(SY_VAR, g)))) { near(symbol_name(sy(SY_VAR, g))); }
+    }
+}
+
+// names like the one at token t that would mean something there
+process fix_name(Int t, Int kind) {
+    if (!in_mod(t) || tk_kind(t) != T_IDENT) { return; }
+    WANTED = token_text(t);
+    if (__len(WANTED) < 2) { return; }
+    NNEAR = 0;
+    Bool dotted = t > MODS[A_MOD].first + 1 && tk_kind(t - 1) == T_DOT;
+    if (dotted) {
+        Int s = struct_before(A_MOD, t - 1);
+        if (s < 0) { s = enum_at(A_MOD, t - 2); }
+        for (Int i = 0; s >= 0 && i < STRUCTS[s].count; i++) { near(symbol_name(sy(SY_FIELD, STRUCTS[s].first + i))); }
+        for (Int f = 0; s >= 0 && f < NFNS; f++) { if (is_method_of(f, s) && (STRUCTS[s].mod == A_MOD || is_public_symbol(sy(SY_FN, f)))) { near(symbol_name(sy(SY_FN, f))); } }
+        String space = token_text(t - 2);
+        for (Int i = MODS[A_MOD].imports; s < 0 && i != 0; i = IMPS[i].next) {
+            if (NAMES[IMPS[i].ns] == space) { near_in_module(IMPS[i].mod, false, kind); }
+        }
+        for (Int i = 1; space == "io" && s < 0 && i < 5; i++) { near(print_name(i)); }
+    } else {
+        for (Int v = 0; kind != SY_STRUCT && v < NLV; v++) { if (is_visible_local(v, t)) { near(NAMES[LV[v].name]); } }
+        near_in_module(A_MOD, true, kind);
+        for (Int i = MODS[A_MOD].imports; i != 0; i = IMPS[i].next) {
+            if (tk_kind(t + 1) == T_DOT) { near(NAMES[IMPS[i].ns]); }
+            near_in_module(IMPS[i].mod, false, kind);
+        }
+        if (tk_kind(t + 1) == T_DOT) { near("io"); }
+        if (kind == SY_STRUCT) {
+            for (Int k = K_Int; k <= K_Char; k++) { near(kw_name(k - KW)); }
+            near("Ptr");
+        } else { near("true"); near("false"); near("null"); }
+    }
+    for (Int i = 0; i < NNEAR; i++) {
+        swap_token(t, NEAR[i]);
+        offer(change_text(WANTED, NEAR[i]));
+    }
+}
+
+// ------------------------------------------------------- `class` to `struct` ---
+// the token of the method around token t, -1: none
+process method_around(Int t) -> Int {
+    Int depth = 0;
+    Int i = t;
+    while (i >= MODS[A_MOD].first) {
+        Int k = tk_kind(i);
+        if (k == T_RBRACE) { depth += 1; }
+        if (k == T_LBRACE) { depth -= 1; }
+        if (k == K_process && depth < 0) { return i; }
+        i -= 1;
+    }
+    return -1;
+}
+
+process uses_this(Int a, Int b) -> Bool {
+    for (Int t = a; t < b; t++) { if (text_is(t, "this")) { return true; } }
+    return false;
+}
+
+// `self` as the first parameter behind the `(` at token t, unless it is there
+process edit_self(Int t) {
+    if (tk_kind(t) != T_LPAREN || text_is(t + 1, "self")) { return; }
+    if (tk_kind(t + 1) == T_RPAREN) { edit_at(tk_end(t), tk_end(t), "self"); }
+    else { edit_at(tk_end(t), tk_end(t), "self, "); }
+}
+
+process name_of_maker(Int t) -> Bool { return tk_kind(t) == K_init || text_is(t, "constructor") || text_is(t, "__init__"); }
+
+// one method of a class: from `process` or what stands for it at token t, or with
+// nothing there from its name; returns the token behind it
+process class_method(Int t, String owner) -> Int {
+    Int name = t + 1;
+    if (tk_kind(t) != K_process) {
+        if (name_of_maker(t) && tk_kind(t + 1) == T_LPAREN) { name = t; }
+        else { swap_token(t, "process"); }
+    }
+    Bool makes = name_of_maker(name) || text_is(name, owner);
+    Int open = name + 1;
+    if (tk_kind(open) != T_LPAREN) { return t + 1; }
+    Int close = closing(open);
+    if (close < 0) { return t + 1; }
+    Int body = close + 1;
+    while (in_mod(body) && tk_kind(body) != T_LBRACE && tk_kind(body) != T_SEMI && tk_kind(body) != T_RBRACE) { body += 1; }
+    if (tk_kind(body) != T_LBRACE) { return body; }
+    Int end = closing(body);
+    if (end < 0) { return body + 1; }
+    for (Int p = open + 1; p < close; p++) { colon_type(p); }
+    if (makes) {
+        // a constructor is a function that returns what it made
+        if (name == t) { swap_token(name, "process make"); } else { swap_token(name, "make"); }
+        if (tk_kind(close + 1) != T_ARROW) { edit_at(tk_end(close), tk_end(close), cat2(" -> ", owner)); }
+        String s = MODS[A_MOD].src;
+        String in = indent_of(s, tk_start(t));
+        if (tk_line(body) == tk_line(end)) { edit_at(tk_end(body), tk_end(body), cat3(" ", owner, " self;")); }
+        else { edit_at(tk_end(body), tk_end(body), string.concat(cat3("\n", in, "    "), cat2(owner, " self;"))); }
+    } else if (uses_this(body, end)) { edit_self(open); }
+    for (Int i = body; i < end; i++) { if (text_is(i, "this")) { swap_token(i, "self"); } }
+    if (makes) {
+        String s = MODS[A_MOD].src;
+        String in = indent_of(s, tk_start(t));
+        if (tk_line(body) == tk_line(end)) { edit_at(tk_start(end), tk_start(end), "return self; "); }
+        else {
+            Int at = tk_end(end - 1);
+            edit_at(at, at, cat3("\n", in, "    return self;"));
+        }
+    }
+    return end + 1;
+}
+
+process is_field_word(Int t) -> Bool {
+    Int k = tk_kind(t);
+    if (k == K_pub || k == K_priv || k == K_prot) { return true; }
+    if (k != T_IDENT || tk_kind(t + 1) == T_COLON || tk_kind(t + 1) == T_SEMI) { return false; }
+    String s = token_text(t);
+    return s == "field" || s == "public" || s == "private" || s == "protected" || s == "var" || s == "let" || s == "static" || s == "readonly";
+}
+
+process fix_class(Int t) {
+    if (tk_kind(t) != K_class || tk_kind(t + 1) != T_IDENT) { return; }
+    String owner = token_text(t + 1);
+    swap_token(t, "struct");
+    Int open = t + 2;
+    while (in_mod(open) && tk_kind(open) != T_LBRACE && tk_kind(open) != T_SEMI && tk_kind(open) != T_RBRACE) { open += 1; }
+    Int end = -1;
+    if (tk_kind(open) == T_LBRACE) { end = closing(open); }
+    if (end < 0) { offer("Write a struct instead of a class"); return; }
+    Int i = open + 1;
+    while (i < end) {
+        Int first = i;
+        while (i < end && is_field_word(i)) { i += 1; }
+        if (tk_kind(i) == K_process || (tk_kind(i) == T_IDENT && is_function_word(token_text(i)) && tk_kind(i + 2) == T_LPAREN)
+            || (name_of_maker(i) && tk_kind(i + 1) == T_LPAREN)) {
+            for (Int w = first; w < i; w++) { if (tk_kind(w) == T_IDENT) { edit_at(tk_start(w), tk_start(w + 1), ""); } }
+            i = class_method(i, owner);
+            continue;
+        }
+        Int stop = i;
+        while (stop < end && tk_kind(stop) != T_SEMI) { stop += 1; }
+        if (tk_kind(i) == T_IDENT && tk_kind(i + 1) == T_COLON && behind_type(i + 2) > i + 2) {
+            Int behind = behind_type(i + 2);
+            edit_at(tk_start(first), tk_end(behind - 1), cat3(type_text(i + 2, behind), " ", token_text(i)));
+        } else {
+            if (i > first && i < stop) { edit_at(tk_start(first), tk_start(i), ""); }
+            if (tk_kind(i) == T_IDENT && our_type(token_text(i)) != "") { swap_token(i, our_type(token_text(i))); }
+        }
+        i = stop + 1;
+    }
+    offer("Write a struct instead of a class");
+}
+
+// a method that says `this`: the word, and `self` as its first parameter
+process fix_this(Int t) {
+    if (!text_is(t, "this")) { return; }
+    Int f = method_around(t);
+    if (f >= 0 && tk_kind(f + 1) == T_IDENT) { edit_self(f + 2); }
+    Int body = t;
+    Int end = t + 1;
+    if (f >= 0) {
+        body = f;
+        while (body < t && tk_kind(body) != T_LBRACE) { body += 1; }
+        end = closing(body);
+        if (end < 0) { end = t + 1; }
+    }
+    for (Int i = body; i < end; i++) { if (text_is(i, "this")) { swap_token(i, "self"); } }
+    offer(change_text("this", "self"));
+}
+
+// ------------------------------------------------------------------ habits ---
+// `if x {`: the condition without its parentheses
+process fix_condition(Int t) {
+    Int k = tk_kind(t);
+    if ((k != K_if && k != K_while && k != K_switch && k != K_for) || tk_kind(t + 1) == T_LPAREN || tk_kind(t + 1) == T_LBRACE) { return; }
+    if (k == K_for && tk_kind(t + 1) == K_each) { return; }
+    Int end = t + 1;
+    while (in_mod(end) && tk_line(end) == tk_line(t) && tk_kind(end) != T_LBRACE) { end += 1; }
+    if (tk_kind(end) != T_LBRACE || end == t + 1) { return; }
+    if (k == K_for && tk_kind(t + 2) == T_IDENT && token_text(t + 2) == "in") { edit_at(tk_start(t + 1), tk_start(t + 1), "each ("); }
+    else { edit_at(tk_start(t + 1), tk_start(t + 1), "("); }
+    edit_at(tk_end(end - 1), tk_end(end - 1), ")");
+    offer("Put it in parentheses");
+}
+
+// `x: Int` for `Int x`, also behind `let` and `var`
+process fix_colon(Int t) {
+    if (tk_kind(t) != T_IDENT || tk_kind(t + 1) != T_COLON || t == MODS[A_MOD].first) { return; }
+    Int first = t;
+    Int before = tk_kind(t - 1);
+    if (text_is(t - 1, "let") || text_is(t - 1, "var") || text_is(t - 1, "field")) { first = t - 1; }
+    else if (before != T_LPAREN && before != T_COMMA && before != T_SEMI && before != T_LBRACE && before != T_RBRACE && before != K_const && before != K_global) { return; }
+    Int behind = behind_type(t + 2);
+    Int k = tk_kind(behind);
+    if (behind == t + 2 || (k != T_COMMA && k != T_RPAREN && k != T_SEMI && k != T_ASSIGN)) { return; }
+    String text = cat3(type_text(t + 2, behind), " ", token_text(t));
+    edit_at(tk_start(first), tk_end(behind - 1), text);
+    offer(cat2("Write the type first: ", text));
+}
+
+// `Int f(...) {` for `process f(...) -> Int {`
+process fix_c_function(Int t) {
+    Int name = behind_type(t);
+    if (name == t || tk_kind(name) != T_IDENT || tk_kind(name + 1) != T_LPAREN || function_at(t) >= 0) { return; }
+    if (tk_kind(t) == T_IDENT && (is_function_word(token_text(t)) || token_text(t) == "let")) { return; }
+    Int close = closing(name + 1);
+    if (close < 0 || tk_kind(close + 1) != T_LBRACE) { return; }
+    String type_name = type_text(t, name);
+    edit_at(tk_start(t), tk_end(name - 1), "process");
+    if (type_name != "Void") { edit_at(tk_end(close), tk_end(close), cat2(" -> ", type_name)); }
+    offer("Write it as a process");
+}
+
+// `import std.io;` for `#use std.io`
+process fix_import(Int t) -> Bool {
+    if (first_on_line(t) != t) { return false; }
+    if (tk_kind(t) != K_import && !text_is(t, "include") && !text_is(t, "using") && !text_is(t, "use") && !text_is(t, "from")) { return false; }
+    Int from = t;
+    if (t > MODS[A_MOD].first && tk_kind(t - 1) == T_HASH) { return false; }
+    Int e = t + 1;
+    if (tk_kind(e) == T_STR) { e += 1; }
+    else if (tk_kind(e) == T_IDENT) {
+        e += 1;
+        while (tk_kind(e) == T_DOT && tk_kind(e + 1) == T_IDENT) { e += 2; }
+    } else { return false; }
+    if (tk_line(e - 1) != tk_line(t)) { return false; }
+    String what = source_of(t + 1, e);
+    Int end = tk_end(e - 1);
+    if (tk_kind(e) == T_SEMI && tk_line(e) == tk_line(t)) { end = tk_end(e); }
+    edit_at(tk_start(from), end, cat2("#use ", what));
+    offer(cat2("Write #use ", what));
+    return true;
+}
+
+process fix_word(Int t) {
+    if (tk_kind(t) != T_IDENT || in_import(t)) { return; }
+    String s = token_text(t);
+    Int next = tk_kind(t + 1);
+    Bool dotted = t > MODS[A_MOD].first && tk_kind(t - 1) == T_DOT;
+    if (dotted || sym_of(t) != 0) { return; }
+    if (s == "this") { fix_this(t); return; }
+    String to = "";
+    if (s == "elif" || s == "elseif" || s == "elsif") { to = "else if"; }
+    else if (is_function_word(s) && next == T_IDENT) { to = "process"; }
+    else if ((s == "var" || s == "auto") && next == T_IDENT) { to = "let"; }
+    else if (our_word(s) != "") { to = our_word(s); }
+    else if (is_print_word(s) && next == T_LPAREN) { to = "io.println"; if (s == "print") { to = "io.print"; } }
+    else if (s == "and") { to = "&&"; }
+    else if (s == "or") { to = "||"; }
+    else if (s == "not" && next != T_LPAREN) { edit_at(tk_start(t), tk_start(t + 1), "!"); offer(change_text("not", "!")); return; }
+    else if (our_type(s) != "" && next != T_LPAREN && next != T_DOT && next != T_ASSIGN) { to = our_type(s); }
+    else if (s == "console" && next == T_DOT && text_is(t + 2, "log")) {
+        edit_at(tk_start(t), tk_end(t + 2), "io.println");
+        offer(change_text("console.log", "io.println"));
+        return;
+    }
+    if (to == "") { return; }
+    if (type_at(A_MOD, t) >= 0 || names_variable(A_MOD, t)) { return; }
+    swap_token(t, to);
+    offer(change_text(s, to));
+}
+
+process fix_habits(Int first, Int line) {
+    if (first < 0 || fix_import(first)) { return; }
+    Int had = NFOUND;
+    fix_c_function(first);
+    if (NFOUND > had) { first = behind_type(first); }       // its type is right by that
+    for (Int t = first; in_mod(t) && tk_line(t) == line; t++) {
+        Int k = tk_kind(t);
+        if (k == K_class) { fix_class(t); }
+        fix_word(t);
+        fix_colon(t);
+        fix_condition(t);
+        // `for (x in xs)`
+        if (k == K_for && tk_kind(t + 1) == T_LPAREN && tk_kind(t + 2) == T_IDENT && (text_is(t + 3, "in") || (tk_kind(t + 3) == T_COMMA && text_is(t + 5, "in")))) {
+            edit_at(tk_end(t), tk_end(t), " each");
+            offer(change_text("for", "for each"));
+        }
+        if (k == T_FATARROW) { swap_token(t, "->"); offer(change_text("=>", "->")); }
+    }
+}
+
+// ------------------------------------------------------ one kind of message ---
+// `expected ';'` and the like: the sign goes behind the token before
+process fix_sign(String label, Int t) {
+    if (!string.starts_with(label, "expected '") || t <= MODS[A_MOD].first) { return; }
+    String sign = __sub(label, 10, __len(label) - 11);
+    if (sign != ";" && sign != ")" && sign != "]" && sign != "}" && sign != "(" && sign != "{" && sign != "=") { return; }
+    Int at = tk_end(t - 1);
+    if (sign == "{" || sign == "=" || (sign == "}" && tk_line(t - 1) == tk_line(t))) { sign = cat2(" ", sign); }
+    if (sign == "}") { sign = "\n}"; }
+    edit_at(at, at, sign);
+    offer(cat2("Add ", named(string.trim(sign))));
+}
+
+// a word of the language as a name
+process fix_reserved(Int t) {
+    if (tk_kind(t) < KW) { return; }
+    String s = token_text(t);
+    String to = cat2(s, "_");
+    if (tk_kind(t) == K_init) { to = "make"; }
+    swap_token(t, to);
+    offer(string.concat(cat2(named(s), " is a word of the language: write "), named(to)));
+}
+
+// the text between the first two ' of s
+process in_quotes(String s) -> String {
+    Int a = string.find(s, "'");
+    if (a < 0) { return ""; }
+    Int b = string.find_from(s, "'", a + 1);
+    if (b < 0) { return ""; }
+    return __sub(s, a + 1, b - a - 1);
+}
+
+// the message is at the name of the variable or function that has the type
+process fix_type(Int t) {
+    Int a = first_token(t);
+    Int b = t;
+    if (tk_kind(t + 1) == T_LPAREN && closing(t + 1) >= 0) { a = closing(t + 1) + 1; b = behind_type(a + 1); }
+    for (Int i = a; i < b && i < a + 60; i++) {
+        if (tk_kind(i) == T_IDENT && tk_kind(i + 1) != T_DOT && token_text(i) != "Ptr" && type_at(A_MOD, i) < 0) { fix_name(i, SY_STRUCT); }
+    }
+}
+
+process fix_unused(Int t) {
+    Int s = sym_of(t);
+    if (sy_kind(s) != SY_LOCAL || decl_token(s) != t) { return; }
+    String name = token_text(t);
+    Int uses = 0;
+    for (Int i = t + 1; i < LV[sy_index(s)].to; i++) { if (sym_of(i) == s) { uses += 1; } }
+    Int a = first_token(t);
+    Int before = tk_kind(a - 1);
+    if (uses == 0 && (LV[sy_index(s)].flags & F_PARAM) == 0 && (before == T_SEMI || before == T_LBRACE || before == T_RBRACE)) {
+        // what the value does must not get lost
+        Int e = t;
+        Bool plain = true;
+        while (in_mod(e) && tk_kind(e) != T_SEMI) {
+            if (tk_kind(e) == T_LPAREN || tk_kind(e) == T_INC || tk_kind(e) == T_DEC || (tk_kind(e) == T_ASSIGN && e > t + 1)) { plain = false; }
+            e += 1;
+        }
+        if (plain) {
+            String src = MODS[A_MOD].src;
+            Int from = tk_start(a);
+            Int to = tk_end(e);
+            if (tk_line(a - 1) != tk_line(a) && (tk_line(e + 1) != tk_line(e))) {
+                // the whole line, unless a comment is on it
+                Int end = line_end(src, to);
+                if (string.trim(__sub(src, to, end - to)) == "") {
+                    from -= __len(indent_of(src, from));
+                    if (__at(src, end) == 13 && __at(src, end + 1) == 10) { end += 1; }
+                    to = end + 1;
+                    if (__at(src, end) < 0) { to = end; }
+                }
+            } else {
+                while (blank(__at(src, to))) { to += 1; }
+                if (to == line_end(src, to)) { while (from > 0 && blank(__at(src, from - 1))) { from -= 1; } }
+            }
+            edit_at(from, to, "");
+            offer(cat2("Remove the unused variable ", named(name)));
+        }
+    }
+    for (Int i = t; i < LV[sy_index(s)].to; i++) { if (sym_of(i) == s) { edit_at(tk_start(i), tk_start(i), "_"); } }
+    offer(cat3("Rename it to ", named(cat2("_", name)), ": it is unused on purpose"));
+}
+
+// 'Box.grow' is declared without 'pub' at FILE:LINE
+process fix_private(String label) {
+    String name = in_quotes(label);
+    name = __sub(name, string.find_last(name, ".") + 1, __len(name));
+    Int colon = string.find_last(label, ":");
+    Int line = 0;
+    for (Int i = colon + 1; is_digit(__at(label, i)); i++) { line = line * 10 + __at(label, i) - 48; }
+    String file = string.replace(__sub(label, 0, colon), "/", "\\");
+    file = __sub(file, __len(dir_of(file)), __len(file));
+    if (line <= 0 || colon < 0) { return; }
+    for (Int m = 0; m < NMODS; m++) {
+        if (m == A_MOD || std_name(m) || MODS[m].pkg != 0) { continue; }
+        if (!string.ends_with(cat2("\\", MOD_PATH[m]), cat2("\\", __sub(file, string.find_last(file, " ") + 1, __len(file))))) { continue; }
+        for (Int t = MODS[m].first; t < MODS[m].last; t++) {
+            if ((tk_line(t) & 4294967295) != line || !text_is(t, name) || is_module(sym_of(t)) || decl_token(sym_of(t)) != t) { continue; }
+            Int a = first_token(t);
+            if (tk_kind(a) == K_priv || tk_kind(a) == K_prot) { swap_token(a, "pub"); }
+            else { edit_at(tk_start(a), tk_start(a), "pub "); }
+            offer_in(m, string.concat(cat3("Make ", named(name), " public in "), module_name(m)), "quickfix");
+            return;
+        }
+    }
+}
+
+process fix_cases(Int t) {
+    if (tk_kind(t) != K_switch) { return; }
+    Int open = t + 1;
+    if (tk_kind(open) != T_LPAREN || closing(open) < 0) { return; }
+    open = closing(open) + 1;
+    if (tk_kind(open) != T_LBRACE) { return; }
+    Int end = closing(open);
+    Int s = switch_enum(open + 1, MODS[A_MOD].first);
+    if (s < 0 || end < 0) { return; }
+    String src = MODS[A_MOD].src;
+    String in = indent_of(src, tk_start(t));
+    String text = "";
+    for (Int i = 0; i < STRUCTS[s].count; i++) {
+        String name = symbol_name(sy(SY_FIELD, STRUCTS[s].first + i));
+        Bool there = false;
+        Bool label = false;
+        for (Int k = open; k < end; k++) {
+            if (tk_kind(k) == K_case) { label = true; }
+            if (tk_kind(k) == T_COLON) { label = false; }
+            if (label && text_is(k, name) && tk_kind(k + 1) != T_DOT) { there = true; }
+        }
+        if (there) { continue; }
+        if (tk_line(open) == tk_line(end)) { text = string.concat(text, cat3("case ", name, ": ")); }
+        else { text = string.concat(text, string.concat(cat3("\n", in, "    case "), cat2(name, ":"))); }
+    }
+    if (text == "") { return; }
+    Int at = tk_end(end - 1);
+    if (tk_line(open) == tk_line(end)) { at = tk_start(end); }
+    edit_at(at, at, text);
+    offer("Add the missing cases");
+}
+
+process fix_main() {
+    String src = MODS[A_MOD].src;
+    Int end = __len(src);
+    String text = "process main() {\n    \n}\n";
+    if (string.trim(src) != "") { text = cat2("\n", text); }
+    if (end > 0 && __at(src, end - 1) != 10) { text = cat2("\n", text); }
+    edit_at(end, end, text);
+    offer("Add process main()");
+}
+
+// does the name at token t mean something, so that a mistake is behind it?
+process is_known(Int t) -> Bool {
+    if (tk_kind(t) != T_IDENT || sym_of(t) != 0 || text_is(t, "io") || text_is(t, "std")) { return true; }
+    for (Int i = MODS[A_MOD].imports; i != 0; i = IMPS[i].next) { if (NAMES[IMPS[i].ns] == token_text(t)) { return true; } }
+    return type_at(A_MOD, t) >= 0;
+}
+
+// what can be done about message d, which is on token t
+process fix_diagnostic(Int d, Int t) {
+    Int code = DIAGS[d].code;
+    String label = DIAGS[d].label;
+    if (code == 106) { fix_main(); return; }
+    if (t < 0) { return; }
+    Int line = tk_line(t);
+    Int first = first_on_line(t);
+    if (code == -1) { fix_unused(t); return; }
+    if (code == 128) { fix_private(label); return; }
+    if (code == 131) { fix_cases(t); return; }
+    // a line that has no end
+    if (code == 100 && label == "expected ';'" && t > MODS[A_MOD].first && tk_line(t - 1) != line) { fix_sign(label, t); }
+    Int had = NFOUND;
+    if (code == 100 || code == 300 || code == 102 || code == 103 || code == 111 || code == 101) { fix_habits(first, line); }
+    if (code == 102 || code == 103 || code == 111 || code == 100 || code == 132) { fix_imports(first, line); }
+    if (NFOUND > had) { return; }
+    if (code == 100) {
+        if (label == "expected an identifier" || label == "expected a function name") { fix_reserved(t); }
+        fix_sign(label, t);
+    }
+    if (code == 111) { fix_type(t); }
+    if (code == 102 || code == 103) {
+        // `string.trm`: the message is at `string`
+        Int e = t;
+        while (is_known(e) && tk_kind(e + 1) == T_DOT && tk_kind(e + 2) == T_IDENT) { e += 2; }
+        fix_name(e, SY_FN);
+    }
+    if (code == 112) {
+        Int e = t;
+        while (is_known(e) && tk_kind(e + 1) == T_DOT && tk_kind(e + 2) == T_IDENT) { e += 2; }
+        fix_name(e, SY_FIELD);
+    }
+}
+
+// ---------------------------------------------------------------- `#use` lines ---
+// does module m name anything of module `to`, which it imports?
+process import_used(Int m, Int to) -> Bool {
+    for (Int t = MODS[m].first; t < MODS[m].last - 1; t++) {
+        if (in_import(t)) { continue; }
+        Int s = sym_of(t);
+        if (s == 0) { continue; }
+        if (is_module(s)) { if (sy_index(s) == to) { return true; } continue; }
+        // std.io.println is written with the import only
+        if (sy_kind(s) == SY_PRINT) { if (std_name(to) && module_name(to) == "std.io" && t > MODS[m].first + 3 && text_is(t - 4, "std")) { return true; } continue; }
+        if (tk_mod(decl_token(s)) == to) { return true; }
+    }
+    return false;
+}
+
+const Int MAX_USES = 256;
+global String[256] USES;            // the lines, sorted
+global Int NUSES = 0;
+process use_rank(String s) -> Int {
+    if (string.starts_with(s, "#use std")) { return 0; }
+    if (string.starts_with(s, "#use \"")) { return 2; }
+    return 1;
+}
+process use_before(String a, String b) -> Bool {
+    if (use_rank(a) != use_rank(b)) { return use_rank(a) < use_rank(b); }
+    return string.compare(a, b) < 0;
+}
+
+// sorts the `#use` lines the file starts with, and takes out what nothing uses
+process organize_imports() {
+    String src = MODS[A_MOD].src;
+    NUSES = 0;
+    Int t = MODS[A_MOD].first;
+    Int from = tk_start(t);
+    Int to = from;
+    while (in_mod(t) && tk_kind(t) == T_HASH && in_import(t + 1)) {
+        Int e = t + 1;
+        while (in_mod(e) && tk_line(e) == tk_line(t)) { e += 1; }
+        // a comment or an empty line between two stays where it is: then nothing is touched
+        if (t > MODS[A_MOD].first && string.trim(__sub(src, to, tk_start(t) - to)) != "") { return; }
+        to = line_end(src, tk_start(t));
+        if (string.trim(__sub(src, tk_end(e - 1), to - tk_end(e - 1))) != "") { return; }
+        if (tk_kind(t + 1) != T_IDENT || NUSES == MAX_USES) { return; }
+        String line = cat2("#", __sub(src, tk_start(t + 1), tk_end(e - 1) - tk_start(t + 1)));
+        Int s = sym_of(t + 2);
+        t = e;
+        if (CLEAN && is_module(s) && !import_used(A_MOD, sy_index(s))) { continue; }
+        Bool twice = false;
+        for (Int k = 0; k < NUSES; k++) { twice = twice || USES[k] == line; }
+        if (twice) { continue; }
+        Int k = NUSES;
+        while (k > 0 && use_before(line, USES[k - 1])) { USES[k] = USES[k - 1]; k -= 1; }
+        USES[k] = line;
+        NUSES += 1;
+    }
+    if (to == from) { return; }
+    String text = "";
+    for (Int k = 0; k < NUSES; k++) { if (k > 0) { text = cat2(text, "\n"); } text = cat2(text, USES[k]); }
+    if (NUSES == 0) { while (__at(src, to) == 13 || __at(src, to) == 10) { to += 1; } }
+    if (text == string.replace(__sub(src, from, to - from), "\r", "")) { return; }
+    edit_at(from, to, text);
+    offer_in(A_MOD, "Organize imports", "source.organizeImports");
+}
+
+// --------------------------------------------------------------- the request ---
+// does the client want actions of this kind? Without a list it wants all
+process wants(Int only, String kind) -> Bool {
+    if (JS[only].kind != J_ARRAY) { return true; }
+    for (Int k = JS[only].first; k != 0; k = JS[k].next) {
+        String s = j_text(k);
+        if (s == "" || s == kind || string.starts_with(kind, cat2(s, "."))) { return true; }
+    }
+    return false;
+}
+
+process do_actions(Int m, Int from, Int to, Int only) {
+    A_MOD = m;
+    A_MORE = false;
+    NA_SEEN = 0;
+    NFOUND = 0;
+    NEDITS = 0;
+    TOO_LONG = false;
+    answer();
+    out("[");
+    if (wants(only, "quickfix")) {
+        look_at(m);
+        Int a = line_index(from);
+        Int b = line_index(to);
+        // what is under the cursor comes first
+        for (Int round = 0; round < 2; round++) {
+            for (Int d = 0; d < NDIAGS; d++) {
+                if (DIAGS[d].at.line >> 32 != m) { continue; }
+                look_at(m);
+                Int line = (DIAGS[d].at.line & 4294967295) - 1;
+                if (line < a || line > b) { continue; }
+                Int at = line_begin(line) + DIAGS[d].at.col - 1;
+                Bool here = at <= to && at + DIAGS[d].at.span >= from;
+                if (here != (round == 0)) { continue; }
+                Int t = token_before(m, at);
+                // behind the last token of the line: the message is about what is missing
+                fix_diagnostic(d, t);
+            }
+        }
+    }
+    if (wants(only, "source.organizeImports")) { organize_imports(); }
+    out("]");
+    answer_end();
+}
