@@ -4,7 +4,7 @@ For people who have never written Asmora, or anything else.
 
 ## Get it
 
-You have a file `asmora-1.1.0-windows-x64.zip`. Everything is in it.
+You have a file `asmora-1.2.0-windows-x64.zip`. Everything is in it.
 
 1. Right-click it, *Extract All*.
 2. In the folder `Asmora` that this makes, double-click `install.cmd`. It installs for you
@@ -15,7 +15,7 @@ You have a file `asmora-1.1.0-windows-x64.zip`. Everything is in it.
 asmora --version
 ```
 
-It answers `asmora 1.1.0` and some more. If it does not, or if you do not want to install
+It answers `asmora 1.2.0` and some more. If it does not, or if you do not want to install
 anything: `INSTALLATION.md`.
 
 ## The first program

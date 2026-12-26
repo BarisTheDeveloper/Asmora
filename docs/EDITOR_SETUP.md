@@ -6,7 +6,7 @@ You need VS Code 1.75 or newer and Asmora installed as in `INSTALLATION.md`, so 
 `bin` is in `PATH`. The extension is in the folder `editors` of Asmora:
 
 ```powershell
-code --install-extension "$env:LOCALAPPDATA\Programs\Asmora\editors\asmora-language-1.1.0.vsix"
+code --install-extension "$env:LOCALAPPDATA\Programs\Asmora\editors\asmora-language-1.2.0.vsix"
 ```
 
 If `code` is not found, in VS Code: Extensions, `...`, *Install from VSIX...*. Start VS Code
@@ -33,7 +33,7 @@ bash tools/build_lsp.sh             # build/self/asmora-lsp.exe
 node tools/package_vscode.js
 ```
 ```powershell
-code --install-extension build\asmora-language-1.1.0.vsix
+code --install-extension build\asmora-language-1.2.0.vsix
 ```
 
 If `code` is not found, in VS Code: Extensions, `...`, *Install from VSIX...*.

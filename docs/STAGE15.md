@@ -266,12 +266,12 @@ in 8 ms. The ZIP file has 1.17 MB.
 * The programs are not signed, so Windows may warn about the download.
 * No `.pdb` with our linker, so a debugger shows no source lines.
 
-## After 1.1.0: smaller programs
+## 1.2.0: smaller programs
 
 A program has only the functions of the runtime that it can reach. How: `docs/LINKER.md`, "Why
 programs are small". In bytes, both made by `asmorac build` with our linker:
 
-| | 1.1.0 | now |
+| | 1.1.0 | 1.2.0 |
 |---|---:|---:|
 | `examples/beginner/01_hello` | 19 456 | 4 608 |
 | `07_loops` | 20 480 | 7 680 |
@@ -281,7 +281,7 @@ programs are small". In bytes, both made by `asmorac build` with our linker:
 | the linker (made by Microsoft's) | 71 168 | 64 512 |
 | the self-hosted compiler (also) | 703 488 | 700 928 |
 
-## After 1.1.0: constants as array lengths
+## 1.2.0: constants as array lengths
 
 `Bool[HEIGHT][WIDTH] cells;` with `const Int HEIGHT = 40;`: section 3b of the language
 specification. Types are read before the checker knows any value, so both compilers note every
@@ -289,6 +289,11 @@ specification. Types are read before the checker knows any value, so both compil
 (`declare_const`), and look a length up there (`mod_length` in `compiler/module.asm`, `length_at`
 in `selfhost/25_modules.asmo`). The parser knows no scopes: a local variable of that name is found
 by going back over the tokens of the function (`local_named`). Later passes see a number, as before.
+
+## 1.2.0: files that are still written
+
+`fs.read_file` and `fs.open_read` read a file that another program has open for writing, a log for
+example, and `sys.capture` gives the output also when something the command started still writes it.
 
 ## Outside
 

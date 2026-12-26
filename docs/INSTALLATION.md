@@ -11,7 +11,7 @@ Get `asmora-VERSION-windows-x64.zip` and `SHA256SUMS.txt` from
 this number with the one in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash asmora-1.1.0-windows-x64.zip
+Get-FileHash asmora-1.2.0-windows-x64.zip
 ```
 
 Right-click the ZIP file, *Extract All*. That makes a folder `Asmora`. Extract it completely:

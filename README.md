@@ -31,7 +31,7 @@ Then read `docs/BEGINNER_GUIDE.md`, `docs/INSTALLATION.md` and the programs in
 
 ## Status
 
-Version 1.1.0. The language, the self-hosted compiler, modules,
+Version 1.2.0. The language, the self-hosted compiler, modules,
 projects, packages, the language server, the everyday conveniences and the standalone download of
 Stage 15 (`docs/STAGE15.md`) are done. Programs written for 1.0 are meant to keep working with
 every 1.x.
