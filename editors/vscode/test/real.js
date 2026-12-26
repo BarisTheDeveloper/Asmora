@@ -147,7 +147,7 @@ async function launch() {
   const sh = (line) => { const r = spawnSync(`"${cli}" ${own} ${line}`, { shell: true, encoding: 'utf8', env, timeout: 60000 }); return r.stdout + r.stderr; };
   const said = sh(`--install-extension "${vsix}"`);
   const list = sh('--list-extensions --show-versions');
-  ok('installs', /astra-lang\.astra-language@0\.14\.0/.test(list), said + list);
+  ok('installs', list.includes(`astra-lang.astra-language@${JSON.parse(fs.readFileSync(path.join(EXT, 'package.json'), 'utf8')).version}`), said + list);
   process.stdout.write(text);
   const bad = (text.match(/^FAIL/gm) || []).length;
   console.log(`passed: ${(text.match(/^ok /gm) || []).length}   failed: ${bad}`);
