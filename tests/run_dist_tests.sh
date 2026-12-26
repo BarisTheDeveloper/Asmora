@@ -38,6 +38,7 @@ check link_nasm_compiler env MSYS2_ARG_CONV_EXCL='*' "$L" /NOLOGO /SUBSYSTEM:CON
   echo "section .text"; echo "go: sub rsp, 40"; echo "xor ecx, ecx"; echo "call ExitProcess"; } > "$W/names.asm"
 tools/nasm/nasm.exe -f win64 -o "$W/names.obj" "$W/names.asm" || fail "assembling names"
 check windows_functions bash -c "[ \$(wc -l < '$W/names') -gt 50 ] && MSYS2_ARG_CONV_EXCL='*' '$L' /NOLOGO /ENTRY:go '$W/names.obj' /OUT:'$W/names.exe' && '$W/names.exe'"
+check runtime_functions build/self/asmorac.exe run tests/check_runtime.asmo
 check nasm_compiler_runs "$W/b/Asmora/bin/seed.exe" --version
 export DIST_ZIP DIST_WORK DIST_GIT
 DIST_ZIP=$(cygpath -w "$(ls "$PWD/$W"/a/asmora-*.zip)"); DIST_WORK=$(cygpath -w "$PWD/$W/work – 世界"); 

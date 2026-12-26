@@ -27,7 +27,9 @@ for m in $MODULES; do
 done
 
 # Runtime object is required by every program the compiler produces.
-"$NASM" -f win64 -I runtime/ -g -w-label-redef-late -o "$ROOT/runtime/runtime.obj" "$ROOT/runtime/runtime.asm"
+# Without -g: NASM 3.02 crashes when it writes line numbers for many sections out of several
+# files, and the object that is committed must not hold the path of this folder.
+"$NASM" --reproducible -f win64 -I runtime/ -w-label-redef-late -o runtime/runtime.obj runtime/runtime.asm
 
 RSP="$OBJ/link.rsp"
 {

@@ -9,6 +9,17 @@
 ;    else (a file, a pipe) gets the bytes as they are.
 ; ============================================================================
 
+; FUNC name -- starts a function. Each is a section of its own that the linker may leave
+; out (a COMDAT): a program gets only what it reaches from asmora_entry. So no function may
+; run on into the next one; a second name of the same place is an ordinary label in it.
+; (The compiler in NASM has its own FUNC: it needs all of this file.)
+%ifnmacro FUNC 1
+%macro FUNC 1
+section .text$%1 code align=1 comdat=1:%1
+%1:
+%endmacro
+%endif
+
 ; the resource section: type 24 (manifest) / name 1 / language / the text
 section .rsrc$01 rdata align=8
 uc_res:         dd 0, 0, 0
@@ -36,7 +47,6 @@ uc_kind:        resd 2                  ; 0: not looked at, 1: a file or pipe, 2
 uc_nheld:       resd 2                  ; bytes of a character that has not ended yet
 uc_held:        resd 2
 
-section .text
 extern GetStdHandle
 extern WriteFile
 extern GetConsoleMode
@@ -46,7 +56,7 @@ extern WriteConsoleW
 ; ---------------------------------------------------------------------------
 ; uc_write(ecx = 0 output / 1 error, rdx = ptr, r8 = length) -> eax = 1 when written
 ; ---------------------------------------------------------------------------
-uc_write:
+FUNC uc_write
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -204,12 +214,11 @@ uc_path_turn:   resd 1
 uc_path_in:     resw 32768              ; the A function for the full path stops at 259 too
 uc_path_full:   resw 32768
 
-section .text
 extern GetFullPathNameW
 extern WideCharToMultiByte
 ; uc_full(rcx = path, rdx = UC_PATH_MAX bytes) -> eax = characters of the full path that is
 ; there now, 0: none
-uc_full:
+FUNC uc_full
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -257,7 +266,7 @@ uc_full:
         pop     rbp
         ret
 
-uc_path:
+FUNC uc_path
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -300,7 +309,7 @@ uc_path:
         ret
 
 ; uc_winpath(rcx = path) -> rcx = uc_path of it; the other argument registers stay
-uc_winpath:
+FUNC uc_winpath
         push    rdx
         push    r8
         push    r9

@@ -266,6 +266,21 @@ in 8 ms. The ZIP file has 1.17 MB.
 * The programs are not signed, so Windows may warn about the download.
 * No `.pdb` with our linker, so a debugger shows no source lines.
 
+## After 1.1.0: smaller programs
+
+A program has only the functions of the runtime that it can reach. How: `docs/LINKER.md`, "Why
+programs are small". In bytes, both made by `asmorac build` with our linker:
+
+| | 1.1.0 | now |
+|---|---:|---:|
+| `examples/beginner/01_hello` | 19 456 | 4 608 |
+| `07_loops` | 20 480 | 7 680 |
+| `12_structs` | 19 968 | 8 192 |
+| `14_files` | 22 528 | 12 288 |
+| `10_lists` | 26 112 | 14 336 |
+| the linker (made by Microsoft's) | 71 168 | 64 512 |
+| the self-hosted compiler (also) | 703 488 | 700 928 |
+
 ## Outside
 
 Not part of it: classes, async, a debugger, other systems than Windows x64, updates by itself, a

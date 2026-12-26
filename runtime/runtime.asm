@@ -100,16 +100,16 @@ c_round6:     dq 0.0000005
 
 section .bss
 rt_stderr:    resq 1
-rt_target:    resq 1                    ; 1 = stdout, 2 = stderr
+rt_target:    resq 1                    ; 1 = stdout, 2 = stderr, 3 = the builder HS_FMT
+rt_sink:      resq 1                    ; 0, or hs_sink
 rt_itoa_buf:  resb 32
 rt_guarantee: resd 1
 
-section .text
 
 ; ---------------------------------------------------------------------------
 ; asmora_rt_init -- cache the stderr handle, for the overflow handler.
 ; ---------------------------------------------------------------------------
-asmora_rt_init:
+FUNC asmora_rt_init
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -123,7 +123,7 @@ asmora_rt_init:
 ; ---------------------------------------------------------------------------
 ; asmora_entry -- PE entry point.  Calls asmora_main, exits with its code.
 ; ---------------------------------------------------------------------------
-asmora_entry:
+FUNC asmora_entry
         cld                               ; DF must be clear for every rep movs/stos
         mov     rbp, rsp
         and     rsp, -16
@@ -146,7 +146,7 @@ asmora_entry:
 ; stack (two direct kernel32 calls).  A first look at a part of the shadow of the
 ; heap: hp_fault provides it.  Anything else: continue the search.
 ; ---------------------------------------------------------------------------
-asmora_veh:
+FUNC asmora_veh
         mov     rax, [rcx]                ; EXCEPTION_RECORD*
         cmp     dword [rax], 0xC00000FD
         jne     .other
@@ -190,7 +190,7 @@ asmora_veh:
 ; order, so the guard page is hit one page at a time.  Clobbers only rax,
 ; r11 and flags; rsp is unchanged.
 ; ---------------------------------------------------------------------------
-asmora_chkstk:
+FUNC asmora_chkstk
         mov     eax, eax
         mov     r11, rsp
 .page:
@@ -208,7 +208,10 @@ asmora_chkstk:
 ; ---------------------------------------------------------------------------
 ; asmora_print_str(rcx = ptr, rdx = len)
 ; ---------------------------------------------------------------------------
-asmora_print_str:
+FUNC asmora_print_str
+        cmp     qword [rt_sink], 0
+        jne     .sink
+.stream:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 96
@@ -216,10 +219,6 @@ asmora_print_str:
         mov     [rbp-16], rdx
         test    rdx, rdx
         jz      .done
-        cmp     qword [rt_target], 2
-        ja      .to_builder
-        cmp     qword [hs_capture], 0
-        jne     .captured
         mov     ecx, [rt_target]
         dec     ecx
         mov     rdx, [rbp-8]
@@ -228,26 +227,27 @@ asmora_print_str:
 .done:
         leave
         ret
-.to_builder:                              ; __fmt_float
-        mov     r8, rdx
-        mov     rdx, rcx
-        mov     ecx, HS_FMT
-        call    hs_append
-        leave
-        ret
-.captured:                                ; __capture
-        mov     r8, rdx
-        mov     rdx, rcx
-        mov     rcx, [hs_capture]
-        dec     rcx
-        call    hs_append
-        leave
-        ret
+.sink:
+        jmp     [rt_sink]
+
+; hs_sink(rcx = ptr, rdx = len) -- what is printed once __fmt_float or __capture has been
+; called: they put its address into rt_sink. A program without them has no string builders.
+FUNC hs_sink
+        mov     r8d, HS_FMT
+        cmp     qword [rt_target], 2
+        ja      .builder                  ; __fmt_float
+        mov     r8, [hs_capture]
+        dec     r8
+        js      asmora_print_str.stream
+.builder:
+        xchg    rcx, r8
+        xchg    rdx, r8
+        jmp     hs_append
 
 ; ---------------------------------------------------------------------------
 ; asmora_print_int(rcx = signed 64-bit)
 ; ---------------------------------------------------------------------------
-asmora_print_int:
+FUNC asmora_print_int
         push    rbp
         mov     rbp, rsp
         sub     rsp, 64
@@ -287,7 +287,7 @@ asmora_print_int:
 ; ---------------------------------------------------------------------------
 ; asmora_print_bool(rcx = 0/1)
 ; ---------------------------------------------------------------------------
-asmora_print_bool:
+FUNC asmora_print_bool
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -308,7 +308,7 @@ asmora_print_bool:
 ; ---------------------------------------------------------------------------
 ; asmora_print_char(rcx = byte)
 ; ---------------------------------------------------------------------------
-asmora_print_char:
+FUNC asmora_print_char
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -322,7 +322,7 @@ asmora_print_char:
 ; ---------------------------------------------------------------------------
 ; asmora_print_nl()
 ; ---------------------------------------------------------------------------
-asmora_print_nl:
+FUNC asmora_print_nl
         push    rbp
         mov     rbp, rsp
         sub     rsp, 32
@@ -338,7 +338,7 @@ asmora_print_nl:
 ;   |x| in [1e-4, 1e15) -> fixed notation, 6 fractional digits, zeros trimmed
 ;   otherwise           -> <mantissa>e<+/-exp>
 ; ---------------------------------------------------------------------------
-asmora_print_float:
+FUNC asmora_print_float
         push    rbp
         mov     rbp, rsp
         sub     rsp, 192
@@ -523,13 +523,13 @@ asmora_print_float:
 ; ---------------------------------------------------------------------------
 ; asmora_flush() -- stdout is unbuffered.
 ; ---------------------------------------------------------------------------
-asmora_flush:
+FUNC asmora_flush
         ret
 
 ; ---------------------------------------------------------------------------
 ; asmora_str_eq(rcx = a, rdx = alen, r8 = b, r9 = blen) -> rax = 1/0
 ; ---------------------------------------------------------------------------
-asmora_str_eq:
+FUNC asmora_str_eq
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -561,7 +561,7 @@ asmora_str_eq:
 ; ---------------------------------------------------------------------------
 ; asmora_alloc(rcx = bytes) -> rax (16-byte aligned, zeroed, or 0)
 ; ---------------------------------------------------------------------------
-asmora_alloc:
+FUNC asmora_alloc
         push    rbp
         mov     rbp, rsp
         sub     rsp, 64
@@ -583,7 +583,7 @@ asmora_alloc:
 ; ---------------------------------------------------------------------------
 ; asmora_free(rcx = pointer)
 ; ---------------------------------------------------------------------------
-asmora_free:
+FUNC asmora_free
         push    rbp
         mov     rbp, rsp
         sub     rsp, 64
@@ -602,7 +602,7 @@ asmora_free:
 ; ---------------------------------------------------------------------------
 ; asmora_set_target(rcx = 1 stdout / 2 stderr)
 ; ---------------------------------------------------------------------------
-asmora_set_target:
+FUNC asmora_set_target
         mov     [rt_target], rcx
         ret
 
@@ -610,7 +610,7 @@ asmora_set_target:
 ; asmora_div_zero() -- integer division by zero: message on stderr, exit 101.
 ; Never returns.
 ; ---------------------------------------------------------------------------
-asmora_bounds_fail:
+FUNC asmora_bounds_fail
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -618,7 +618,7 @@ asmora_bounds_fail:
         lea     rsi, [rel rt_bounds]
         jmp     rt_fatal
 
-asmora_shift_range:
+FUNC asmora_shift_range
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -627,7 +627,7 @@ asmora_shift_range:
         jmp     rt_fatal
 
 ; generated code comes here with `jo`, not with a call
-asmora_overflow:
+FUNC asmora_overflow
         and     rsp, -16
         sub     rsp, 8
         push    rbp
@@ -637,7 +637,7 @@ asmora_overflow:
         lea     rsi, [rel rt_overflow]
         jmp     rt_fatal
 
-asmora_div_zero:
+FUNC asmora_div_zero
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -659,7 +659,7 @@ rt_fatal:
 ; ---------------------------------------------------------------------------
 ; asmora_panic() -- unrecoverable runtime error (no unwinding in stage 1).
 ; ---------------------------------------------------------------------------
-asmora_panic:
+FUNC asmora_panic
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -675,14 +675,14 @@ asmora_panic:
 ; ---------------------------------------------------------------------------
 ; asmora_null_deref() -- never returns.
 ; ---------------------------------------------------------------------------
-asmora_null_deref:
+FUNC asmora_null_deref
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
         lea     rsi, [rel rt_nullptr]
         jmp     rt_die
 
-rt_heap_oom:
+FUNC rt_heap_oom
         lea     rsi, [rel rt_oom]
 ; rsi = message; rsp must be 16-byte aligned with 32 bytes of shadow space
 rt_die:
@@ -690,7 +690,7 @@ rt_die:
         jmp     rt_fatal
 
 ; rt_zalloc(rcx = bytes) -> rax = zeroed block, or 0
-rt_zalloc:
+FUNC rt_zalloc
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -844,8 +844,10 @@ hs_wlimit:      resq 1                  ; __write_limit for the next __run_to, 0
 hs_parsed:      resq 1
 hs_capture:     resq 1                  ; 1 + the builder that gets the output, 0: none
 hs_catch:       resq 1                  ; so many __catch wait for an error
+hs_back_at:     resq 1                  ; 0, or hs_back
 hs_jump:        resb 240*HS_NCATCH      ; their registers
 hs_arena:       resq 1                  ; the arena new Strings go to
+hs_arena_at:    resq 1                  ; 0, or hs_arena_new
 hs_ar_block:    resq HS_NARENA          ; its newest block
 hs_ar_used:     resq HS_NARENA
 hs_sb_ptr:      resq HS_NSB
@@ -870,14 +872,13 @@ section .rtbuf bss align=16             ; large, and never with pointers in them
 hs_long:        resb UC_PATH_MAX        ; a path from Windows
 hs_wide:        resw UC_PATH_MAX/3 + 1
 
-section .text
 
 ; hs_new(rcx = length) -> rax = a String of that length, bytes zero
-hs_new:
+FUNC hs_new
         mov     edx, HS_TEXT
 .any:
         cmp     qword [hs_arena], 0
-        jne     hs_arena_new
+        jne     .arena
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -889,13 +890,15 @@ hs_new:
         mov     byte [rax+rcx+8], 0
         leave
         ret
+.arena:
+        jmp     [hs_arena_at]
 ; the same for a caller that writes every byte: they need not be 0 before
-hs_new_full:
+FUNC hs_new_full
         mov     edx, HS_TEXT | HN_FULL
         jmp     hs_new.any
 
 ; hs_make(rcx = bytes, rdx = length) -> rax = String copy
-hs_make:
+FUNC hs_make
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -930,7 +933,7 @@ hs_make:
 
 ; hs_cstr(rcx = String or null) -> rax = a NUL-terminated copy of its bytes
 ; (a literal carries no terminator)
-hs_cstr:
+FUNC hs_cstr
         push    rbp
         mov     rbp, rsp
         sub     rsp, 32
@@ -946,7 +949,7 @@ hs_cstr:
         ret
 
 ; hs_path(rcx = String or null) -> rax = the same, a path to give to Windows
-hs_path:
+FUNC hs_path
         sub     rsp, 40
         call    hs_cstr
         mov     rcx, rax
@@ -955,7 +958,7 @@ hs_path:
 
 ; hs_command(rcx = String) -> rax = a NUL-terminated command line; rdx = 0, or the program
 ; when its full path is too long for a command line: CreateProcess takes it by itself
-hs_command:
+FUNC hs_command
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -1025,7 +1028,7 @@ hs_command:
 ; split the command line as Windows programs do: spaces separate, double quotes group;
 ; of backslashes in front of a quote two mean one, and one left over makes the quote
 ; literal. Elsewhere a backslash is a backslash.
-hs_parse:
+FUNC hs_parse
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -1130,14 +1133,14 @@ hs_parse:
         pop     rbp
         ret
 
-asmora_fn___argc:
+FUNC asmora_fn___argc
         sub     rsp, 40
         call    hs_parse
         mov     rax, [hs_argc]
         add     rsp, 40
         ret
 
-asmora_fn___argv:                        ; (i) -> String
+FUNC asmora_fn___argv                        ; (i) -> String
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -1153,7 +1156,7 @@ asmora_fn___argv:                        ; (i) -> String
         leave
         ret
 
-asmora_fn___args_after:                  ; (i) -> the command line after argument i, as typed
+FUNC asmora_fn___args_after                  ; (i) -> the command line after argument i, as typed
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -1177,11 +1180,11 @@ asmora_fn___args_after:                  ; (i) -> the command line after argumen
         leave
         ret
 
-asmora_fn___ok:                          ; () -> Bool: did the last file call work
+FUNC asmora_fn___ok                          ; () -> Bool: did the last file call work
         mov     rax, [hs_ok]
         ret
 
-asmora_fn___read:                        ; (path) -> String
+FUNC asmora_fn___read                        ; (path) -> String
         push    rbp
         mov     rbp, rsp
         sub     rsp, 112
@@ -1238,7 +1241,7 @@ asmora_fn___read:                        ; (path) -> String
         leave
         ret
 
-asmora_fn___write:                       ; (path, data) -> Bool
+FUNC asmora_fn___write                       ; (path, data) -> Bool
         push    rbp
         mov     rbp, rsp
         sub     rsp, 112
@@ -1285,7 +1288,7 @@ asmora_fn___write:                       ; (path, data) -> Bool
         leave
         ret
 
-asmora_fn___len:                         ; (s) -> Int
+FUNC asmora_fn___len                         ; (s) -> Int
         xor     eax, eax
         test    rcx, rcx
         jz      .done
@@ -1293,7 +1296,7 @@ asmora_fn___len:                         ; (s) -> Int
 .done:
         ret
 
-asmora_fn___at:                          ; (s, i) -> byte, or -1 outside s
+FUNC asmora_fn___at                          ; (s, i) -> byte, or -1 outside s
         mov     rax, -1
         test    rcx, rcx
         jz      .done
@@ -1303,7 +1306,7 @@ asmora_fn___at:                          ; (s, i) -> byte, or -1 outside s
 .done:
         ret
 
-asmora_fn___sub:                         ; (s, start, n) -> String, clamped to s
+FUNC asmora_fn___sub                         ; (s, start, n) -> String, clamped to s
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -1336,7 +1339,7 @@ asmora_fn___sub:                         ; (s, start, n) -> String, clamped to s
         ret
 
 ; ---- string builders: handles 0 .. HS_NSB-1; a bad handle ends the program
-asmora_fn___sb_reset:                    ; (h)
+FUNC asmora_fn___sb_reset                    ; (h)
         cmp     rcx, HS_NSB
         jae     hs_bad_sb
         lea     rax, [hs_sb_len]
@@ -1344,12 +1347,12 @@ asmora_fn___sb_reset:                    ; (h)
         xor     eax, eax
         ret
 
-hs_bad_sb:
+FUNC hs_bad_sb
         sub     rsp, 40
         jmp     asmora_bounds_fail
 
 ; hs_reserve(rcx = handle, rdx = bytes to add) -> rax = where they go
-hs_reserve:
+FUNC hs_reserve
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -1420,7 +1423,7 @@ hs_reserve:
         pop     rbp
         ret
 
-asmora_fn___sb_putc:                     ; (h, byte)
+FUNC asmora_fn___sb_putc                     ; (h, byte)
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -1434,7 +1437,7 @@ asmora_fn___sb_putc:                     ; (h, byte)
         ret
 
 ; hs_append(rcx = handle, rdx = bytes, r8 = count)
-hs_append:
+FUNC hs_append
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -1456,7 +1459,7 @@ hs_append:
         leave
         ret
 
-asmora_fn___sb_puts:                     ; (h, s)
+FUNC asmora_fn___sb_puts                     ; (h, s)
         test    rdx, rdx
         jz      .empty
         mov     r8, [rdx]
@@ -1466,7 +1469,7 @@ asmora_fn___sb_puts:                     ; (h, s)
         xor     r8d, r8d
         jmp     hs_append
 
-asmora_fn___sb_puti:                     ; (h, v) in decimal
+FUNC asmora_fn___sb_puti                     ; (h, v) in decimal
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -1501,14 +1504,14 @@ asmora_fn___sb_puti:                     ; (h, v) in decimal
         leave
         ret
 
-asmora_fn___sb_len:                      ; (h) -> Int
+FUNC asmora_fn___sb_len                      ; (h) -> Int
         cmp     rcx, HS_NSB
         jae     hs_bad_sb
         lea     rax, [hs_sb_len]
         mov     rax, [rax+rcx*8]
         ret
 
-asmora_fn___sb_str:                      ; (h) -> String copy of the contents
+FUNC asmora_fn___sb_str                      ; (h) -> String copy of the contents
         cmp     rcx, HS_NSB
         jae     hs_bad_sb
         lea     rax, [hs_sb_len]
@@ -1517,7 +1520,7 @@ asmora_fn___sb_str:                      ; (h) -> String copy of the contents
         mov     rcx, [rax+rcx*8]
         jmp     hs_make
 
-asmora_fn___run:                         ; (command line) -> exit code, -1: not started
+FUNC asmora_fn___run                         ; (command line) -> exit code, -1: not started
         push    rbp
         mov     rbp, rsp
         sub     rsp, 320
@@ -1572,7 +1575,7 @@ asmora_fn___run:                         ; (command line) -> exit code, -1: not 
         leave
         ret
 
-asmora_fn___exit:                        ; (code)
+FUNC asmora_fn___exit                        ; (code)
 ; end with exit code ecx, or go back to __catch when there is one
 hs_leave:
         cmp     qword [hs_catch], 0
@@ -1581,6 +1584,10 @@ hs_leave:
         sub     rsp, 32
         call    ExitProcess
 .back:
+        jmp     [hs_back_at]
+
+; back to __catch, which put the address of this into hs_back_at
+FUNC hs_back
         lea     eax, [rcx+1]
         dec     qword [hs_catch]
         imul    rdx, [hs_catch], 240
@@ -1613,7 +1620,7 @@ hs_leave:
 ; message, comes back to this place instead, once, with the result n + 1. The
 ; function that called __catch must still be running then: __uncatch before it ends.
 ; They nest, up to HS_NCATCH deep; an error goes to the innermost.
-asmora_fn___catch:
+FUNC asmora_fn___catch
         cmp     qword [hs_catch], HS_NCATCH
         jae     hs_bad_sb
         imul    rdx, [hs_catch], 240
@@ -1642,10 +1649,12 @@ asmora_fn___catch:
         movups  [rcx+208], xmm14
         movups  [rcx+224], xmm15
         inc     qword [hs_catch]
+        lea     rax, [hs_back]
+        mov     [hs_back_at], rax
         xor     eax, eax
         ret
 
-asmora_fn___uncatch:                     ; ()
+FUNC asmora_fn___uncatch                     ; ()
         cmp     qword [hs_catch], 0
         je      .none
         dec     qword [hs_catch]
@@ -1655,28 +1664,32 @@ asmora_fn___uncatch:                     ; ()
 
 ; (h) what io.print and its kin write, to either stream, goes to string builder h
 ; from now on; -1: to the streams again
-asmora_fn___capture:
+FUNC asmora_fn___capture
         inc     rcx
         mov     [hs_capture], rcx
+        lea     rax, [hs_sink]
+        mov     [rt_sink], rax
         xor     eax, eax
         ret
 
 ; (n) new Strings are made in arena n (1 to 7) from now on; 0: each by itself, for
 ; as long as the program runs
-asmora_fn___arena:
+FUNC asmora_fn___arena
         and     ecx, HS_NARENA-1
         mov     [hs_arena], rcx
+        lea     rax, [hs_arena_new]     ; a program that never calls this has no arenas
+        mov     [hs_arena_at], rax
         xor     eax, eax
         ret
 
-asmora_fn___arena_size:                  ; (n) -> bytes of the Strings in it
+FUNC asmora_fn___arena_size                  ; (n) -> bytes of the Strings in it
         and     ecx, HS_NARENA-1
         lea     rax, [hs_ar_used]
         mov     rax, [rax+rcx*8]
         ret
 
 ; (n) all Strings of arena n are gone; the first block of memory is kept
-asmora_fn___arena_reset:
+FUNC asmora_fn___arena_reset
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -1711,7 +1724,7 @@ asmora_fn___arena_reset:
 
 ; hs_arena_new(rcx = length) -> rax = a String of that length, bytes zero, in the
 ; current arena. A block: +0 the block before, +8 its size, +16 bytes used.
-hs_arena_new:
+FUNC hs_arena_new
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -1770,7 +1783,7 @@ hs_arena_new:
         ret
 
 ; (milliseconds) -> Bool: is there standard input, or its end? Waits that long.
-asmora_fn___stdin_wait:
+FUNC asmora_fn___stdin_wait
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -1818,7 +1831,7 @@ asmora_fn___stdin_wait:
 
 ; (n) -> the next n bytes of standard input, after what __read_line took; fewer, and
 ; __ok is false, at its end
-asmora_fn___stdin_read:
+FUNC asmora_fn___stdin_read
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -1898,7 +1911,7 @@ asmora_fn___stdin_read:
         pop     rbp
         ret
 
-asmora_fn___send:                        ; (s) -> Bool: written to standard output, also under __capture
+FUNC asmora_fn___send                        ; (s) -> Bool: written to standard output, also under __capture
         mov     eax, 1
         test    rcx, rcx
         jz      .out
@@ -1911,7 +1924,7 @@ asmora_fn___send:                        ; (s) -> Bool: written to standard outp
 
 ; (path) -> a number that changes when the file is written (from its time and size),
 ; 0: there is no such file
-asmora_fn___stamp:
+FUNC asmora_fn___stamp
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -1932,7 +1945,7 @@ asmora_fn___stamp:
         ret
 
 ; () -> the ANSI code page of Windows: what a program without a manifest opens files with
-asmora_fn___ansi_page:
+FUNC asmora_fn___ansi_page
         sub     rsp, 56
         mov     dword [rsp+40], 0
         mov     ecx, 0x800              ; LOCALE_SYSTEM_DEFAULT
@@ -1946,7 +1959,7 @@ asmora_fn___ansi_page:
 
 ; (s, code page, code page) -> s in the second one (0: that of file names here,
 ; 65001: UTF-8); __ok is false when it has something the other lacks
-asmora_fn___recode:
+FUNC asmora_fn___recode
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -2033,7 +2046,7 @@ asmora_fn___recode:
         pop     rbp
         ret
 
-asmora_fn___self:                        ; () -> path of this executable
+FUNC asmora_fn___self                        ; () -> path of this executable
         push    rbp
         mov     rbp, rsp
         sub     rsp, 32
@@ -2056,7 +2069,7 @@ asmora_fn___self:                        ; () -> path of this executable
         leave
         ret
 
-asmora_fn___mkdir:                       ; (path) -> Bool: the directory is there
+FUNC asmora_fn___mkdir                       ; (path) -> Bool: the directory is there
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -2078,7 +2091,7 @@ asmora_fn___mkdir:                       ; (path) -> Bool: the directory is ther
         leave
         ret
 
-asmora_fn___remove:                      ; (path) -> Bool: no such file remains
+FUNC asmora_fn___remove                      ; (path) -> Bool: no such file remains
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -2095,7 +2108,7 @@ asmora_fn___remove:                      ; (path) -> Bool: no such file remains
         ret
 
 ; hs_job_limit(rcx = job, edx = its only limits) -> eax = 0 when that failed
-hs_job_limit:
+FUNC hs_job_limit
         push    rbp
         mov     rbp, rsp
         sub     rsp, 208
@@ -2119,7 +2132,7 @@ hs_job_limit:
 ; limits) -> eax = 1 when the program runs, rdx = the job it is in, or 0. The job is
 ; there first and the program starts in it: there is no moment at which this program
 ; could be killed and leave the other one suspended or out of the job.
-hs_spawn:
+FUNC hs_spawn
         push    rbp
         mov     rbp, rsp
         sub     rsp, 448
@@ -2211,7 +2224,7 @@ hs_spawn:
 ; the programs it started wrote more than __write_limit allowed. Standard input is
 ; empty. "Stopped" includes the programs it started. All of them also end when this
 ; program is killed meanwhile: Windows ends what is in the job with its last handle.
-asmora_fn___run_to:
+FUNC asmora_fn___run_to
         push    rbp
         mov     rbp, rsp
         sub     rsp, 400
@@ -2356,7 +2369,7 @@ asmora_fn___run_to:
         call    CreateFileA
         add     rsp, 72
         ret
-hs_nul_open:                            ; an inheritable handle that reads nothing; rbp as above
+FUNC hs_nul_open                            ; an inheritable handle that reads nothing; rbp as above
         sub     rsp, 72
         mov     edx, 0x80000000
         mov     r8d, 3
@@ -2376,7 +2389,7 @@ hs_nul_open:                            ; an inheritable handle that reads nothi
 ; (command line, stdout file, stderr file) -> number, or -1: not started. Without the
 ; names it has the input and output of this program; with them its input is empty. An
 ; empty second name: stderr goes to the first file as well.
-asmora_fn___prog_start:
+FUNC asmora_fn___prog_start
         push    rbp
         mov     rbp, rsp
         sub     rsp, 304
@@ -2500,7 +2513,7 @@ asmora_fn___prog_start:
         ret
 
 ; hs_prog_of(rcx = number) -> rax = the slot, or -1 when the number is not known (any more)
-hs_prog_of:
+FUNC hs_prog_of
         mov     eax, ecx
         and     eax, HS_NPROC-1
         lea     rdx, [hs_prog_no]
@@ -2513,7 +2526,7 @@ hs_prog_of:
 .r:
         ret
 
-asmora_fn___prog_wait:                   ; (number, milliseconds, -1: for ever) -> Bool: it has ended
+FUNC asmora_fn___prog_wait                   ; (number, milliseconds, -1: for ever) -> Bool: it has ended
         push    rbp
         mov     rbp, rsp
         sub     rsp, 64
@@ -2558,7 +2571,7 @@ asmora_fn___prog_wait:                   ; (number, milliseconds, -1: for ever) 
         leave
         ret
 
-asmora_fn___prog_code:                   ; (number) -> exit code, or -1: runs, or not known
+FUNC asmora_fn___prog_code                   ; (number) -> exit code, or -1: runs, or not known
         call    hs_prog_of
         test    rax, rax
         js      .r
@@ -2573,7 +2586,7 @@ asmora_fn___prog_code:                   ; (number) -> exit code, or -1: runs, o
         mov     rax, -1
         ret
 
-asmora_fn___prog_id:                     ; (number) -> the number Windows has for it, or -1
+FUNC asmora_fn___prog_id                     ; (number) -> the number Windows has for it, or -1
         call    hs_prog_of
         test    rax, rax
         js      .r
@@ -2582,7 +2595,7 @@ asmora_fn___prog_id:                     ; (number) -> the number Windows has fo
 .r:
         ret
 
-asmora_fn___prog_stop:                   ; (number) ends it and what it started, with exit code 1
+FUNC asmora_fn___prog_stop                   ; (number) ends it and what it started, with exit code 1
         sub     rsp, 40
         call    hs_prog_of
         test    rax, rax
@@ -2606,20 +2619,20 @@ asmora_fn___prog_stop:                   ; (number) ends it and what it started,
         add     rsp, 40
         ret
 
-asmora_fn___my_id:                       ; () -> the number Windows has for this program
+FUNC asmora_fn___my_id                       ; () -> the number Windows has for this program
         sub     rsp, 40
         call    GetCurrentProcessId
         add     rsp, 40
         ret
 
-asmora_fn___cpus:                        ; () -> threads that can run at the same time
+FUNC asmora_fn___cpus                        ; () -> threads that can run at the same time
         sub     rsp, 40
         mov     ecx, 0xFFFF             ; ALL_PROCESSOR_GROUPS
         call    GetActiveProcessorCount
         add     rsp, 40
         ret
 
-asmora_fn___cwd:                         ; () -> the current folder
+FUNC asmora_fn___cwd                         ; () -> the current folder
         push    rbp
         mov     rbp, rsp
         sub     rsp, 32
@@ -2632,7 +2645,7 @@ asmora_fn___cwd:                         ; () -> the current folder
         leave
         ret
 
-asmora_fn___chdir:                       ; (path) -> Bool
+FUNC asmora_fn___chdir                       ; (path) -> Bool
         sub     rsp, 40
         call    hs_cstr
         mov     rcx, rax
@@ -2643,7 +2656,7 @@ asmora_fn___chdir:                       ; (path) -> Bool
         add     rsp, 40
         ret
 
-asmora_fn___rename:                      ; (from, to) -> Bool: replaces `to` in one step
+FUNC asmora_fn___rename                      ; (from, to) -> Bool: replaces `to` in one step
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -2664,7 +2677,7 @@ asmora_fn___rename:                      ; (from, to) -> Bool: replaces `to` in 
 
 ; (path, milliseconds) -> Bool: this process alone holds the lock file, which
 ; goes away with it. Up to four at a time; __unlock gives back the last one.
-asmora_fn___lock:
+FUNC asmora_fn___lock
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -2705,7 +2718,7 @@ asmora_fn___lock:
         leave
         ret
 
-asmora_fn___unlock:
+FUNC asmora_fn___unlock
         sub     rsp, 40
         mov     rcx, [hs_lock]
         test    rcx, rcx
@@ -2726,7 +2739,7 @@ asmora_fn___unlock:
 
 ; (directory) -> the names in it, a line feed after each; a directory's name ends
 ; in a backslash. In the order Windows gives. "" when it cannot be read.
-asmora_fn___list:
+FUNC asmora_fn___list
         push    rbp
         mov     rbp, rsp
         sub     rsp, 704
@@ -2822,7 +2835,7 @@ asmora_fn___list:
         leave
         ret
 
-asmora_fn___getenv:                      ; (name) -> its value; __ok is false without one
+FUNC asmora_fn___getenv                      ; (name) -> its value; __ok is false without one
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -2858,7 +2871,7 @@ asmora_fn___getenv:                      ; (name) -> its value; __ok is false wi
         leave
         ret
 
-asmora_fn___setenv:                      ; (name, value) for the programs started from here;
+FUNC asmora_fn___setenv                      ; (name, value) for the programs started from here;
         push    rbp                     ; "" removes the variable
         mov     rbp, rsp
         sub     rsp, 48
@@ -2876,7 +2889,7 @@ asmora_fn___setenv:                      ; (name, value) for the programs starte
         leave
         ret
 
-asmora_fn___attributes:                  ; (path) -> the Windows file attributes or -1
+FUNC asmora_fn___attributes                  ; (path) -> the Windows file attributes or -1
         sub     rsp, 40
         call    hs_path
         mov     rcx, rax
@@ -2885,7 +2898,7 @@ asmora_fn___attributes:                  ; (path) -> the Windows file attributes
         add     rsp, 40
         ret
 
-asmora_fn___unprotect:                   ; (path) a read-only file can be deleted after this
+FUNC asmora_fn___unprotect                   ; (path) a read-only file can be deleted after this
         sub     rsp, 40
         call    hs_path
         mov     rcx, rax
@@ -2895,25 +2908,25 @@ asmora_fn___unprotect:                   ; (path) a read-only file can be delete
         add     rsp, 40
         ret
 
-asmora_fn___write_limit:                 ; (bytes) that the next __run_to may write
+FUNC asmora_fn___write_limit                 ; (bytes) that the next __run_to may write
         mov     [hs_wlimit], rcx
         xor     eax, eax
         ret
 
-asmora_fn___ticks:                       ; () -> milliseconds since Windows started
+FUNC asmora_fn___ticks                       ; () -> milliseconds since Windows started
         sub     rsp, 40
         call    GetTickCount64
         add     rsp, 40
         ret
 
-asmora_fn___sleep:                       ; (milliseconds)
+FUNC asmora_fn___sleep                       ; (milliseconds)
         sub     rsp, 40
         call    Sleep
         add     rsp, 40
         xor     eax, eax
         ret
 
-asmora_fn___exists:                      ; (path) -> Bool
+FUNC asmora_fn___exists                      ; (path) -> Bool
         sub     rsp, 40
         call    hs_path
         mov     rcx, rax
@@ -2929,7 +2942,7 @@ asmora_fn___exists:                      ; (path) -> Bool
 ;  docs/STDLIB.md lists who uses what.
 ; ---------------------------------------------------------------------------
 ; (path) -> the one full path of a file; of a folder when the path ends in a backslash
-asmora_fn___canon:
+FUNC asmora_fn___canon
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -2981,13 +2994,15 @@ asmora_fn___canon:
         leave
         ret
 
-asmora_fn___fmt_float:                   ; (x) -> String, the text io.print writes
+FUNC asmora_fn___fmt_float                   ; (x) -> String, the text io.print writes
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
         mov     rax, [rt_target]
         mov     [rbp-8], rax
         mov     qword [rt_target], 3
+        lea     rax, [hs_sink]
+        mov     [rt_sink], rax
         lea     rax, [hs_sb_len]
         mov     qword [rax+HS_FMT*8], 0
         call    asmora_print_float
@@ -2999,11 +3014,11 @@ asmora_fn___fmt_float:                   ; (x) -> String, the text io.print writ
         ret
 
 ; what `+` and `+=` with text on one side call (sema puts the calls in)
-asmora_fn___append:                      ; (b, a) -> a + b: `a += b` evaluates b first
+FUNC asmora_fn___append                      ; (b, a) -> a + b: `a += b` evaluates b first
         xchg    rcx, rdx
         jmp     asmora_fn___concat
 
-asmora_fn___append_to:                   ; (b, p) -> *p = *p + b
+FUNC asmora_fn___append_to                   ; (b, p) -> *p = *p + b
         push    rbx
         sub     rsp, 32
         test    rdx, rdx
@@ -3017,7 +3032,7 @@ asmora_fn___append_to:                   ; (b, p) -> *p = *p + b
         pop     rbx
         ret
 
-asmora_fn___text_bool:                   ; (Bool) -> what io.print writes, also below
+FUNC asmora_fn___text_bool                   ; (Bool) -> what io.print writes, also below
         test    cl, cl
         lea     rcx, [rt_true]
         mov     edx, 4
@@ -3026,7 +3041,7 @@ asmora_fn___text_bool:                   ; (Bool) -> what io.print writes, also 
         mov     edx, 5
         jmp     hs_make
 
-asmora_fn___text_char:                   ; (Char) -> String of one byte
+FUNC asmora_fn___text_char                   ; (Char) -> String of one byte
         sub     rsp, 40
         mov     [rsp+32], cl
         lea     rcx, [rsp+32]
@@ -3035,7 +3050,7 @@ asmora_fn___text_char:                   ; (Char) -> String of one byte
         add     rsp, 40
         ret
 
-asmora_fn___text_int:                    ; (Int) -> String
+FUNC asmora_fn___text_int                    ; (Int) -> String
         sub     rsp, 72
         lea     r8, [rsp+64]            ; the digits go down from here
         mov     r9, r8
@@ -3063,7 +3078,7 @@ asmora_fn___text_int:                    ; (Int) -> String
         add     rsp, 72
         ret
 
-asmora_fn___concat:                      ; (a, b) -> String
+FUNC asmora_fn___concat                      ; (a, b) -> String
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -3115,7 +3130,7 @@ asmora_fn___concat:                      ; (a, b) -> String
 .copied:
         ret
 
-asmora_fn___spaced:                      ; (a, b) -> a, a space, b: for io.println(a, b)
+FUNC asmora_fn___spaced                      ; (a, b) -> a, a space, b: for io.println(a, b)
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -3145,7 +3160,7 @@ asmora_fn___spaced:                      ; (a, b) -> a, a space, b: for io.print
 ; one line of standard input without its line end; __ok is false at the end
 ; hs_fill() -> eax = bytes of standard input now in hs_in_buf, 0 at its end. A console
 ; gives UTF-16, whatever its own code page is.
-hs_fill:
+FUNC hs_fill
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -3235,7 +3250,7 @@ hs_fill:
         pop     rbp
         ret
 
-asmora_fn___read_line:                   ; () -> String
+FUNC asmora_fn___read_line                   ; () -> String
         push    rbp
         mov     rbp, rsp
         sub     rsp, 64
@@ -3284,7 +3299,7 @@ asmora_fn___read_line:                   ; () -> String
 ; ---- open files. A program holds a number, never a Win32 handle. The number is
 ; count * HS_NFILE + table entry and is given out once, so a wrong or closed one
 ; is an error and nothing else, also when the entry is in use again.
-asmora_fn___open:                        ; (path, 0 read | 1 replace | 2 append) -> number or -1
+FUNC asmora_fn___open                        ; (path, 0 read | 1 replace | 2 append) -> number or -1
         push    rbp
         mov     rbp, rsp
         sub     rsp, 96
@@ -3353,7 +3368,7 @@ asmora_fn___open:                        ; (path, 0 read | 1 replace | 2 append)
         ret
 
 ; hs_file(rcx = number) -> rax = handle or 0, rdx = table entry; __ok is false
-hs_file:
+FUNC hs_file
         xor     eax, eax
         mov     [hs_ok], rax
         mov     edx, ecx
@@ -3366,7 +3381,7 @@ hs_file:
 .r:
         ret
 
-asmora_fn___fread:                       ; (number, at most n bytes) -> String, "" at the end
+FUNC asmora_fn___fread                       ; (number, at most n bytes) -> String, "" at the end
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -3404,7 +3419,7 @@ asmora_fn___fread:                       ; (number, at most n bytes) -> String, 
         leave
         ret
 
-asmora_fn___fwrite:                      ; (number, s) -> Bool: all of it was written
+FUNC asmora_fn___fwrite                      ; (number, s) -> Bool: all of it was written
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -3440,7 +3455,7 @@ asmora_fn___fwrite:                      ; (number, s) -> Bool: all of it was wr
         leave
         ret
 
-asmora_fn___close:                       ; (number) -> Bool: it was open
+FUNC asmora_fn___close                       ; (number) -> Bool: it was open
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -3457,7 +3472,7 @@ asmora_fn___close:                       ; (number) -> Bool: it was open
         leave
         ret
 
-asmora_fn___is_dir:                      ; (path) -> Bool
+FUNC asmora_fn___is_dir                      ; (path) -> Bool
         sub     rsp, 40
         call    hs_path
         mov     rcx, rax
@@ -3470,7 +3485,7 @@ asmora_fn___is_dir:                      ; (path) -> Bool
         add     rsp, 40
         ret
 
-asmora_fn___rmdir:                       ; (path) -> Bool: an empty directory was removed
+FUNC asmora_fn___rmdir                       ; (path) -> Bool: an empty directory was removed
         sub     rsp, 40
         call    hs_path
         mov     rcx, rax
@@ -3481,34 +3496,34 @@ asmora_fn___rmdir:                       ; (path) -> Bool: an empty directory wa
         add     rsp, 40
         ret
 
-asmora_fn___trunc:                       ; (Float) -> Int toward zero; min when it does not fit
+FUNC asmora_fn___trunc                       ; (Float) -> Int toward zero; min when it does not fit
         cvttsd2si rax, xmm0
         ret
 
-asmora_fn___sqrt:                        ; (Float) -> Float
+FUNC asmora_fn___sqrt                        ; (Float) -> Float
         sqrtsd  xmm0, xmm0
         ret
 
 ; arithmetic without a check for overflow (std.math.wrapping_add ...)
-asmora_fn___wadd:                        ; (Int, Int) -> Int
+FUNC asmora_fn___wadd                        ; (Int, Int) -> Int
         lea     rax, [rcx+rdx]
         ret
-asmora_fn___wsub:
+FUNC asmora_fn___wsub
         mov     rax, rcx
         sub     rax, rdx
         ret
-asmora_fn___wmul:
+FUNC asmora_fn___wmul
         mov     rax, rcx
         imul    rax, rdx
         ret
 
-asmora_fn___chr:                         ; (Int) -> Char, the low byte
+FUNC asmora_fn___chr                         ; (Int) -> Char, the low byte
 asmora_fn___ord:                         ; (Char) -> Int
         movzx   eax, cl
         ret
 
 ; blocks of 8-byte elements, for std.memory. `delete` frees them.
-asmora_fn___mem_new:                     ; (elements) -> Ptr[Int], zeroed
+FUNC asmora_fn___mem_new                     ; (elements) -> Ptr[Int], zeroed
 asmora_fn___mem_new_s:                   ; (elements) -> Ptr[String]
         mov     rax, HP_SPAN/8
         cmp     rcx, rax
@@ -3519,7 +3534,7 @@ asmora_fn___mem_new_s:                   ; (elements) -> Ptr[String]
         shl     rcx, 3
         jmp     asmora_halloc
 
-asmora_fn___mem_at:                      ; (Ptr[Int], i) -> address of element i, unchecked
+FUNC asmora_fn___mem_at                      ; (Ptr[Int], i) -> address of element i, unchecked
 asmora_fn___mem_at_s:                    ; (Ptr[String], i)
         lea     rax, [rcx+rdx*8]
         ret

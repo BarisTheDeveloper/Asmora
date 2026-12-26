@@ -1,0 +1,55 @@
+// Each function of the runtime is a section that the linker may leave out or put anywhere
+// (`FUNC` in runtime/unicode.asm). So none may run on into the next one. From the root of
+// the repository:
+//     build/asmora.exe run tests/check_runtime.asmo
+#use std.io
+#use std.fs
+#use std.string
+#use std.collections
+
+// an instruction that nothing comes back from
+process ends(String line) -> Bool {
+    return line == "ret" || string.starts_with(line, "jmp ") || (string.starts_with(line, "call ") && string.ends_with(line, " ExitProcess"));
+}
+
+// the functions that run on, one line for each; COUNT gets the number of all
+global Int COUNT = 0;
+process wrong(String path, String text) -> String {
+    String result = "";
+    String name = "";                   // the function that the line is in
+    String last = "";
+    Bool in_macro = false;
+    COUNT = 0;
+    for each (raw, i in collections.parts(text + "\nsection end", "\n")) {
+        Int end = string.find(raw, ";");
+        if (end < 0) { end = string.length(raw); }
+        String line = string.trim(string.substring(raw, 0, end));
+        if (string.starts_with(line, "%macro")) { in_macro = true; }
+        if (string.starts_with(line, "%endmacro")) { in_macro = false; }
+        if (in_macro || line == "" || string.starts_with(line, "%") || string.starts_with(line, "extern ") || string.starts_with(line, "global ")) { continue; }
+        Bool start = string.starts_with(line, "FUNC ");
+        if (start || string.starts_with(line, "section ")) {
+            if (name != "" && !ends(last)) { result += "${path}:${i + 1}: ${name} runs on into what follows\n"; }
+            name = "";
+        }
+        if (start) { COUNT += 1; name = string.trim(string.substring(line, 5, string.length(line))); }
+        last = line;
+    }
+    return result;
+}
+
+process main() -> Int {
+    // what the checker is for
+    if (wrong("x", "FUNC a\n ret\nFUNC b\n mov eax, 1 ; ret\nFUNC c\n jmp a\n") != "x:5: b runs on into what follows\n"
+        || wrong("x", "FUNC a\n nop\nsection .bss\n") == "" || wrong("x", "FUNC a\n.end:") == "") { io.println("the checker does not work"); return 1; }
+    Int all = 0;
+    String found = "";
+    for each (f in ["unicode.asm", "runtime.asm", "heap.asm"]) {
+        found += wrong(f, fs.read_file("runtime/" + f));
+        all += COUNT;
+    }
+    io.print(found);
+    io.println("${all} functions");
+    if (found != "" || all < 100) { return 1; }
+    return 0;
+}

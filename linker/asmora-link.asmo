@@ -74,6 +74,8 @@ struct Part {
     Int nrelocs;
     Int flags;
     Int align;
+    Bool optional;                      // a COMDAT: left out when nothing reaches it
+    Bool kept;
     String order;                       // what is behind the `$` of its name
     Int out;                            // in OUTS, or -1: it is left out
     Int at;                             // where in that one
@@ -105,7 +107,7 @@ struct Global {
     Int part;
     Int value;                          // offset in the part, number, or number of the import
     Int from;                           // the object that has it, or was the first to name it
-    Bool used;
+    Bool used;                          // by something that is kept
 }
 
 global collections.List[Obj] OBJS;
@@ -249,7 +251,7 @@ process read_sections(Int o, Int at) {
         p.out = -1;
         Bool skip = (p.flags & (IS_INFO | IS_REMOVED)) != 0 || string.starts_with(name, ".debug");
         if (!skip) {
-            if ((p.flags & IS_COMDAT) != 0) { stop("section " + name + " of " + OBJS[o].path + " is a COMDAT, which is not supported"); }
+            p.optional = (p.flags & IS_COMDAT) != 0;
             Int cut = string.find(name, "$");
             if (cut >= 0) { p.order = __sub(name, cut, __len(name) - cut); name = __sub(name, 0, cut); }
             Int kind = p.flags & (CODE | DATA | EMPTY | EXECUTE | READ | WRITE);
@@ -283,6 +285,9 @@ process read_symbols(Int o) {
             else if (value != 0) { stop("'" + name + "' of " + OBJS[o].path + " is a common symbol, which is not supported"); }
             else { value = shared(name, o); }
             part = -2;
+        } else if (kind == 3 && part >= 0 && value == 0 && more > 0 && PARTS[part].optional && __at(d, h + 32) != 1) {
+            // 1: another one of the same name is an error
+            stop("a COMDAT of kind ${__at(d, h + 32)} is not supported: " + symbol_name(o, h) + " of " + OBJS[o].path);
         } else if (kind == 105) { stop("weak symbols are not supported: " + symbol_name(o, h) + " of " + OBJS[o].path); }
         SYM_PART.push(part);
         SYM_VALUE.push(value);
@@ -310,6 +315,43 @@ process read_object(String path) {
     read_symbols(o);
 }
 
+// ------------------------------------------------------------ what is needed ---
+global collections.List[Int] TO_DO;     // parts that are kept and have not been looked into
+
+process keep(Int part) {
+    if (part < 0 || PARTS[part].kept || PARTS[part].out < 0) { return; }
+    PARTS[part].kept = true;
+    TO_DO.push(part);
+}
+
+// Everything stays that is no COMDAT, and what can be reached from there. The runtime is
+// made of COMDATs, one for each function, so that a program has only those it can call.
+process leave_out(Int entry) {
+    keep(GLOBALS[entry].part);
+    for (Int p = 0; p < PARTS.count; p++) { if (!PARTS[p].optional) { keep(p); } }
+    while (TO_DO.count > 0) {
+        Int p = TO_DO.pop();
+        Int o = PARTS[p].obj;
+        String d = OBJS[o].data;
+        Int syms = OBJS[o].syms;
+        Int nsyms = OBJS[o].nsyms;
+        Int r = PARTS[p].relocs;
+        for (Int i = 0; i < PARTS[p].nrelocs; i++) {
+            Int sym = u32(d, r + i * 10 + 4);
+            if (sym < 0 || sym >= nsyms) { damaged(o); }
+            Int part = SYM_PART[syms + sym];
+            if (part == -2) {
+                Int g = SYM_VALUE[syms + sym];
+                GLOBALS[g].used = true;
+                part = GLOBALS[g].part;
+                if (GLOBALS[g].state != DEFINED) { continue; }
+            }
+            keep(part);
+        }
+    }
+    for (Int p = 0; p < PARTS.count; p++) { if (!PARTS[p].kept) { PARTS[p].out = -1; } }
+}
+
 // -------------------------------------------------------------------- layout ---
 process place(Int p, Int out) {
     Int at = up_to(OUTS[out].size, PARTS[p].align);
@@ -320,24 +362,14 @@ process place(Int p, Int out) {
 // the parts of one section with or without bytes, those with `$` behind the others and in
 // the order of what follows it
 process place_all(Int out, Bool empty) {
-    String done = "";
-    Bool first = true;
-    while (true) {
-        String next = "";
-        Bool more = false;
-        for (Int p = 0; p < PARTS.count; p++) {
-            if (PARTS[p].out != out || ((PARTS[p].flags & EMPTY) != 0) != empty) { continue; }
-            String s = PARTS[p].order;
-            if (first && s == "") { place(p, out); }
-            else if (s != "" && (first || string.compare(s, done) > 0) && (!more || string.compare(s, next) < 0)) { next = s; more = true; }
-        }
-        if (!more) { return; }
-        for (Int p = 0; p < PARTS.count; p++) {
-            if (PARTS[p].out == out && ((PARTS[p].flags & EMPTY) != 0) == empty && PARTS[p].order == next) { place(p, out); }
-        }
-        done = next;
-        first = false;
+    collections.List[Int] list;
+    for (Int p = 0; p < PARTS.count; p++) {
+        if (PARTS[p].out != out || ((PARTS[p].flags & EMPTY) != 0) != empty) { continue; }
+        Int i = list.count;
+        while (i > 0 && string.compare(PARTS[list[i - 1]].order, PARTS[p].order) > 0) { i -= 1; }
+        list.insert(i, p);
     }
+    for each (p in list) { place(p, out); }
 }
 
 // what nothing defines is a function of kernel32 or an error
@@ -352,6 +384,7 @@ process resolve_imports() {
             problem("'" + GLOBALS[g].name + "' is not defined; it is used in " + OBJS[GLOBALS[g].from].path);
             continue;
         }
+        if (!GLOBALS[g].used) { continue; }     // only by what is left out
         Int k = IMPORTS.find(name);
         if (k < 0) { IMPORTS.push(name); k = IMPORTS.count - 1; }
         GLOBALS[g].state = state;
@@ -629,9 +662,10 @@ process link() {
             resources = p.obj + 1;
         }
     }
-    resolve_imports();
     Int entry = NAMES.get(ENTRY, -1);
     if (entry < 0 || GLOBALS[entry].state != DEFINED) { problem("the entry point '" + ENTRY + "' is not defined"); }
+    else { leave_out(entry); }
+    resolve_imports();
     if (ERRORS > 0) {
         if (ERRORS > 20) { io.eprintln("asmora-link: ${ERRORS - 20} more errors"); }
         __exit(1);

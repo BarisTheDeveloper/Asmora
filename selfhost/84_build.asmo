@@ -309,7 +309,7 @@ process link_program(collections.StringList objects) {
     __sb_puts(6, " /OUT:");
     quoted(6, exe);
     if (LINE_INFO) {
-        __sb_puts(6, " /DEBUG /INCREMENTAL:NO /PDB:");
+        __sb_puts(6, " /DEBUG /INCREMENTAL:NO /OPT:REF /PDB:");
         quoted(6, pdb);
         __sb_puts(6, " /PDBALTPATH:");
         quoted(6, cat2(base, ".pdb"));

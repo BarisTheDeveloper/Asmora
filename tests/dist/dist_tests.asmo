@@ -86,6 +86,17 @@ process first_steps(String root) {
     // the headers: linker version 1.0 is ours, and there is no trace of Microsoft's
     verdict("linked_by_asmora_link", string.byte_at(exe, 154) == 1 && string.byte_at(exe, 155) == 0 && !string.contains(exe, "Rich"));
 
+    // a program has only what it can reach of the runtime (docs/LINKER.md)
+    fs.write_file("tiny.asmo", "process main() { io.println(\"Hello, world!\"); }\n");
+    asmora("build tiny.asmo");
+    run("build\\tiny.exe");
+    exe = fs.read_file("build\\tiny.exe");
+    verdict("small_program", plain(R.out) == "Hello, world!\n" && string.length(exe) <= 5120 && string.contains(exe, "WriteFile") && !string.contains(exe, "CreateProcessA"));
+    fs.write_file("starts.asmo", "#use std.sys\nprocess main() { io.println(sys.capture(\"cmd.exe /d /c echo hi\", 60000).code); }\n");
+    asmora("build starts.asmo");
+    run("build\\starts.exe");
+    verdict("larger_program", plain(R.out) == "0\n" && string.contains(fs.read_file("build\\starts.exe"), "CreateProcessA"));
+
     fs.write_file("stop.asmo", "process main() { Int[3] a; Int i = 3; io.println(a[i]); }\n");
     asmora("run stop.asmo");
     expect("runtime_error", 101, "index out of bounds");
@@ -398,6 +409,31 @@ process linker(String root) {
     assemble(root, "huge", "global go\nsection .bss\na: resb 1500000000\nsection .rtbuf bss\nb: resb 1500000000\nsection .text\ngo: ret\n");
     link(root, "/OUT:bad.exe huge.obj");
     expect("too_large", 1, "the program is too large");
+
+    // COMDATs: only those that are reached, also through others, tables and other objects
+    String part = "%macro PART 1\nsection .text$%1 code align=16 comdat=1:%1\n%1:\n%endmacro\n";
+    assemble(root, "many", part + "extern Sleep, GetTickCount64, other\nglobal go\nPART third\n    call [there]\n    ret\nPART unused\n    call unused2\n    call GetTickCount64\n    db 'not here'\n"
+        + "PART unused2\n    call unused\n    ret\nPART second\n    db 0xEB, 5, 'taken'\n    jmp third\nsection .text\ngo:\n    sub rsp, 40\n    call second\n    mov ecx, eax\n    call ExitProcess\n"
+        + "section .rdata$t rdata comdat=1:there\nthere: dq other\nsection .rdata$u rdata comdat=1:text\ntext: db 'nor this'\n");
+    assemble(root, "other", part + "global other, away\nPART away\n    db 'nor that'\nPART other\n    mov eax, 42\n    ret\n");
+    link(root, "/OUT:many.exe many.obj other.obj");
+    verdict("comdat_link", R.code == 0 && R.out + R.err == "");
+    run(".\\many.exe");
+    String many = fs.read_file("many.exe");
+    verdict("comdat_kept", R.code == 42 && string.contains(many, "taken"));
+    verdict("comdat_left_out", many != "" && !string.contains(many, "not here") && !string.contains(many, "nor th"));
+    verdict("comdat_imports", string.contains(many, "ExitProcess") && !string.contains(many, "GetTickCount64") && !string.contains(many, "Sleep"));
+    link(root, "/OUT:bad.exe many.obj other.obj other.obj");
+    expect("comdat_twice", 1, "'other' is in other.obj and in other.obj");
+    link(root, "/OUT:bad.exe many.obj");
+    expect("comdat_undefined", 1, "'other' is not defined; it is used in many.obj");
+    assemble(root, "any", "global go\nsection .text$x code comdat=2:go\ngo: ret\n");
+    link(root, "/OUT:bad.exe any.obj");
+    expect("comdat_kind", 1, "a COMDAT of kind 2 is not supported: .text$x of any.obj");
+    assemble(root, "entry", part + "global go\nPART go\n    mov ecx, 7\n    sub rsp, 40\n    call ExitProcess\n");
+    link(root, "/OUT:entry.exe entry.obj");
+    run(".\\entry.exe");
+    verdict("comdat_entry", R.code == 7);
 
     // no part of an object is believed: cut it at many places and change bytes of it
     String good = fs.read_file("one.obj");

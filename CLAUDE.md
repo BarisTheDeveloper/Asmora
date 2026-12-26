@@ -32,7 +32,7 @@ source.asmo -> lexer -> parser -> AST -> sema -> NASM text -> nasm.exe -> link.e
 | | |
 |---|---|
 | Branch | `stage3-wip` |
-| Tests | **8807/8807** expected (about 25 minutes; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `bash tools/run_tests_parallel.sh` runs the same tests in parallel copies on all threads in about 6 minutes, with `2` behind it on two) |
+| Tests | **8818/8818** expected (about 25 minutes; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `bash tools/run_tests_parallel.sh` runs the same tests in parallel copies on all threads in about 6 minutes, with `2` behind it on two) |
 | Phase | Stage 3.9 — architecture review done (`docs/ARCHITECTURE_REVIEW_STAGE3_9.md`); aggregate params/returns, pointers, `new`/`delete` done. Stages 4 and 5: typed IR, validator and lowering of the whole accepted language, **not integrated** (`docs/STAGE4_PROGRESS.md`, `docs/STAGE5_PROGRESS.md`) |
 
 Working: Int/Float/Bool/Char/String/Void, typed declarations, `const`,
@@ -64,7 +64,7 @@ runtime info, async, exceptions, cross-block optimisation, inlining.
 Verify before you touch anything:
 
 ```bash
-bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 8807/8807
+bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 8818/8818
 ```
 
 The build script used to skip the link step under Git Bash and report a stale
@@ -251,9 +251,11 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
 
 ## Known defects
 
-* `runtime/runtime.obj` is tracked and changes on every build; restore it before
-  committing unless the runtime changed. `toolchain.conf` and
+* `runtime/runtime.obj` is tracked; the build script always makes the same bytes from the same
+  source, so it changes only with the runtime. `toolchain.conf` and
   `build/.asmora-artifacts.txt` are machine-specific and not tracked.
+* A function of the runtime starts with `FUNC name`, not with `name:`, and must not run on into
+  the next one: the linker leaves out what a program does not reach (`docs/LINKER.md`).
 * Paths over 259 characters: every path that goes to a Windows function goes through
   `uc_path` (`runtime/unicode.asm`); the Microsoft linker cannot open them, so it works in
   a short folder then (`mid_exe` in the seed, `WORK_DIR`/`short_dir`). The current folder

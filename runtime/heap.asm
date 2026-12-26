@@ -85,12 +85,11 @@ hp_cell:        resd 64                 ; its next cell
 hp_avail:       resd 64                 ; 1 + a page that has room
 hp_class:       resb HP_SMALL/16 + 8    ; number of 16-byte units -> size
 
-section .text
 
 ; ---------------------------------------------------------------------------
 ; hp_init() -- at the start of the program
 ; ---------------------------------------------------------------------------
-hp_init:
+FUNC hp_init
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -229,7 +228,7 @@ hp_init:
         ret
 
 ; hp_commit(rcx = address, rdx = bytes) -> rax = 0 when there is no memory
-hp_commit:
+FUNC hp_commit
         sub     rsp, 40
         mov     r8d, 0x1000             ; MEM_COMMIT
         mov     r9d, 4
@@ -241,7 +240,7 @@ hp_commit:
 ; hp_fault(rcx = address that could not be used) -> eax = 1 when it was in the shadow of
 ; something that is not the heap, and can be used now
 ; ---------------------------------------------------------------------------
-hp_fault:
+FUNC hp_fault
         push    rdi
         sub     rsp, 32
         mov     rax, rcx
@@ -281,7 +280,7 @@ hp_fault:
 ; hp_take(ecx = pages) -> rax = the first of so many free pages side by side, now with
 ; memory, or -1. Their PG_STATE says whether it is zeroed.
 ; ---------------------------------------------------------------------------
-hp_take:
+FUNC hp_take
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -439,7 +438,7 @@ hp_take:
 ; edx has HN_FULL.
 ; Never null: without memory the program ends with "asmora: out of memory".
 ; ---------------------------------------------------------------------------
-hp_new:
+FUNC hp_new
         push    rbx
         push    rsi
         push    rdi
@@ -673,7 +672,7 @@ hp_new:
 ; ---------------------------------------------------------------------------
 ; asmora_halloc(rcx = bytes) -> rax = a new object, all zero
 ; ---------------------------------------------------------------------------
-asmora_halloc:
+FUNC asmora_halloc
         mov     edx, HS_OBJECT
         jmp     hp_new
 
@@ -681,7 +680,7 @@ asmora_halloc:
 ; asmora_hvar(rcx = bytes) -> rax = zeroed memory for a variable whose address outlives its
 ; block. It is not the start of the object, so `delete &x` is still an invalid delete.
 ; ---------------------------------------------------------------------------
-asmora_hvar:
+FUNC asmora_hvar
         sub     rsp, 40
         add     rcx, 16
         call    asmora_halloc
@@ -738,7 +737,7 @@ asmora_hvar:
 ; asmora_hfree(rcx = pointer) -- `delete`. Null does nothing. "asmora: double delete" for an
 ; object that has been deleted, "asmora: invalid delete" for what is not the start of one.
 ; ---------------------------------------------------------------------------
-asmora_hfree:
+FUNC asmora_hfree
         test    rcx, rcx
         jz      .done
         mov     rax, rcx
@@ -791,7 +790,7 @@ asmora_hfree:
 ; hp_collect() -- free everything that cannot be reached. Keeps the registers that
 ; functions keep.
 ; ---------------------------------------------------------------------------
-hp_collect:
+FUNC hp_collect
         cmp     qword [hp_off], 0
         je      .on
         mov     rax, 0x7FFFFFFFFFFFFFFF
@@ -1058,7 +1057,7 @@ hp_collect:
 ; ---------------------------------------------------------------------------
 ; asmora_dead(rcx = address in the shadow) -- what is there is not above 0. Never returns.
 ; ---------------------------------------------------------------------------
-asmora_dead:
+FUNC asmora_dead
         sub     rcx, [asmora_shadow]
         cmp     rcx, 65536 / 16
         jb      asmora_null_deref

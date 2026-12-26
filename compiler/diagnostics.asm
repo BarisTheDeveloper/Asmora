@@ -21,6 +21,10 @@ extern mod_show
 extern mod_shown
 extern mod_plain
 
+%macro FUNC 1                           ; the linker leaves nothing out of the compiler
+section .text
+%1:
+%endmacro
 %include "../runtime/unicode.asm"
 global uc_write
 global uc_path
