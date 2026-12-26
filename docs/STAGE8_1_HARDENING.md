@@ -59,12 +59,20 @@ programs. `SKIP_SELF=1` leaves it out and says so.
 | Script | Content |
 |---|---|
 | `build/suite.exe` with `self-exec self-diag self-limits` | fixtures with the compiler written in Asmora (`tests/suite.asmo`) |
-| `tools/test_stress.sh` | large, deep and malformed programs, both compilers |
-| `tools/diff_test.sh` | random valid programs, all backends, stdout/stderr/exit separately |
-| `tools/diff_diag.sh` | mutated fixtures, diagnostics of both compilers |
+| section `self-stress` (`tests/suite/compiler.asmo`) | large, deep and malformed programs, both compilers |
+| section `random-programs` (`tests/suite/random.asmo`) | random valid programs, all backends, stdout/stderr/exit separately |
+| section `random-diagnostics` | mutated fixtures, diagnostics of both compilers |
 
-A seed number always produces the same program. `diff_diag.sh` treats a crash or
-a hang as a failure even when both compilers do it.
+A seed number always produces the same program. A crash or a hang is a failure even
+when both compilers do it.
+
+Until December 2026 these tests were bash scripts, and the reports of the stages name
+them: `tools/diff_test.sh` (now `random-programs`, `random-modules`), `diff_diag.sh`
+(`random-diagnostics`, `random-module-diagnostics`), `diff_build.sh` (`random-builds`),
+`test_stress.sh` (`self-stress`), `test_selfhost_*.sh` (`self-checks`), `build_ir*_test.sh`
+(`ir`), and `tests/run_build_tests.sh`, `run_package_tests.sh`, `run_lsp_tests.sh`,
+`run_dist_tests.sh` (`self-build`, `self-packages`, `self-lsp`, `self-dist`). A seed gives
+another program now than in those reports.
 
 ## Limit audit
 
@@ -76,7 +84,7 @@ with `asmora: stack overflow`.
 
 ## Stress
 
-`tools/test_stress.sh`: 1000 functions, 1000 globals, a 6000-statement function,
+The section `self-stress`: 1000 functions, 1000 globals, a 6000-statement function,
 3000 locals, 64 structs, 128 K array elements, 2000 string literals, a
 20 000-byte literal, expression depth 120, block depth 80, 40 live loop values,
 recursion 100 000 deep, a million `new`/`delete` pairs, 5000 nested parentheses

@@ -171,7 +171,7 @@ Stage 4.0 added a typed intermediate representation beside the pipeline:
 `compiler/ir.inc`, `ir.asm` (fixed tables, append-only builder) and
 `irverify.asm` (validator). **`asmora.exe` does not link or use them**; programs
 are still compiled from the AST. Only the IR test uses them
-(`tools/build_ir_test.sh`). Design: `IR_DESIGN_STAGE4.md`, storage and limits:
+(section `ir` of the test suite). Design: `IR_DESIGN_STAGE4.md`, storage and limits:
 `IR_STORAGE_DESIGN.md`, status: `STAGE4_PROGRESS.md`.
 
 ## What the compiler does not do yet

@@ -1,5 +1,5 @@
 // Tests of an Asmora download on a computer that has nothing else: no NASM, no Microsoft
-// linker, no Git in PATH, no repository. tests/run_dist_tests.sh makes the ZIP file and
+// linker, no Git in PATH, no repository. tests/suite/products.asmo makes the ZIP file and
 // starts this program with
 //     DIST_ZIP    the ZIP file            DIST_WORK  an empty folder to work in
 //     DIST_GIT    the folder of git.exe   (only for one step, which needs it to download)
@@ -455,7 +455,7 @@ process main() -> Int {
     POWERSHELL = q(SYSTEM + "\\WindowsPowerShell\\v1.0\\powershell.exe");
     CLEAN = SYSTEM + ";" + sys.env("SystemRoot");
     String zip = sys.env("DIST_ZIP");
-    if (WORK == "" || zip == "" || !fs.is_directory(WORK)) { io.eprintln("start this with tests/run_dist_tests.sh"); return 2; }
+    if (WORK == "" || zip == "" || !fs.is_directory(WORK)) { io.eprintln("start this with build/suite.exe 1 self-dist"); return 2; }
 
     // what a computer without developer tools has
     sys.set_env("PATH", CLEAN);

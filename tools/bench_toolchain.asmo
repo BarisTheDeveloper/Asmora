@@ -1,6 +1,6 @@
 // How fast an Asmora download is, beside the same one with Microsoft's linker
 // (docs/STAGE15_BENCH.txt). From the root of a checkout with toolchain.conf for Microsoft's
-// linker, after tests/run_dist_tests.sh and with nothing else running:
+// linker, after `build/suite.exe 1 self-dist` and with nothing else running:
 //
 //     build/asmora.exe build tools/bench_toolchain.asmo
 //     build/bench_toolchain.exe
@@ -77,8 +77,8 @@ process toolchain(String title, String root) {
 }
 
 process main() -> Int {
-    String own = "build\\dist_tmp\\a\\Asmora";
-    if (!fs.exists(own + "\\bin\\asmora.exe")) { io.eprintln("run tests/run_dist_tests.sh first"); return 2; }
+    String own = "build\\par\\self-dist\\work\\a\\Asmora";
+    if (!fs.exists(own + "\\bin\\asmora.exe")) { io.eprintln("run build/suite.exe 1 self-dist first"); return 2; }
     String conf = fs.read_file("toolchain.conf");
     if (!string.contains(conf, "\\link.exe")) { io.eprintln("toolchain.conf has to name Microsoft's linker"); return 2; }
     if (fs.exists(W)) { sys.shell("rmdir /s /q " + W); }

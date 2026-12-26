@@ -1,0 +1,262 @@
+// Random programs, given to all compilers and backends: what they do must be the same.
+// self-random is a part of the whole suite. The others run only when they are named:
+//     build/suite.exe 8 random-programs
+// FIRST and COUNT in the environment say which seeds (default: 200 from a new place each time;
+// the first line of the logs says which). A program that fails is kept in build/par/<part>/.
+#use std.io
+#use std.fs
+#use std.string
+#use std.sys
+#use std.collections
+#use "kit.asmo"
+#use "chance.asmo"
+#use "maker.asmo"
+#use "split.asmo"
+
+pub process sections() -> collections.List[String] {
+    return collections.parts("random-programs random-modules random-builds random-diagnostics random-module-diagnostics", " ");
+}
+
+global Int STOPPED = 0;                 // programs that ended in a trap, sources with errors
+
+process keep(String seed, String text) { kit.put("fail_${seed}.asmo", text); }
+
+// ---------------------------------------------------------------- programs ---
+
+// what a program does with this compiler; "" and a failure when it does not build
+process behaviour(String name, String compiler, String options, String source) -> String {
+    String program = string.substring(source, string.find_last(source, "/") + 1, 100);
+    program = "build\\" + string.replace(program, ".asmo", ".exe");
+    fs.remove_file(program);
+    kit.run_together("${kit.q(compiler)} build ${options} ${source}");
+    if (kit.CODE != 0) { kit.bad(name, "does not build with ${options}: ${string.substring(kit.OUT, 0, 1500)}"); return ""; }
+    kit.run(program);
+    return "exit ${kit.CODE}\n${kit.OUT}\n---\n${kit.ERR}";
+}
+
+process same_everywhere(Int seed, Bool modules) {
+    String name = "random/${seed}";
+    String text = maker.program(seed);
+    String want = "";
+    kit.put("p.asmo", text);
+    String source = "p.asmo";
+    if (modules) {
+        kit.put("one.asmo", text);
+        want = behaviour(name, kit.SEED, "--ast", "one.asmo");
+        kit.remove_tree("mods");
+        split.split(text, "mods", seed, 0);
+        source = "mods/p.asmo";
+        if (want == "") { keep("${seed}", text); return; }
+    }
+    for (Int i = 0; i < 5; i++) {
+        String[5] options = ["--ast", "--ir", "--ir --no-opt", "", "--no-opt"];
+        String compiler = kit.SEED;
+        if (i >= 3) { compiler = kit.STAGE3; }
+        String got = behaviour(name, compiler, options[i], source);
+        if (want == "") { want = got; }
+        if (got == want && got != "") { continue; }
+        keep("${seed}", text);
+        if (modules) { kit.copy_tree("mods", "fail_${seed}"); }
+        if (got != "") { kit.bad(name, "compiler ${i} (${options[i]}) differs: ${kit.difference(got, want)}"); }
+        return;
+    }
+    if (!string.starts_with(want, "exit 0\n")) { STOPPED++; }
+    kit.verdict(name, true, "");
+}
+
+// ---------------------------------------------------------------- incremental builds ---
+
+process number_end(String line, Int from) -> Int {
+    while (from < string.length(line) && string.byte_at(line, from) >= 48 && string.byte_at(line, from) <= 57) { from++; }
+    return from;
+}
+
+// the line with its first plain number replaced; the same line when there is none
+process other_number(String line, Int value) -> String {
+    if (string.starts_with(line, "#use") || string.starts_with(line, "struct") || string.contains(line, "Int[")) { return line; }
+    for (Int i = 1; i < string.length(line); i++) {
+        Int c = string.byte_at(line, i);
+        if (c < 48 || c > 57) { continue; }
+        Int end = number_end(line, i);
+        Int b = string.byte_at(line, i - 1);
+        Bool part = (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b == 46 || b == 91;
+        if (!part) { return string.substring(line, 0, i) + "${value}" + string.substring(line, end, string.length(line)); }
+        i = end;
+    }
+    return line;
+}
+
+process random_edit(String file) {
+    let lines = collections.parts(fs.read_file(file), "\n");
+    Int k = chance.pick(lines.len() - 1);
+    switch (chance.pick(8)) {
+        case 0: lines.insert(lines.len() - 1, "// note ${k}");
+        case 1: lines.remove(k);                                // often an error
+        case 2: lines.insert(k, lines[k]);
+        case 3: lines.insert(k, "");                            // only moves lines
+        default:
+            for (Int i = k; i < lines.len(); i++) {
+                String line = other_number(lines[i], k % 9 + 1);
+                if (line != lines[i]) { lines[i] = line; break; }
+            }
+    }
+    kit.put(file, collections.joined(&lines, "\n"));
+}
+
+// the messages of a build, without what tells of its progress
+process messages(String text) -> String {
+    collections.List[String] all;
+    for each (line in collections.parts(text, "\n")) {
+        Bool progress = false;
+        for each (start in ["[1/4]", "[2/4]", "[3/4]", "[4/4]", "Built", "app ", "Up to date"]) { progress = progress || string.starts_with(line, start); }
+        if (!progress) { all.push(line); }
+    }
+    return collections.joined(&all, "\n");
+}
+
+global Int REUSED = 0;                  // objects from the cache
+
+// A program of several files is edited at random and built again with the cache; each time the
+// executable must be the one that a build without the cache makes, and a source that does not
+// compile must give the same messages. Every third project is built without the optimizer.
+process incremental(Int seed, Int edits) {
+    String name = "random/builds/${seed}";
+    String app = "p\\build\\release\\app.exe";
+    kit.remove_tree("p");
+    Int modules = split.split(maker.program(seed), "p\\src", seed, 0);
+    kit.put("p\\asmora.toml", "[package]\nname = \"app\"\n[build]\nentry = \"src/p.asmo\"\nprofile = \"release\"\n[build.release]\noptimize = ${seed % 3 != 0}\n");
+    collections.List[String] before;
+    let files = kit.files("p\\src", ".asmo");
+    for each (file in files) { before.push(fs.read_file(file)); }
+    for (Int e = 0; e <= edits; e++) {
+        if (e > 0) {
+            if (chance.pick(6) == 0) { for each (file, i in files) { kit.put(file, before[i]); } }       // back to an earlier state
+            else { random_edit(files[chance.pick(files.len())]); }
+        }
+        kit.run_together("${kit.q(kit.STAGE3)} build p");
+        Int code = kit.CODE;
+        String text = kit.OUT;
+        Int at = string.find(text, "Cache: ");
+        if (at >= 0) { String rest = string.substring(text, at + 7, 20); REUSED += kit.number(string.substring(rest, 0, string.find(rest, " "))); }
+        kit.run_together("${kit.q(kit.STAGE3)} build p --no-cache -o fresh.exe");
+        String why = "";
+        if (code != kit.CODE || code < 0 || code > 1) { why = "exit ${code} with the cache, ${kit.CODE} without"; }
+        else if (code == 0 && fs.read_file(app) != fs.read_file("fresh.exe")) { why = "the executables differ"; }
+        else if (code != 0 && messages(text) != messages(kit.OUT)) { why = "the messages differ: ${kit.difference(messages(text), messages(kit.OUT))}"; }
+        if (code != 0) { STOPPED++; }
+        if (why != "") { kit.copy_tree("p", "fail_${seed}"); kit.bad(name, "edit ${e} of ${modules} modules: ${why}"); return; }
+    }
+    kit.verdict(name, true, "");
+}
+
+pub process builds(Int first, Int count, Int edits) {
+    for (Int seed = first; seed < first + count; seed++) { if (kit.mine()) { incremental(seed, edits); } }
+    kit.verdict("random/builds/reuse", REUSED > 0, "no build used the cache");
+}
+
+// ---------------------------------------------------------------- damaged sources ---
+
+const WORDS = "Int Float Bool Char String Void Ptr[Int] struct process return if else while for break continue const global new delete null true false switch case default : enum Color Color.Red self p.f( process x y main ( ) { } [ ] ; , . = == + - * / % & && || ! < <= > >= << >> ++ -- += 0 1 4 65 2.5 \"s\" 'c' S q9";
+const MODULE_WORDS = " pub priv geo.point geo.Point geo.made count.next() count . value value1 Thing same_a state std.io.print #use \"../lib/geo.asmo\" \"../lib/value1.asmo\" \"count.asmo\" std.io";
+
+// one to three small damages
+process damaged(String text, Ptr[collections.List[String]] words) -> String {
+    let lines = collections.parts(string.replace(text, "\r", ""), "\n");
+    Int edits = chance.pick(3) + 1;
+    for (Int e = 0; e < edits; e++) {
+        Int i = chance.pick(lines.len());
+        String s = lines[i];
+        String word = (*words)[chance.pick((*words).len())];
+        Int p = chance.pick(string.length(s) + 1);
+        switch (chance.pick(6)) {
+            case 0: lines[i] = "";
+            case 1: lines[i] = s + "\n" + s;
+            case 2: lines[i] = string.substring(s, 0, p) + string.substring(s, p + 1, string.length(s));
+            case 3: lines[i] = "${string.substring(s, 0, p)} ${word} ${string.substring(s, p, string.length(s))}";
+            case 4:
+                let parts = collections.parts(s, " ");
+                parts[chance.pick(parts.len())] = word;
+                lines[i] = collections.joined(&parts, " ");
+            case 5:
+                Int j = chance.pick(lines.len());
+                lines[i] = lines[j];
+                lines[j] = s;
+        }
+    }
+    return collections.joined(&lines, "\n");
+}
+
+// both compilers say the same, byte for byte, with the same exit code; neither crashes
+process same_answer(String name, String main) {
+    kit.run_together("${kit.q(kit.SEED)} check ${main}");
+    Int code = kit.CODE;
+    String want = kit.OUT;
+    kit.run_together("${kit.q(kit.STAGE3)} check ${main}");
+    String why = "";
+    if (code < 0 || code > 1 || kit.CODE != code) { why = "exit ${code} of the seed, ${kit.CODE} of the other"; }
+    else if (kit.OUT != want) { why = kit.difference(kit.OUT, want); }
+    if (code != 0) { STOPPED++; }
+    kit.verdict(name, why == "", why);
+}
+
+process damaged_sources(Int first, Int count, Bool modules) {
+    let words = collections.parts(WORDS, " ");
+    collections.List[String] mains;
+    collections.List[String] libs;
+    if (modules) {
+        let more = collections.parts(string.trim(MODULE_WORDS), " ");
+        words.add(&more);
+        kit.copy_tree(kit.ROOT + "\\tests\\modules", "tree");
+        for each (folder in ["run", "diag"]) { let some = kit.files("tree\\" + folder, ".asmo"); mains.add(&some); }
+        for each (folder in ["lib", "lib\\sub"]) { let some = kit.files("tree\\" + folder, ".asmo"); libs.add(&some); }
+    } else {
+        for each (folder in ["run", "lifetime\\pos", "lifetime\\neg", "irrun", "warnings"]) { let some = kit.files("${kit.ROOT}\\tests\\${folder}", ".asmo"); mains.add(&some); }
+    }
+    for (Int seed = first; seed < first + count; seed++) {
+        if (!kit.mine()) { continue; }
+        chance.start(seed);
+        String main = mains[chance.pick(mains.len())];
+        String file = main;
+        if (modules && chance.pick(2) == 0) {
+            file = libs[chance.pick(libs.len())];
+            // mostly a library that the main file imports, when it imports any
+            String text = fs.read_file(main);
+            Int at = string.find(text, "#use \"../lib/");
+            if (at >= 0 && chance.pick(4) != 0) {
+                String path = string.substring(text, at + 9, 200);
+                path = "tree\\" + string.replace(string.substring(path, 0, string.find(path, "\"")), "/", "\\");
+                if (fs.exists(path)) { file = path; }
+            }
+        }
+        String right = fs.read_file(file);
+        String wrong = damaged(right, &words);
+        Int failed = kit.FAILED;
+        String name = "random/diagnostics/${seed}";
+        if (modules) { kit.put(file, wrong); same_answer(name, string.replace(main, "\\", "/")); }
+        else { kit.put("m.asmo", wrong); same_answer(name, "m.asmo"); }
+        if (kit.FAILED > failed) {
+            if (modules) { kit.copy_tree("tree", "fail_${seed}"); io.println("     main: ${main}, damaged: ${file}"); }
+            keep("${seed}", wrong);
+        }
+        if (modules) { kit.put(file, right); }
+    }
+}
+
+// ---------------------------------------------------------------- by name ---
+
+pub process wanted(String section) {
+    Int first = kit.number(sys.env("FIRST"));
+    Int count = kit.number(sys.env("COUNT"));
+    if (count < 1) { count = 200; }
+    if (first < 0) { first = kit.number(sys.env("RANDOM_PLACE")); }
+    io.println("seeds ${first} to ${first + count - 1}");
+    switch (section) {
+        case "random-programs", "random-modules":
+            for (Int seed = first; seed < first + count; seed++) { if (kit.mine()) { same_everywhere(seed, section == "random-modules"); } }
+        case "random-builds": builds(first, count, 6);
+        case "random-diagnostics": damaged_sources(first, count, false);
+        case "random-module-diagnostics": damaged_sources(first, count, true);
+        default: kit.bad(section, "there is no such section");
+    }
+    io.println("ended in a trap or had errors: ${STOPPED}");
+}

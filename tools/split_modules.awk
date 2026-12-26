@@ -4,8 +4,8 @@
 # goes into some module after those it needs; declarations that need each other
 # stay together. Everything is pub; about half of the uses say `m2.name`.
 # Every module also has a private `state` and `same`, so names repeat.
-# Expects what tools/diff_test.sh generates: declarations start in column 1.
-# With -v chunks=K it is for a large program (tools/test_selfhost_modules.sh):
+# For tools/bench_build.sh; tests use tests/suite/split.asmo, which does the same. Declarations start in column 1.
+# With -v chunks=K it is for a large program (tools/bench_build.sh):
 # K modules of about the same size in the order of the dependencies, and only
 # calls are written with the module in front; every module has the imports of the source.
 # A name that an imported module of std/ has too always gets its module in front.

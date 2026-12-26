@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Times of the package manager (docs/STAGE13_BENCH.txt).
 #   bash tools/bench_packages.sh [RUNS]
-# The packages are made here and stand in for GitHub (tests/run_package_tests.sh
+# The packages are made here and stand in for GitHub (tests/suite/packages.asmo
 # explains how); `github_*` asks the real one, about a public repository, and is left
 # out with NONET=1. Works in build/pk_bench/.
 cd "$(dirname "$0")/.." || exit 1

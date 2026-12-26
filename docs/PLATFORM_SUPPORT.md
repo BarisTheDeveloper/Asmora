@@ -37,6 +37,6 @@ To work on Asmora itself: `docs/BUILDING.md`.
 
 * `nasm -v` → NASM 3.02
 * `link.exe` → MSVC 14.52.37025, SDK 10.0.26100.0
-* `tests/run_dist_tests.sh`: a download on a `PATH` with nothing but Windows in it
+* the section `self-dist` of the test suite: a download on a `PATH` with nothing but Windows in it
 * `asmora build examples/hello.asmo` → 3.5 KB PE that prints `Hello, Asmora!`
 * Runtime links with `/NODEFAULTLIB kernel32.lib` and no CRT initialisers

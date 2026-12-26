@@ -80,6 +80,6 @@ compiler does not make line tables either.
 
 ## How it is checked
 
-`tests/run_dist_tests.sh` links the runtime, both compilers and the linker with itself, and
+The section `self-dist` of the test suite links the runtime, both compilers and the linker with itself, and
 gives it damaged objects. The whole test suite also passes with it as the linker in
 `toolchain.conf`. Numbers: `STAGE15_BENCH.txt`.

@@ -54,7 +54,7 @@ second computer.
 
 ## Trying it
 
-`bash tests/run_dist_tests.sh` makes a download out of the checkout and uses it with nothing but
+`build/suite.exe 1 self-dist` makes a download out of the checkout and uses it with nothing but
 Windows in `PATH`: it extracts, compiles, installs, updates, removes, and takes parts away. On
 a second computer without developer tools go through `docs/INSTALLATION.md` by hand once.
 

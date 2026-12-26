@@ -1,4 +1,4 @@
-// The assembly of each function is checked by tools/test_selfhost_opt.sh: "yes"
+// The assembly of each function is checked by tests/suite/compiler.asmo: "yes"
 // functions show the transformation, "no" functions must not.
 global Int g = 5;
 global Int[16] ga;

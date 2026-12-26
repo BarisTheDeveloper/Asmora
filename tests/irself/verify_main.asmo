@@ -1,5 +1,5 @@
 // Negative tests of selfhost/65_verify.asmo. Appended to the compiler's sources
-// by tools/test_selfhost_verify.sh, which renames the compiler's own main.
+// by tests/suite/compiler.asmo, which renames the compiler's own main.
 // Each case builds a small broken function and names the rule it breaks.
 global Int VT_FAILED = 0;
 global Int VT_RUN = 0;

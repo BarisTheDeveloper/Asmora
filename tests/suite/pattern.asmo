@@ -1,0 +1,127 @@
+// Patterns like those of `grep -E`: a|b ( ) [a-z0-9] [^x] . * + ? ^ $ \b \x
+// For lines of code in tests. A pattern is followed with all positions of the line that it
+// can have reached at once, so nothing is ever tried twice.
+#use std.io
+#use std.string
+#use std.sys
+
+const MOST = 1024;                      // bytes of a line
+
+struct Places { Bool[MOST] on; }
+
+global String P;                        // the pattern, and how far it is read
+global Int AT;
+global String LINE;
+global Int LENGTH;
+
+process now() -> Int {
+    if (AT < string.length(P)) { return string.byte_at(P, AT); }
+    return 0;
+}
+
+process word_at(Int i) -> Bool {
+    if (i < 0 || i >= LENGTH) { return false; }
+    Int c = string.byte_at(LINE, i);
+    return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95;
+}
+
+// one byte of the line that `from` stands in front of, when it is in the set
+process step(Ptr[Places] from, Ptr[Bool[256]] set) -> Places {
+    Places to;
+    for (Int i = 0; i < LENGTH; i++) {
+        if (from.on[i] && (*set)[string.byte_at(LINE, i)]) { to.on[i + 1] = true; }
+    }
+    return to;
+}
+
+process atom(Ptr[Places] from) -> Places {
+    Int c = now();
+    AT++;
+    Bool[256] set;
+    Places to;
+    if (c == 40) {                      // (
+        to = alternatives(from);
+        AT++;
+        return to;
+    }
+    if (c == 94) { to.on[0] = from.on[0]; return to; }                  // ^
+    if (c == 36) { to.on[LENGTH] = from.on[LENGTH]; return to; }        // $
+    if (c == 92) {                      // \b, or a character that has no meaning of its own
+        c = now();
+        AT++;
+        if (c == 98) {
+            for (Int i = 0; i <= LENGTH; i++) { to.on[i] = from.on[i] && word_at(i - 1) != word_at(i); }
+            return to;
+        }
+        set[c] = true;
+    } else if (c == 46) { for (Int i = 0; i < 256; i++) { set[i] = true; } }
+    else if (c == 91) {                 // [
+        Bool other = now() == 94;
+        if (other) { AT++; }
+        while (now() != 93) {
+            Int first = now();
+            Int last = first;
+            AT++;
+            if (now() == 45 && string.byte_at(P, AT + 1) != 93) { last = string.byte_at(P, AT + 1); AT += 2; }
+            for (Int i = first; i <= last; i++) { set[i] = true; }
+        }
+        AT++;
+        if (other) { for (Int i = 0; i < 256; i++) { set[i] = !set[i]; } }
+    } else { set[c] = true; }
+    return step(from, &set);
+}
+
+// adds to `all` what is new in `more`, and leaves only that in `more`
+process join(Ptr[Places] all, Ptr[Places] more) -> Bool {
+    Bool any = false;
+    for (Int i = 0; i <= LENGTH; i++) {
+        more.on[i] = more.on[i] && !all.on[i];
+        if (more.on[i]) { all.on[i] = true; any = true; }
+    }
+    return any;
+}
+
+process sequence(Ptr[Places] from) -> Places {
+    Places s = *from;
+    while (AT < string.length(P) && now() != 124 && now() != 41) {
+        Int start = AT;
+        Places more = atom(&s);
+        Int end = AT;
+        Int c = now();
+        if (c != 42 && c != 43 && c != 63) { s = more; continue; }
+        Places all = more;
+        if (c != 43) { join(&all, &s); }                                // none at all: * ?
+        while (c != 63) {
+            AT = start;
+            more = atom(&more);
+            if (!join(&all, &more)) { break; }
+        }
+        AT = end + 1;
+        s = all;
+    }
+    return s;
+}
+
+process alternatives(Ptr[Places] from) -> Places {
+    Places all = sequence(from);
+    while (now() == 124) {
+        AT++;
+        Places more = sequence(from);
+        join(&all, &more);
+    }
+    return all;
+}
+
+// Is the pattern somewhere in the line?
+pub process found(String pattern, String line) -> Bool {
+    P = pattern;
+    AT = 0;
+    LINE = line;
+    LENGTH = string.length(line);
+    if (LENGTH >= MOST) { io.eprintln("a line of ${LENGTH} bytes is too long for a pattern"); sys.exit(2); }
+    Places all;
+    for (Int i = 0; i <= LENGTH; i++) { all.on[i] = true; }
+    Places end = alternatives(&all);
+    for each (on in end.on) { if (on) { return true; } }
+    return false;
+}

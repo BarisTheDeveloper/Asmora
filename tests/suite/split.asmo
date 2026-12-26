@@ -1,0 +1,222 @@
+// Splits a program of one file into modules that mean the same.
+// Every top-level declaration goes into some module after those it needs; declarations that
+// need each other stay together. Everything is pub; about half of the uses say `m2.name`.
+// Every module also has a private `state` and `same`, so names repeat.
+// The program looks like those of maker.asmo: declarations start in column 1.
+#use std.fs
+#use std.string
+#use std.collections
+#use "kit.asmo"
+#use "chance.asmo"
+
+struct Declaration {
+    String text;
+    collections.List[Int] needs;
+    Int home;                           // -1: no place yet
+    Int order;                          // of the visit, 0: not visited
+    Int low;
+    Bool open;                          // on the stack
+}
+
+global collections.List[Declaration] ALL;
+global collections.Map[Int] BY_NAME;
+global collections.Map[Bool] TAKEN;     // names that an imported module of std/ has too: always `m2.name`
+global collections.List[Int] STACK;
+global Int CLOCK;
+global Int PLACED;
+global Int MODULE;                      // the last one so far
+global Int MAIN;
+global Int CHUNKS;
+
+process letter(Int c) -> Bool { return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95; }
+process in_name(Int c) -> Bool { return letter(c) || (c >= 48 && c <= 57); }
+
+// The end of what starts at i: a text, a comment, a name, or one byte.
+process piece(String s, Int i) -> Int {
+    Int n = string.length(s);
+    Int c = string.byte_at(s, i);
+    if (c == 34) {
+        for (i++; i < n && string.byte_at(s, i) != 34; i++) { if (string.byte_at(s, i) == 92) { i++; } }
+        return i + 1;
+    }
+    if (c == 47 && i + 1 < n && string.byte_at(s, i + 1) == 47) {
+        while (i < n && string.byte_at(s, i) != 10) { i++; }
+        return i;
+    }
+    if (in_name(c)) { while (i < n && in_name(string.byte_at(s, i))) { i++; } return i; }
+    return i + 1;
+}
+
+// the names of ALL that declaration k uses, outside of texts and not behind a dot
+process note_needs(Int k) {
+    String s = ALL[k].text;
+    collections.Map[Bool] seen;
+    Int before = 0;
+    for (Int i = 0; i < string.length(s);) {
+        Int end = piece(s, i);
+        if (letter(string.byte_at(s, i)) && before != 46) {
+            String word = string.substring(s, i, end - i);
+            Int other = BY_NAME.get(word, -1);
+            if (other >= 0 && other != k && !seen.has(word)) { seen.set(word, true); ALL[k].needs.push(other); }
+        }
+        before = string.byte_at(s, end - 1);
+        i = end;
+    }
+    seen.free();
+}
+
+// Tarjan: the circles, each after everything it needs
+process visit(Int v) {
+    CLOCK++;
+    ALL[v].order = CLOCK;
+    ALL[v].low = CLOCK;
+    ALL[v].open = true;
+    STACK.push(v);
+    for (Int k = 0; k < ALL[v].needs.len(); k++) {
+        Int w = ALL[v].needs[k];
+        if (ALL[w].order == 0) { visit(w); if (ALL[w].low < ALL[v].low) { ALL[v].low = ALL[w].low; } }
+        else if (ALL[w].open && ALL[w].order < ALL[v].low) { ALL[v].low = ALL[w].order; }
+    }
+    if (ALL[v].low != ALL[v].order) { return; }
+    if (PLACED >= MODULE * ALL.len() / CHUNKS && v != MAIN) { MODULE++; }
+    while (true) {
+        Int x = STACK.pop();
+        ALL[x].open = false;
+        ALL[x].home = MODULE;
+        PLACED++;
+        if (x == v) { return; }
+    }
+}
+
+// the text of a declaration in module m; the modules it uses are marked in `used`
+process qualified(String s, Int m, Ptr[collections.List[Bool]] used) -> String {
+    collections.List[String] out;
+    Int before = 0;
+    for (Int i = 0; i < string.length(s);) {
+        Int end = piece(s, i);
+        String word = string.substring(s, i, end - i);
+        if (letter(string.byte_at(s, i)) && before != 46) {
+            Int other = BY_NAME.get(word, -1);
+            if (other >= 0 && ALL[other].home != m) {
+                Int from = ALL[other].home;
+                (*used)[from] = true;
+                Bool call = end < string.length(s) && string.byte_at(s, end) == 40;
+                if ((chance.pick(2) == 1 || TAKEN.has(word)) && (CHUNKS == 0 || call)) { out.push("m${from}."); }
+            }
+        }
+        out.push(word);
+        before = string.byte_at(s, end - 1);
+        i = end;
+    }
+    String text = collections.joined(&out, "");
+    out.free();
+    return text;
+}
+
+process second_word(String line, Int skip) -> String {
+    let words = collections.parts(line, " ");
+    String name = words[skip];
+    Int n = 0;
+    while (n < string.length(name) && in_name(string.byte_at(name, n))) { n++; }
+    return string.substring(name, 0, n);
+}
+
+process taken_from(String file) {
+    for each (line in collections.parts(fs.read_file("${kit.ROOT}\\std\\${string.trim(file)}\\mod.asmo"), "\n")) {
+        if (string.starts_with(line, "pub process ")) { TAKEN.set(second_word(line, 2), true); }
+    }
+}
+
+// Random modules: what can come next is drawn from the declarations that have all they need.
+process draw_modules() {
+    Int n = ALL.len();
+    collections.List[Bool] reach;       // reach[i * n + j]: i needs j, also through others
+    for (Int i = 0; i < n * n; i++) { reach.push(false); }
+    for (Int i = 0; i < n; i++) { for each (j in ALL[i].needs) { reach[i * n + j] = true; } }
+    for (Int k = 0; k < n; k++) { for (Int i = 0; i < n; i++) { if (reach[i * n + k]) { for (Int j = 0; j < n; j++) { if (reach[k * n + j]) { reach[i * n + j] = true; } } } } }
+    Int per = n / (2 + chance.pick(4)) + 1;
+    Int count = 0;
+    Int left = n - 1;                   // main is last
+    while (left > 0) {
+        collections.List[Int] ready;
+        for (Int i = 0; i < n; i++) {
+            Bool good = i != MAIN && ALL[i].home < 0;
+            for (Int j = 0; j < n && good; j++) { good = !reach[i * n + j] || ALL[j].home >= 0 || reach[j * n + i]; }
+            if (good) { ready.push(i); }
+        }
+        Int i = ready[chance.pick(ready.len())];
+        for (Int j = 0; j < n; j++) {
+            if (ALL[j].home < 0 && (j == i || (reach[i * n + j] && reach[j * n + i]))) { ALL[j].home = MODULE; left--; count++; }
+        }
+        ready.free();
+        if (count >= per && left > 0) { MODULE++; count = 0; }
+    }
+    reach.free();
+}
+
+// Writes `folder`\p.asmo (main) and `folder`\m1.asmo ...; how many modules there are.
+// With chunks > 0 it is for a large program: so many modules of about the same size in the
+// order of the dependencies, only calls are written with the module in front, and every
+// module has the imports of the source.
+pub process split(String source, String folder, Int seed, Int chunks) -> Int {
+    chance.start(seed);
+    CHUNKS = chunks;
+    CLOCK = 0; PLACED = 0; MODULE = 1; MAIN = -1;
+    ALL.clear(); STACK.clear(); BY_NAME.free(); TAKEN.free();
+    String library = "";
+    collections.List[String] body;
+    for each (line in collections.parts(string.replace(source, "\r", ""), "\n")) {
+        if (string.starts_with(line, "#use")) {
+            library += line + "\n";
+            if (string.starts_with(line, "#use std.")) { taken_from(string.substring(line, 9, 100)); }
+            continue;
+        }
+        Int name_at = 0;
+        for each (word in ["struct ", "enum ", "process "]) { if (string.starts_with(line, word)) { name_at = 1; } }
+        for each (word in ["global ", "const "]) { if (string.starts_with(line, word)) { name_at = 2; } }
+        if (name_at > 0) {
+            if (ALL.len() > 0) { ALL[ALL.len() - 1].text = collections.joined(&body, "\n"); }
+            body.clear();
+            Declaration d;
+            d.home = -1;
+            String name = second_word(line, name_at);
+            if (name == "main") { MAIN = ALL.len(); }
+            BY_NAME.set(name, ALL.len());
+            ALL.push(d);
+        }
+        body.push(line);
+    }
+    ALL[ALL.len() - 1].text = collections.joined(&body, "\n");
+    for (Int i = 0; i < ALL.len(); i++) { note_needs(i); }
+    if (chunks > 0) { for (Int i = 0; i < ALL.len(); i++) { if (ALL[i].order == 0 && i != MAIN) { visit(i); } } }
+    else { draw_modules(); }
+    ALL[MAIN].home = 0;
+
+    kit.folders(folder);
+    for (Int k = 0; k <= MODULE; k++) {
+        collections.List[Bool] used;
+        for (Int j = 0; j <= MODULE; j++) { used.push(false); }
+        collections.List[String] out;
+        for (Int i = 0; i < ALL.len(); i++) {
+            if (ALL[i].home != k) { continue; }
+            String text = ALL[i].text;
+            if (string.starts_with(text, "struct")) { text = string.replace(text, "\n    process ", "\n    pub process "); }
+            if (i != MAIN) { text = "pub " + text; }
+            out.push(qualified(text, k, &used) + "\n");
+        }
+        String head = "#use std.io\n";
+        if (chunks > 0) { head = library; }
+        collections.List[Int] order;
+        for (Int j = 1; j <= MODULE; j++) { if (used[j]) { order.push(j); } }
+        while (order.len() > 0) {
+            Int j = order.remove(chance.pick(order.len()));
+            if (chance.pick(3) == 0) { head += "#use \"./m${j}.asmo\"\n"; } else { head += "#use \"m${j}.asmo\"\n"; }
+        }
+        if (chance.pick(2) == 1) { out.push("global Int state = ${k};\nprocess same() -> Int { state += 1; return state; }\n"); }
+        String file = "p";
+        if (k > 0) { file = "m${k}"; }
+        kit.put("${folder}\\${file}.asmo", head + collections.joined(&out, ""));
+        used.free(); out.free();
+    }
+    return MODULE;
+}

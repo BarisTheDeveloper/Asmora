@@ -1,0 +1,11 @@
+// Random numbers for tests: the same seed always gives the same ones.
+
+global Int STATE = 1;
+
+pub process start(Int seed) { STATE = (seed * 7919 + 12345) % 2147483647; if (STATE <= 0) { STATE = 1; } }
+
+// 0 to n - 1
+pub process pick(Int n) -> Int {
+    STATE = STATE * 48271 % 2147483647;
+    return (STATE >> 7) % n;
+}

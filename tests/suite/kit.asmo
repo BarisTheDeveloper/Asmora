@@ -3,7 +3,10 @@
 #use std.fs
 #use std.string
 #use std.sys
+#use std.convert
 #use std.collections
+
+process __list(String directory) -> String;
 
 pub const Int MINUTE = 60000;
 pub global Int PASSED = 0;
@@ -11,6 +14,7 @@ pub global Int FAILED = 0;
 pub global String ROOT;                 // of the repository
 pub global String SEED;                 // build\asmora.exe
 pub global String STAGE1;               // the compiler written in Asmora, made by the seed,
+pub global String BOOT;                 // the copy of the repository that both were made in
 pub global String STAGE3;               // and made by itself
 pub global String HERE;                 // the folder of this part
 pub global Int SHARD = 0;               // this part does every SHARDS-th test, from this one
@@ -42,6 +46,8 @@ pub process plain(String s) -> String {
     while (n > 0 && string.byte_at(t, n - 1) == 10) { n--; }
     return string.substring(t, 0, n);
 }
+
+pub process number(String s) -> Int { return convert.string_to_int(string.trim(s), -99); }
 
 pub process text_of(String path) -> String { return plain(fs.read_file(path)); }
 
@@ -130,3 +136,182 @@ pub process copy_file(String from, String to) {
     String data = fs.read_file(from);
     if (!fs.ok() || !fs.write_file(to, data)) { die("cannot copy ${from} to ${to}"); }
 }
+
+// ---------------------------------------------------------------- paths ---
+
+pub process q(String s) -> String { return sys.quote(s); }
+
+// the folder with all folders above it
+pub process folders(String path) {
+    for (Int i = 0; i < string.length(path); i++) {
+        if (string.byte_at(path, i) == 92) { fs.make_directory(string.substring(path, 0, i)); }
+    }
+    fs.make_directory(path);
+}
+
+pub process parent(String path) -> String { return string.substring(path, 0, string.find_last(path, "\\")); }
+
+// writes the file, and makes its folder if there is none
+pub process put(String path, String text) {
+    if (fs.write_file(path, text)) { return; }
+    folders(parent(path));
+    if (!fs.write_file(path, text)) { bad(path, "cannot write it"); }
+}
+
+pub process remove_tree(String path) {
+    if (fs.is_directory(path)) { sys.shell("rd /s /q " + q(path)); }
+    if (fs.exists(path)) { fs.remove_file(path); }
+}
+
+pub process copy_tree(String from, String to) { copy_folder(from, to, ""); }
+
+pub process rename(String from, String to) {
+    sys.Result r = sys.capture("cmd.exe /d /s /c \"move /y ${q(from)} ${q(to)}\"", MINUTE);
+    if (r.code != 0) { bad(from, "cannot rename it to ${to}: ${r.out}${r.err}"); }
+}
+
+// what is in a folder, without the \ behind the folders in it
+pub process names(String folder) -> collections.List[String] {
+    collections.List[String] all;
+    for each (name in collections.parts(__list(folder), "\n")) {
+        if (name != "") { all.push(string.replace(name, "\\", "")); }
+    }
+    return all;
+}
+
+pub process names_text(String folder) -> String {
+    let all = names(folder);
+    return collections.joined(&all, " ");
+}
+
+// the paths of the files in it that end so
+pub process files(String folder, String end) -> collections.List[String] {
+    collections.List[String] all;
+    for each (name in names(folder)) { if (string.ends_with(name, end)) { all.push("${folder}\\${name}"); } }
+    return all;
+}
+
+// ---------------------------------------------------------------- changing files ---
+
+// A change that changes nothing would make the test behind it worthless.
+process changed(String path, String before, String after) {
+    if (before == after) { bad(path, "the edit of the test changed nothing"); return; }
+    put(path, after);
+}
+
+pub process edit(String path, String old, String new_text) {
+    String text = fs.read_file(path);
+    changed(path, text, string.replace(text, old, new_text));
+}
+
+// from `start` to the end of the first line that has it
+pub process edit_line(String path, String start, String new_text) {
+    String text = fs.read_file(path);
+    Int from = string.find(text, start);
+    if (from < 0) { bad(path, "no '${start}' to edit"); return; }
+    Int end = string.find_from(text, "\n", from);
+    if (end < 0) { end = string.length(text); }
+    changed(path, text, string.substring(text, 0, from) + new_text + string.substring(text, end, string.length(text)));
+}
+
+pub process append(String path, String text) { put(path, fs.read_file(path) + text); }
+
+// without the lines that have this
+pub process drop_lines(String path, String word) {
+    String text = fs.read_file(path);
+    collections.List[String] kept;
+    for each (line in collections.parts(text, "\n")) { if (!string.contains(line, word)) { kept.push(line); } }
+    changed(path, text, collections.joined(&kept, "\n"));
+}
+
+pub process drop_last_line(String path) {
+    String text = fs.read_file(path);
+    Int end = string.find_last(string.substring(text, 0, string.length(text) - 1), "\n") + 1;
+    changed(path, text, string.substring(text, 0, end));
+}
+
+// ---------------------------------------------------------------- steps of a longer test ---
+
+pub global String A;                    // the compiler that the steps use
+pub global String GROUP = "";           // in front of every name, with a /
+
+pub process r(String arguments) { run_together("${q(A)} ${arguments}"); }
+
+pub process r_in(String folder, String arguments) {
+    String here = sys.current_directory();
+    go(folder);
+    r(arguments);
+    go(here);
+}
+
+// The last command ended so and wrote each of these texts, one per line of `texts`.
+pub process t(String name, Int code, String texts) {
+    String wrong = "";
+    if (CODE != code) { wrong = "exit ${CODE}, expected ${code}"; }
+    else {
+        for each (text in collections.parts(texts, "\n")) {
+            if (wrong == "" && !string.contains(OUT, text)) { wrong = "missing: ${text}"; }
+        }
+    }
+    verdict(GROUP + name, wrong == "", "${wrong}; it wrote: ${string.substring(OUT, 0, 1500)}");
+}
+
+pub process no(String name, String text) { verdict(GROUP + name, !string.contains(OUT, text), "unwanted: ${text}; it wrote: ${string.substring(OUT, 0, 1500)}"); }
+pub process is(String name, String got, String want) { verdict(GROUP + name, got == want, "expected '${want}', got '${string.substring(got, 0, 1500)}'"); }
+pub process yes(String name, Bool good) { verdict(GROUP + name, good, "exit ${CODE}; it wrote: ${string.substring(OUT, 0, 1500)}"); }
+pub process exists(String name, String path) { verdict(GROUP + name, fs.exists(path), "missing: ${path}"); }
+pub process gone(String name, String path) { verdict(GROUP + name, !fs.exists(path), "it is there: ${path}"); }
+
+// what a program writes to its output, in one line
+pub process output_of(String program) -> String {
+    run(program);
+    return string.replace(OUT, "\n", " ");
+}
+
+// ---------------------------------------------------------------- compilers and tools ---
+
+// both compilers in another folder, with the library
+pub process compiler_in(String dir) {
+    for each (part in ["std", "runtime"]) { copy_tree("${BOOT}\\${part}", "${dir}\\${part}"); }
+    folders(dir + "\\build\\self");
+    copy_file(BOOT + "\\toolchain.conf", dir + "\\toolchain.conf");
+    copy_file(SEED, dir + "\\build\\asmora.exe");
+    copy_file(STAGE3, dir + "\\build\\self\\asmorac.exe");
+}
+
+// a line `name=...` of toolchain.conf
+process configured(String name) -> String {
+    for each (line in collections.parts(text_of(ROOT + "\\toolchain.conf"), "\n")) {
+        if (string.starts_with(line, name + "=")) { return string.substring(line, string.length(name) + 1, 5000); }
+    }
+    return "";
+}
+
+pub process nasm() -> String {
+    if (fs.exists(ROOT + "\\tools\\nasm\\nasm.exe")) { return q(ROOT + "\\tools\\nasm\\nasm.exe"); }
+    return "nasm";
+}
+
+// makes a program of objects (one per line, in quotes) with the linker of toolchain.conf
+pub process link(String objects, String start, String program) -> Bool {
+    String linker = configured("link");
+    if (!string.contains(linker, ":")) { linker = "${ROOT}\\${linker}"; }
+    String text = "/NOLOGO\n/SUBSYSTEM:CONSOLE\n/ENTRY:${start}\n/NODEFAULTLIB\nkernel32.lib\n${objects}/OUT:\"${program}\"\n";
+    for each (folder in collections.parts(configured("libs"), ";")) { if (folder != "") { text += "/LIBPATH:\"${folder}\"\n"; } }
+    put(program + ".rsp", text);
+    run_together("${q(linker)} @${q(program + ".rsp")}");
+    return CODE == 0 && fs.exists(program);
+}
+
+pub process listed(String folder) -> String { return __list(folder); }
+
+// where Git is installed
+pub process git_folder() -> String {
+    String path = string.replace(sys.output("git --exec-path"), "\\", "/");
+    if (!sys.ok()) { die("git is not in PATH"); }
+    for (Int i = 0; i < 3; i++) { path = string.substring(path, 0, string.find_last(path, "/")); }
+    return path;
+}
+
+// The bash of Git, for the scripts that build something: a plain `bash` may be the one of WSL.
+pub process git_bash() -> String { return q(git_folder() + "/bin/bash.exe"); }

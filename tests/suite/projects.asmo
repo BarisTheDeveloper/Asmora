@@ -1,0 +1,600 @@
+// The build system for projects (docs/STAGE12.md): command line, asmora.toml, incremental
+// builds, the cache, run, test, clean, new, safety. The section self-build of tests/suite.asmo.
+// Each of the functions below needs nothing from the others. Every incremental result is also
+// compared, byte for byte, with what a build without the cache makes of the same sources.
+#use std.io
+#use std.fs
+#use std.string
+#use std.sys
+#use std.collections
+#use "kit.asmo"
+
+global Bool OUR_LINKER = false;         // the one of linker/, which makes no .pdb
+global String WORK;
+
+process words(String s) -> String { return string.replace(s, "\n", " "); }
+
+// a program of four modules: main -> mid -> leaf, main -> other
+process project(String dir) {
+    kit.remove_tree(dir);
+    kit.put(dir + "\\asmora.toml", "[package]\nname = \"app\"\n");
+    kit.put(dir + "\\src\\main.asmo", "#use std.io\n#use \"mid.asmo\"\n#use \"other.asmo\"\nprocess main() -> Int {\n    io.println(mid.text(20));\n    io.println(other.value());\n    return 0;\n}\n");
+    kit.put(dir + "\\src\\mid.asmo", "#use \"leaf.asmo\"\nglobal Int calls = 0;\npub process text(Int n) -> Int {\n    calls += 1;\n    for (Int i = 0; i < 2; i++) { n += leaf.twice(n); }\n    return n + calls;\n}\n");
+    kit.put(dir + "\\src\\leaf.asmo", "pub process twice(Int n) -> Int {\n    return n * 2;\n}\npub process unused(Int n) -> Int {\n    Int s = 0;\n    for (Int i = 0; i < n; i++) { s += i; }\n    return s;\n}\n");
+    kit.put(dir + "\\src\\other.asmo", "pub global Int start = 5;\npub process value() -> Int {\n    Int s = start;\n    for (Int i = 0; i < 3; i++) { s += i; }\n    return s;\n}\n");
+}
+
+// The executable is the one that a build without the cache makes. In a debug build the name
+// of the .pdb and an id of it are in the file, so there the programs are compared.
+process same(String name, String dir, String options) {
+    kit.r("build ${kit.q(dir)} ${options} --no-cache --output ${kit.q(WORK + "\\fresh.exe")}");
+    if (kit.CODE != 0) { kit.yes(name, false); return; }
+    if (string.contains(options, "--release")) {
+        String a = fs.read_file(dir + "\\build\\release\\app.exe");
+        kit.yes(name, a != "" && a == fs.read_file(WORK + "\\fresh.exe"));
+        return;
+    }
+    kit.run(kit.q(dir + "\\build\\debug\\app.exe"));
+    String first = "${kit.OUT} ${kit.CODE}";
+    kit.run(kit.q(WORK + "\\fresh.exe"));
+    kit.is(name, first, "${kit.OUT} ${kit.CODE}");
+}
+
+// "4+1": four objects reused, one compiled
+process compiled(String name, String want) {
+    String got = "no line about the cache";
+    for each (line in collections.parts(kit.OUT, "\n")) {
+        if (string.starts_with(line, "[2/4] Cache: ")) {
+            got = string.replace(string.replace(string.substring(line, 13, 100), " reused, ", "+"), " to compile", "");
+        }
+    }
+    kit.is(name, got, want);
+}
+
+process build(String name, String line, Int code, String texts) {
+    kit.r("build " + line);
+    kit.t(name, code, texts);
+}
+
+process run_it(String name, String line, Int code, String texts) {
+    kit.r("run " + line);
+    kit.t(name, code, texts);
+}
+
+process command_line() {
+    project("p");
+    kit.r("build --help"); kit.t("cli_build_help", 0, "--file\n--output\n--release\n--no-cache");
+    kit.r("--help"); kit.t("cli_help", 0, "asmora build\nasmora new");
+    build("cli_no_project", "", 2, "asmora.toml");
+    build("cli_no_folder", "nothere", 2, "no folder nothere");
+    build("cli_folder_without_toml", "empty", 2, "no asmora.toml in empty");
+    build("cli_two_projects", "p p", 2, "unexpected argument");
+    build("cli_project_and_file", "p -f one.asmo", 2, "exclude each other");
+    build("cli_file_and_project", "-f one.asmo p", 2, "exclude each other");
+    build("cli_file_missing_value", "-f", 2, "-f needs");
+    build("cli_file_value_is_option", "--file --release", 2, "--file needs");
+    build("cli_output_missing_value", "p -o", 2, "-o needs");
+    build("cli_file_twice", "-f one.asmo -f one.asmo", 2, "twice");
+    build("cli_output_twice", "p -o a.exe -o b.exe", 2, "twice");
+    build("cli_profiles_conflict", "p --debug --release", 2, "exclude each other");
+    build("cli_short_profiles_conflict", "p -g -r", 2, "exclude each other");
+    build("cli_unknown_option", "p --fast", 2, "no option --fast");
+    build("cli_unknown_short", "p -x", 2, "no option -x");
+    build("cli_file_not_there", "-f none.asmo", 2, "no file none.asmo");
+    build("cli_file_is_folder", "-f p", 2, "NAME.asmo");
+    build("cli_file_not_ast", "-f p/asmora.toml", 2, "NAME.asmo");
+    build("cli_output_not_exe", "p -o x.txt", 2, ".exe");
+    fs.make_directory("dir.exe");
+    build("cli_output_is_folder", "p -o dir.exe", 3, "is a folder");
+    build("cli_rest_only_for_run", "p -- x", 2, "only `run`");
+    kit.r("check p --release"); kit.t("cli_check_has_no_profile", 2, "no option --release");
+    build("cli_old_form_keeps_its_options", "one.asmo -r", 2, "error: ");
+    build("cli_empty_name", "\"\"", 2, "error: ");
+
+    build("file_build", "-f one.asmo", 0, "Built build\\one.exe");
+    kit.is("file_runs", kit.output_of("build\\one.exe"), "one");
+    build("file_up_to_date", "-f one.asmo", 0, "Up to date");
+    build("cli_no_equals_form", "--file=one.asmo", 2, "error: ");
+    kit.put("out", "a file, not a folder\n");
+    build("file_output", "-f one.asmo -o out/deep.exe", 3, "cannot create");
+    build("file_output_release", "-f one.asmo -o named.exe -r", 0, "Built named.exe");
+    kit.is("file_output_runs", kit.output_of(".\\named.exe"), "one");
+    build("file_old_form_shares_name", "one.asmo", 0, "built build");
+    kit.put("twin\\one.asmo", fs.read_file("one.asmo"));
+    build("file_other_owner", "-f twin/one.asmo", 2, "belongs to another source");
+    build("file_other_owner_output", "-f twin/one.asmo -o twin.exe", 0, "Built twin.exe");
+    build("file_with_modules", "-f p/src/main.asmo", 0, "Resolved 5 modules");
+    kit.is("file_with_modules_runs", kit.output_of("build\\main.exe"), "181 8");
+    run_it("file_run", "-f one.asmo", 0, "one");
+    kit.r("check -f one.asmo"); kit.t("file_check", 0, "ok: one.asmo");
+    kit.r("clean"); kit.t("file_clean", 0, "cleaned");
+    kit.gone("file_clean_exe", "build\\one.exe");
+    kit.exists("file_clean_keeps_output", "named.exe");
+    kit.exists("file_clean_keeps_source", "one.asmo");
+}
+
+process configuration() {
+    kit.put("cfg\\src\\main.asmo", "process main() { io.println(\"main\"); }\n");
+    kit.put("cfg\\src\\other.asmo", "process main() { io.println(\"other\"); }\n");
+    String all = kit.ROOT + "\\tests\\build\\config\\";
+    for each (kind in ["good", "bad"]) {
+        for each (file in kit.files(all + kind, ".toml")) {
+            String base = string.substring(file, 0, string.length(file) - 5);
+            kit.copy_file(file, "cfg\\asmora.toml");
+            kit.r_in("cfg", "build");
+            String name = "config/${kind}/" + string.substring(base, string.find_last(base, "\\") + 1, 200);
+            String marker = ".expected";
+            Int code = 0;
+            if (kind == "bad") { marker = ".expected_err"; code = 1; }
+            if (!fs.exists(base + marker)) { kit.bad(name, "no ${marker}"); } else { kit.t(name, code, kit.text_of(base + marker)); }
+        }
+        if (kind == "good") { kit.remove_tree("cfg\\build"); }
+    }
+    kit.gone("config_errors_build_nothing", "cfg\\build");
+    fs.remove_file("cfg\\src\\main.asmo");
+    kit.put("cfg\\asmora.toml", "[package]\nname = \"app\"\n");
+    build("config_no_default_entry", "cfg", 1, "there is no src/main.asmo");
+    fs.remove_file("cfg\\asmora.toml");
+    fs.make_directory("cfg\\asmora.toml");
+    build("config_is_folder", "cfg", 2, "no asmora.toml");
+}
+
+// every file of the cache that ends so gets this content
+process damage(String folder, String end, String text) {
+    Int n = 0;
+    for each (file in kit.files("p\\build\\cache\\" + folder, end)) { kit.put(file, text); n++; }
+    if (n == 0) { kit.bad("damage/" + folder, "no file that ends in ${end}"); }
+}
+
+const OBJ = "p\\build\\cache\\obj";
+
+process incremental(String k, String o) {
+    String app = "p\\build\\debug\\app.exe";
+    if (o != "") { app = "p\\build\\release\\app.exe"; }
+    String p = "p " + o;
+    String main = "p\\src\\main.asmo";
+    String leaf = "p\\src\\leaf.asmo";
+    String other = "p\\src\\other.asmo";
+    project("p");
+    build(k + "/first", p, 0, "[4/4] Linking"); compiled(k + "/first_compiles_all", "0+5");
+    same(k + "/first_same", "p", o);
+    build(k + "/unchanged", p, 0, "Up to date"); kit.no(k + "/unchanged_does_nothing", "[1/4]");
+    for each (file in kit.files("p\\src", ".asmo")) { kit.put(file, fs.read_file(file)); }     // new time stamps
+    build(k + "/time_stamps_do_not_count", p, 0, "Up to date");
+    kit.append(leaf, "// a comment\n");
+    build(k + "/comment", p, 0, ""); compiled(k + "/comment_only_its_module", "4+1");
+    same(k + "/comment_same", "p", o);
+    kit.edit(leaf, "n * 2", "n * 3");
+    build(k + "/leaf", p, 0, "");
+    // optimized, `twice` may be copied into mid, and with it into main
+    if (o != "") { compiled(k + "/leaf_and_all_above_it", "2+3"); } else { compiled(k + "/leaf_only", "4+1"); }
+    same(k + "/leaf_same", "p", o);
+    kit.edit(other, "i < 3", "i < 4");
+    build(k + "/body", p, 0, ""); compiled(k + "/body_only_its_module", "4+1"); same(k + "/body_same", "p", o);
+    kit.edit(other, "start = 5", "start = 6");
+    build(k + "/global", p, 0, ""); same(k + "/global_same", "p", o);
+    kit.edit(other, "pub process value()", "pub process value(Int k)");
+    kit.edit(other, "s = start", "s = start + k");
+    build(k + "/signature_error", p, 1, "p\\src\\main.asmo:6\nerror[");
+    kit.exists(k + "/failed_build_keeps_the_last", app);
+    build(k + "/signature_error_again", p, 1, "p\\src\\main.asmo:6");
+    kit.edit(main, "other.value()", "other.value(1)");
+    build(k + "/signature", p, 0, ""); compiled(k + "/signature_and_importer", "3+2"); same(k + "/signature_same", "p", o);
+    kit.put("p\\src\\more.asmo", "pub process f() -> Int { return 9; }\n");
+    kit.edit(main, "#use \"other.asmo\"", "#use \"other.asmo\"\n#use \"more.asmo\"");
+    kit.edit(main, "return 0;", "io.println(more.f());\n    return 0;");
+    build(k + "/added_module", p, 0, "Resolved 6 modules"); compiled(k + "/added_module_count", "4+2"); same(k + "/added_same", "p", o);
+    kit.drop_lines(main, "more");
+    fs.remove_file("p\\src\\more.asmo");
+    build(k + "/removed_module", p, 0, "Resolved 5 modules"); compiled(k + "/removed_module_reuses", "5+0"); same(k + "/removed_same", "p", o);
+    fs.remove_file(app);
+    build(k + "/deleted_output", p, 0, "Nothing to compile"); same(k + "/deleted_output_same", "p", o);
+    kit.append(app, "x\n");
+    build(k + "/changed_output", p, 0, "Nothing to compile");
+    for each (file in kit.files(OBJ, "")) { fs.remove_file(file); }
+    fs.remove_file(app);
+    build(k + "/deleted_objects", p, 0, ""); compiled(k + "/deleted_objects_count", "0+5");
+    // damage: other bytes, cut short, no note, empty note
+    kit.append(other, "pub process g() { }\n");
+    for each (file in kit.files(OBJ, ".obj")) { kit.append(file, "damage\n"); }
+    build(k + "/damaged_objects", p + " -v", 0, "damaged cache entry"); compiled(k + "/damaged_objects_count", "0+5"); same(k + "/damaged_same", "p", o);
+    kit.append(other, "//\n"); damage("obj", ".obj", "");
+    build(k + "/empty_objects", p, 0, ""); compiled(k + "/empty_objects_count", "0+5");
+    kit.append(other, "//\n"); damage("obj", ".ok", "");
+    build(k + "/empty_notes", p, 0, ""); compiled(k + "/empty_notes_count", "0+5");
+    kit.append(other, "//\n");
+    for each (file in kit.files(OBJ, ".ok")) { fs.remove_file(file); }
+    build(k + "/missing_notes", p, 0, ""); compiled(k + "/missing_notes_count", "0+5"); same(k + "/missing_notes_same", "p", o);
+    Int edited = 0;
+    for each (file in kit.files("p\\build\\cache\\state", ".txt")) {
+        String text = fs.read_file(file);
+        Int i = string.find(text, "made ");
+        if (i >= 0) { kit.put(file, string.substring(text, 0, i + 5) + "x" + string.substring(text, i + 6, string.length(text))); edited++; }
+    }
+    if (edited == 0) { kit.bad(k + "/damaged_state", "there is nothing to damage"); }
+    build(k + "/damaged_state", p, 0, "Nothing to compile");
+    damage("state", ".txt", "");
+    build(k + "/empty_state", p, 0, "Nothing to compile");
+}
+
+const TOML = "[package]\nname = \"app\"\n";
+
+process profiles() {
+    project("p");
+    kit.r("build p"); build("profile_change", "p --release", 0, ""); compiled("profile_change_compiles", "0+5");
+    build("profile_back", "p", 0, "Up to date");
+    kit.put("p\\asmora.toml", TOML + "[build.debug]\noptimize = true\n");
+    build("option_change", "p", 0, ""); compiled("option_change_compiles", "0+5");
+    kit.put("p\\asmora.toml", TOML + "[build]\nprofile = \"release\"\n");
+    build("profile_from_toml", "p", 0, "app 0.1.0, release\nUp to date");
+    build("option_beats_toml", "p --debug", 0, "app 0.1.0, debug");
+    kit.put("p\\asmora.toml", TOML + "[build]\noutput = \"renamed\"\n");
+    build("output_renamed", "p", 0, "Nothing to compile\nrenamed.exe");
+    build("no_cache", "p --no-cache", 0, "Cache not used\nCompiling 5 modules"); kit.no("no_cache_not_fresh", "Up to date");
+    project("q"); kit.r("build q --no-cache");
+    kit.is("no_cache_fills_nothing", kit.names_text("q\\build\\cache\\obj") + kit.names_text("q\\build\\cache\\state"), "");
+}
+
+process methods() {
+    // the body of a method concerns only its module; how it is called, those that import it
+    String leaf = "p\\src\\leaf.asmo";
+    String mid = "p\\src\\mid.asmo";
+    project("p");
+    kit.put(leaf, "pub struct Box {\n    Int n;\n    pub process add(self, Int k) {\n        for (Int i = 0; i < k; i++) { self.n += 1; }\n    }\n    process hidden(self) { }\n}\npub process add() { }\n");
+    kit.put(mid, "#use \"leaf.asmo\"\npub process text(Int n) -> Int {\n    leaf.Box b;\n    b.add(n);\n    return b.n;\n}\n");
+    build("methods", "p", 0, ""); run_it("methods_run", "p", 0, "20");
+    kit.edit(leaf, "+= 1;", "+= 2;");
+    build("method_body", "p", 0, ""); compiled("method_body_only_its_module", "4+1"); same("method_body_same", "p", ""); run_it("method_body_run", "p", 0, "40");
+    kit.edit(leaf, "self, Int k", "self, Int k, Int more");
+    build("method_parameter", "p", 1, "p\\src\\mid.asmo:4\nwrong number of arguments");
+    kit.edit(mid, "b.add(n)", "b.add(n, 1)");
+    build("method_parameter_fixed", "p", 0, ""); compiled("method_parameter_and_all_above", "2+3"); same("method_parameter_same", "p", "");
+    kit.edit(leaf, "pub process add(self", "process add(self");
+    build("method_private", "p", 1, "p\\src\\mid.asmo:4\nprivate declaration");
+}
+
+process generics() {
+    // the code of a generic is in the modules that use it: they change with its body
+    String leaf = "p\\src\\leaf.asmo";
+    String mid = "p\\src\\mid.asmo";
+    project("p");
+    kit.put(leaf, "// 1\npub struct Box[T] { T v; pub process get(self) -> T { return self.v; } }\npub process pick[T](T a, T b) -> T { return a; }\npub process plain() -> Int { return 1; }\n");
+    kit.put(mid, "#use \"leaf.asmo\"\npub process text(Int n) -> Int {\n    leaf.Box[Int] b;\n    b.v = leaf.pick[Int](n, 7);\n    return b.get();\n}\n");
+    build("generic", "p", 0, ""); run_it("generic_run", "p", 0, "20");
+    kit.edit(leaf, "return a; }", "return b; }");
+    build("generic_body", "p", 0, ""); same("generic_body_same", "p", ""); run_it("generic_body_run", "p", 0, "7");
+    kit.edit(leaf, "return self.v; }", "return self.v + self.v; }");
+    build("generic_method_body", "p", 0, ""); same("generic_method_body_same", "p", ""); run_it("generic_method_body_run", "p", 0, "14");
+    kit.edit(leaf, "return self.v + self.v; }", "return self.nothing; }");
+    build("generic_body_error", "p", 1, "p\\src\\leaf.asmo:2\nthis struct has no such field");
+    kit.edit(leaf, "return self.nothing; }", "return self.v; }");
+    kit.edit_line(mid, "b.v = leaf.pick", "b.v = n; leaf.Box[String] c; c.v = \"x\"; io.println(c.get());");
+    build("generic_new_types", "p", 0, ""); same("generic_new_types_same", "p", ""); run_it("generic_new_types_run", "p", 0, "x\n20");
+}
+
+process places() {
+    // the same project from another folder, and moved
+    project("p"); kit.r("build p");
+    kit.r_in("p", "build"); kit.t("from_inside", 0, "Up to date");
+    kit.r_in("p\\src", "build .."); kit.t("from_below", 0, "Up to date");
+    kit.r("build p --release");
+    kit.remove_tree("moved"); kit.rename("p", "moved");
+    build("moved_project", "moved --release", 0, ""); compiled("moved_project_reuses", "5+0");
+}
+
+process other_compiler() {
+    // a compiler with other bytes: nothing that it did not make itself is used
+    String self = "other\\build\\self\\asmorac.exe";
+    String usual = kit.A;
+    kit.remove_tree("other");
+    kit.compiler_in("other");
+    kit.append(self, "x\n");
+    project("p"); kit.r("build p");
+    kit.A = "other\\build\\asmora.exe";
+    build("other_compiler", "p", 0, ""); compiled("other_compiler_compiles", "0+5");
+    // a program that just ended may still be held for a moment
+    String right = fs.read_file(kit.STAGE3);
+    for (Int i = 0; i < 10 && !fs.write_file(self, right); i++) { sys.sleep(500); }
+    kit.yes("same_compiler_copied", fs.read_file(self) == right);
+    build("same_compiler_elsewhere", "p", 0, "");
+    // With Microsoft's linker io has another path, which a debugger is told. Ours makes no
+    // .pdb, so nothing in the code depends on the path.
+    if (OUR_LINKER) { compiled("same_compiler_elsewhere_count", "5+0"); } else { compiled("same_compiler_elsewhere_count", "4+1"); }
+    kit.append("other\\std\\io\\mod.asmo", "// changed\n");
+    kit.r("build p --release");
+    kit.drop_last_line("other\\std\\io\\mod.asmo");
+    build("library_change", "p --release", 0, ""); compiled("library_change_count", "4+1");
+    kit.append("other\\runtime\\runtime.obj", "x\n");
+    kit.r("build p --release"); compiled("runtime_change_compiles", "0+5");
+    kit.remove_tree(self);
+    build("without_asmorac", "p", 3, "bootstrap.sh");
+    build("without_asmorac_old_form", "one.asmo", 0, "");
+    kit.A = usual;
+}
+
+process any_folder() {
+    // folders and files outside the ANSI code page, which NASM cannot open
+    String u = "dş😀";
+    String usual = kit.A;
+    project(u);
+    kit.put(u + "\\src\\ğ\\mid.asmo", string.replace(fs.read_file(u + "\\src\\mid.asmo"), "leaf.asmo", "../leaf.asmo"));
+    fs.remove_file(u + "\\src\\mid.asmo");
+    kit.edit(u + "\\src\\main.asmo", "mid.asmo", "ğ/mid.asmo");
+    build("any_folder", u, 0, "Built"); compiled("any_folder_compiles", "0+5");
+    build("any_folder_again", u, 0, "Up to date");
+    same("any_folder_same", u, "");
+    build("any_folder_release", u + " --release", 0, "");
+    same("any_folder_release_same", u, "--release");
+    kit.r_in(u + "\\src", "run"); kit.t("any_folder_inside", 0, "");
+    kit.compiler_in(u + "\\c");
+    kit.A = u + "\\c\\build\\asmora.exe";
+    run_it("any_folder_compiler", u, 0, "");
+    run_it("any_folder_compiler_file", "one.asmo", 0, "one");
+    kit.A = usual;
+    kit.r("clean " + u); kit.t("any_folder_clean", 0, ""); kit.gone("any_folder_cleaned", u + "\\build\\debug\\app.exe");
+}
+
+process kept_pointers() {
+    // whether a function keeps the pointer it gets decides where the variable of its caller
+    // lives: a change to its body alone compiles the caller again
+    String store = "kp\\src\\store.asmo";
+    kit.remove_tree("kp");
+    kit.put("kp\\asmora.toml", TOML);
+    kit.put("kp\\src\\main.asmo", "#use std.io\n#use \"store.asmo\"\nprocess set(Int n) { store.put(&n); }\nprocess wipe(Int n) -> Int { Int[256] a; for (Int i = 0; i < 256; i++) { a[i] = i; } return a[n]; }\nprocess main() -> Int { set(41); wipe(3); io.println(store.get()); return 0; }\n");
+    for each (o in ["", "--release"]) {
+        String k = "keeps" + string.replace(o, "--", "");
+        kit.put(store, "global Int v;\npub process put(Ptr[Int] p) {\n    v = *p;\n}\npub process get() -> Int {\n    return v;\n}\n");
+        run_it(k + "/copies", "kp ${o} --no-cache", 0, "41");
+        build(k + "/built", "kp " + o, 0, "");
+        kit.put(store, "global Ptr[Int] v;\npub process put(Ptr[Int] p) {\n    v = p;\n}\npub process get() -> Int {\n    return *v;\n}\n");
+        build(k + "/changed", "kp " + o, 0, ""); compiled(k + "/caller_too", "1+2"); same(k + "/same", "kp", o);
+        run_it(k + "/runs", "kp " + o, 0, "41");
+    }
+}
+
+process const_length() {
+    // a constant that is the length of an array in another module
+    project("p");
+    kit.put("p\\src\\leaf.asmo", "pub const Int SIZE = 3;\n");
+    kit.put("p\\src\\mid.asmo", "#use \"leaf.asmo\"\npub process text(Int n) -> Int {\n    Int[SIZE] a;\n    Int k = 0;\n    for each (x in a) { k += n; }\n    return k;\n}\n");
+    run_it("const_length", "p", 0, "60");
+    kit.edit("p\\src\\leaf.asmo", "= 3", "= 4");
+    build("const_length_changed", "p", 0, ""); same("const_length_same", "p", ""); run_it("const_length_changed_run", "p", 0, "80");
+}
+
+process messages() {
+    // warnings come back each time, also when nothing changed
+    project("p");
+    kit.put("p\\src\\main.asmo", "process main() {\n    Int unused = 1;\n    io.println(\"w\");\n}\n");
+    build("warning", "p", 0, "unused variable\nwith 1 warning");
+    build("warning_again", "p", 0, "unused variable\nNothing to compile");
+    project("p");
+    kit.put("p\\src\\leaf.asmo", "#use \"main.asmo\"\npub process twice(Int n) -> Int { return n; }\n");
+    build("circular_import", "p", 1, "p\\src\\leaf.asmo:1");
+    project("p");
+    kit.edit("p\\src\\mid.asmo", "leaf.asmo", "lost.asmo");
+    build("missing_module", "p", 1, "p\\src\\mid.asmo:1");
+    project("p"); kit.r("build p"); fs.remove_file("p\\src\\leaf.asmo");
+    build("deleted_module", "p", 1, "p\\src\\mid.asmo:1");
+}
+
+process running() {
+    String main = "p\\src\\main.asmo";
+    project("p");
+    kit.put(main, "process __argc() -> Int;\nprocess __argv(Int i) -> String;\nprocess main() -> Int {\n    for (Int i = 1; i < __argc(); i++) { io.println(__argv(i)); }\n    io.eprintln(\"to stderr\");\n    return __argc() + 40;\n}\n");
+    run_it("run_exit_code", "p", 41, "to stderr");
+    kit.run("${kit.q(kit.A)} run p -- one \"two words\" --release -v \"\" last");
+    kit.is("run_exit_code_args", "${kit.CODE}", "47");
+    kit.is("run_args", kit.OUT, "one\ntwo words\n--release\n-v\n\nlast");
+    kit.is("run_stderr", kit.ERR, "to stderr");
+    kit.run("${kit.q(kit.A)} run p --release -v -- x");
+    kit.is("run_stdout_is_the_programs", kit.OUT, "x");
+    kit.edit(main, "40", "zz");
+    run_it("run_with_error", "p", 1, "undefined variable"); kit.no("run_not_the_old_program", "to stderr");
+    kit.put(main, "process main() -> Int { Int[3] a; Int i = 3; a[i] = 1; return a[0]; }\n");
+    kit.r("run p");
+    Int first = kit.CODE;
+    kit.r("run p --release");
+    kit.yes("run_panic_same_code", first == kit.CODE && first != 0);
+}
+
+process test_it(String name, String line, Int code, String texts) {
+    kit.r("test " + line);
+    kit.t(name, code, texts);
+}
+
+process testing() {
+    kit.remove_tree("n");
+    kit.r("new n"); kit.t("new", 0, "created n");
+    build("new_builds", "n", 0, "");
+    run_it("new_runs", "n", 0, "Hello, Asmora!");
+    test_it("new_tests", "n", 0, "passed: 1   failed: 0");
+    kit.r("new n"); kit.t("new_twice", 2, "exists already");
+    kit.r("new 1n"); kit.t("new_bad_name", 2, "a name has letters");
+    kit.r("new nul"); kit.t("new_device", 2, "a name has letters");
+    kit.r("new"); kit.t("new_without_name", 2, "needs a name");
+    kit.put("n\\tests\\lib\\helper.asmo", "pub process helper() -> Int { return 3; }\n");
+    kit.put("n\\tests\\code.asmo", "#use \"lib/helper.asmo\"\nprocess main() -> Int { io.eprintln(\"e\"); return helper.helper(); }\n");
+    kit.put("n\\tests\\code.exit", "3\n"); kit.put("n\\tests\\code.expected_stderr", "e\n");
+    kit.put("n\\tests\\sub\\wrong.asmo", "process main() { Int x = \"a\"; }\n"); kit.put("n\\tests\\sub\\wrong.expected_err", "E0101\n");
+    kit.put("n\\tests\\warn.asmo", "process main() { Int x = 1; }\n"); kit.put("n\\tests\\warn.expected_warn", "unused variable\n");
+    test_it("test_kinds", "n", 0, "passed: 4   failed: 0");
+    test_it("test_release", "n --release", 0, "passed: 4   failed: 0");
+    kit.r_in("n", "test"); kit.t("test_from_inside", 0, "passed: 4   failed: 0");
+    String nothing = "n\\tests\\nothing.";
+    kit.put(nothing + "asmo", "process main() { }\n"); test_it("test_without_marker", "n", 1, "FAIL nothing\nfailed: 1");
+    kit.put(nothing + "expected", "x\n"); test_it("test_wrong_output", "n", 1, "different output");
+    fs.remove_file(nothing + "expected"); kit.put(nothing + "exit", "5\n"); test_it("test_wrong_exit", "n", 1, "exit code 0, expected 5");
+    fs.remove_file(nothing + "exit"); kit.put(nothing + "expected_err", "E0101\n"); test_it("test_should_not_compile", "n", 1, "should not compile");
+    kit.put("n\\tests\\sub\\wrong.expected_err", "E0102\n"); test_it("test_other_error", "n", 1, "FAIL sub/wrong");
+    kit.remove_tree("n\\tests"); test_it("test_none", "n", 0, "no tests");
+    kit.is("test_leaves_nothing", kit.names_text("n\\build"), "cache debug");
+}
+
+process cleaning() {
+    project("p"); kit.r("build p"); kit.r("build p --release");
+    String[4] mine = ["p\\build\\mine.txt", "p\\build\\debug\\mine\\a.exe", "p\\build\\cache\\obj\\mine.obj", "p\\build\\debug\\notes.exe"];
+    for each (file in mine) { kit.put(file, "keep\n"); }
+    kit.r("clean p --cache"); kit.t("clean_cache", 0, ""); kit.exists("clean_cache_keeps_program", "p\\build\\debug\\app.exe");
+    kit.is("clean_cache_empties", kit.names_text(OBJ), "mine.obj");
+    kit.r("clean p --release"); kit.t("clean_release", 0, "cleaned 1 file"); kit.gone("clean_release_gone", "p\\build\\release");
+    kit.exists("clean_release_keeps_debug", "p\\build\\debug\\app.exe");
+    kit.r("clean p"); kit.t("clean_all", 0, ""); kit.gone("clean_all_program", "p\\build\\debug\\app.exe"); kit.gone("clean_all_pdb", "p\\build\\debug\\app.pdb");
+    Int kept = 0;
+    for each (file in mine) { if (fs.read_file(file) == "keep\n") { kept++; } }
+    kit.is("clean_keeps_user_files", "${kept}", "4");
+    kit.is("clean_keeps_sources", "${kit.names("p\\src").len()}", "4");
+    project("p"); kit.r("build p"); kit.r("clean p"); kit.gone("clean_removes_empty_build", "p\\build");
+    kit.r("clean p"); kit.t("clean_again", 0, "nothing to clean");
+    kit.r("clean empty"); kit.t("clean_no_project", 2, "no asmora.toml");
+    project("p"); kit.r("build p -o ${kit.q(WORK + "\\mine.exe")}"); kit.r("clean p"); kit.exists("clean_keeps_output_elsewhere", "mine.exe");
+}
+
+// A program of several files or of the library does the same in debug and release.
+process alike(String file) {
+    String base = string.substring(file, 0, string.length(file) - 5);
+    String n = string.substring(base, string.find_last(base, "\\") + 1, 200);
+    String[2] outs;
+    Int want = 0;
+    if (fs.exists(base + ".exit")) { want = kit.number(kit.text_of(base + ".exit")); }
+    for each (o, i in ["--debug", "--release"]) {
+        String program = "${WORK}\\${n}${o}.exe";
+        String name = "both/${n}${o}";
+        kit.r("build --file ${kit.q(file)} --output ${kit.q(program)} ${o}");
+        if (kit.CODE != 0) { kit.yes(name, false); continue; }
+        kit.run(kit.q(program));
+        kit.is(name, "${kit.CODE}", "${want}");
+        if (fs.exists(base + ".expected")) { kit.is(name + "/output", kit.OUT, kit.text_of(base + ".expected")); }
+        outs[i] = "${kit.CODE}\n${kit.OUT}\n---\n${kit.ERR}";
+        fs.remove_file(program);
+        fs.remove_file("${WORK}\\${n}${o}.pdb");
+    }
+    kit.is("both/${n}/same", outs[1], outs[0]);
+}
+
+process junctions() {
+    // a build folder that is somewhere else
+    project("p");
+    kit.put("outside\\file", "keep\n");
+    if (sys.shell("mklink /J p\\build outside > nul") != 0) { kit.bad("junction", "cannot make one"); return; }
+    build("junction_build", "p", 3, "leads out of the project");
+    kit.r("clean p"); kit.t("junction_clean", 3, "leads out of the project");
+    kit.is("junction_untouched", kit.names_text("outside"), "file");
+    sys.shell("rmdir p\\build");
+}
+
+process killed_builds() {
+    // half a file under tmp, nothing in the cache
+    project("p");
+    kit.put("p\\build\\cache\\tmp\\0123456789abcdef0123456789abcdef.obj", "half\n");
+    build("interrupted", "p", 0, ""); kit.is("interrupted_tmp_empty", kit.names_text("p\\build\\cache\\tmp"), "");
+    project("p"); kit.r("build p");
+    kit.append("p\\src\\leaf.asmo", "//\n");
+    for each (ms in [20, 50, 80, 120]) {
+        sys.App a = sys.execute_to("${kit.q(kit.STAGE3)} build p", "killed.txt", "");
+        sys.sleep(ms);
+        sys.stop(a);
+        String name = "killed_after_0.${ms / 10}";
+        if (ms < 100) { name = "killed_after_0.0${ms / 10}"; }
+        kit.is(name, kit.output_of("p\\build\\debug\\app.exe"), "181 8");
+    }
+    build("after_kill", "p", 0, ""); same("after_kill_same", "p", "");
+}
+
+process running_program() {
+    // It cannot be replaced, and survives. It runs until it is told to stop: a build tries for
+    // 5 seconds, longer on a busy computer.
+    String main = "p\\src\\main.asmo";
+    project("p"); fs.remove_file("rp_runs"); fs.remove_file("rp_stop");
+    kit.put(main, "process __sleep(Int ms);\nprocess __exists(String path) -> Bool;\nprocess __write(String path, String data) -> Bool;\nprocess main() {\n    __write(\"rp_runs\", \"\");\n    for (Int i = 0; i < 6000 && !__exists(\"rp_stop\"); i++) { __sleep(20); }\n}\n");
+    kit.r("build p");
+    sys.App app = sys.execute_to("p\\build\\debug\\app.exe", "rp_out", "");
+    for (Int i = 0; i < 1200 && !fs.exists("rp_runs"); i++) { sys.sleep(50); }
+    kit.put(main, "process main() { io.println(\"new\"); }\n");
+    build("running_program", "p", 3, "is it running"); kit.exists("running_program_kept", "p\\build\\debug\\app.exe");
+    kit.put("rp_stop", "");
+    sys.wait(app);
+    build("running_program_later", "p", 0, ""); kit.is("running_program_new", kit.output_of("p\\build\\debug\\app.exe"), "new");
+}
+
+process at_once() {
+    // one waits for the other
+    project("p");
+    sys.App[6] all;
+    for (Int i = 0; i < 6; i++) {
+        String o = "";
+        if (i % 2 == 1) { o = "--release"; }
+        all[i] = sys.execute_to("${kit.q(kit.A)} build p ${o}", "c.${i}", "");
+    }
+    String codes = "";
+    for each (a in all) { codes += "${sys.wait(a)} "; }
+    kit.is("concurrent_builds", codes, "0 0 0 0 0 0 ");
+    String both = kit.output_of("p\\build\\debug\\app.exe") + " ";
+    kit.is("concurrent_result", both + kit.output_of("p\\build\\release\\app.exe"), "181 8 181 8");
+    same("concurrent_same", "p", "--release");
+}
+
+process many_modules() {
+    project("with space\\my app");
+    build("path_with_spaces", "\"with space/my app\"", 0, "");
+    kit.is("path_with_spaces_runs", kit.output_of("\"with space\\my app\\build\\debug\\app.exe\""), "181 8");
+    kit.remove_tree("big");
+    kit.put("big\\asmora.toml", TOML);
+    String uses = "";
+    String sum = "";
+    for (Int i = 1; i <= 200; i++) {
+        uses += "#use \"m${i}.asmo\"\n";
+        sum += "    s += m${i}.f();\n";
+        kit.put("big\\src\\m${i}.asmo", "pub process f() -> Int { return ${i}; }\n");
+    }
+    kit.put("big\\src\\main.asmo", "${uses}process main() -> Int {\n    Int s = 0;\n${sum}    io.println(s);\n    return 0;\n}\n");
+    build("many_modules", "big", 0, "Resolved 201 modules"); kit.is("many_modules_run", kit.output_of("big\\build\\debug\\app.exe"), "20100");
+    kit.append("big\\src\\m7.asmo", "//\n");
+    kit.r("build big"); compiled("many_modules_one_changed", "200+1");
+}
+
+process long_paths() {
+    // sources, projects and programs at paths of more than 400 characters
+    build("long_paths_built", kit.q(kit.ROOT + "\\tests\\build\\long_paths.asmo"), 0, "");
+    kit.run_together("build\\long_paths.exe ${kit.q(kit.A)} ${kit.q(kit.STAGE3)}");
+    String want = kit.text_of(kit.ROOT + "\\tests\\build\\long_paths.expected");
+    if (OUR_LINKER) { want = string.replace(want, "cleaned 14 files", "cleaned 13 files"); }       // no .pdb
+    kit.verdict("build/long_paths", kit.OUT == want, kit.difference(kit.OUT, want));
+}
+
+pub process all() {
+    kit.GROUP = "build/";
+    WORK = kit.HERE + "\\bs";
+    kit.remove_tree(WORK);
+    kit.folders(WORK + "\\empty");
+    kit.go(WORK);
+    kit.put("one.asmo", "process main() -> Int {\n    io.println(\"one\");\n    return 0;\n}\n");
+    OUR_LINKER = string.contains("\n${kit.text_of(kit.BOOT + "\\toolchain.conf")}\n", "\nlibs=\n");
+    if (kit.mine()) { command_line(); }
+    if (kit.mine()) { configuration(); }
+    if (kit.mine()) { incremental("inc", ""); }
+    if (kit.mine()) { incremental("inc-release", "--release"); }
+    if (kit.mine()) { profiles(); }
+    if (kit.mine()) { methods(); }
+    if (kit.mine()) { generics(); }
+    if (kit.mine()) { places(); }
+    if (kit.mine()) { other_compiler(); }
+    if (kit.mine()) { any_folder(); }
+    if (kit.mine()) { kept_pointers(); }
+    if (kit.mine()) { const_length(); }
+    if (kit.mine()) { messages(); }
+    if (kit.mine()) { running(); }
+    if (kit.mine()) { testing(); }
+    if (kit.mine()) { cleaning(); }
+    if (kit.mine()) { junctions(); }
+    if (kit.mine()) { killed_builds(); }
+    if (kit.mine()) { running_program(); }
+    if (kit.mine()) { at_once(); }
+    if (kit.mine()) { many_modules(); }
+    if (kit.mine()) { long_paths(); }
+    kit.go(kit.HERE);
+    for each (folder in ["modules\\run", "std", "std\\runtime", "runtime"]) {
+        for each (file in kit.files("${kit.ROOT}\\tests\\${folder}", ".asmo")) { if (kit.mine()) { alike(file); } }
+    }
+    kit.go(WORK);
+}

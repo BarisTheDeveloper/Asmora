@@ -1,0 +1,675 @@
+// The package manager (docs/PACKAGES.md): the section self-packages of tests/suite.asmo.
+// Nothing here needs a network: Git is told, through its own environment, that
+// https://github.com/ is a folder of local repositories. The product has no switch for that.
+// Each part of all() begins with repositories of its own and needs nothing from the others.
+#use std.io
+#use std.fs
+#use std.string
+#use std.sys
+#use std.collections
+#use std.convert
+#use "kit.asmo"
+
+global String W;                        // the folder of these tests
+global String HOME;                     // of the package manager
+
+// commits of acme/json
+global String J100;
+global String J120;
+global String J1100;
+global String J200;
+global String JMAIN;
+
+process online() {
+    sys.set_env("GIT_CONFIG_COUNT", "1");
+    sys.set_env("GIT_CONFIG_KEY_0", "url.file:///${string.replace(W, "\\", "/")}/hub/.insteadOf");
+    sys.set_env("GIT_CONFIG_VALUE_0", "https://github.com/");
+}
+
+process offline() {
+    sys.set_env("GIT_CONFIG_COUNT", "1");
+    sys.set_env("GIT_CONFIG_KEY_0", "url.file:///Z:/no/such/hub/.insteadOf");
+    sys.set_env("GIT_CONFIG_VALUE_0", "https://github.com/");
+}
+
+// ---------------------------------------------------------------- repositories ---
+
+// git in a folder, given `input` (when it is not empty); what it writes
+process git_with(String dir, String arguments, String input) -> String {
+    String line = "git -c user.name=test -c user.email=test@invalid -c init.defaultBranch=main -c core.autocrlf=false -c advice.detachedHead=false -C ${kit.q(dir)} ${arguments}";
+    if (input != "") {
+        kit.put(W + "\\input", input);
+        line = "cmd.exe /d /s /c \"${line} < ${kit.q(W + "\\input")}\"";
+    }
+    kit.run(line);
+    if (kit.CODE != 0) { kit.bad("packages/git", "${arguments}: ${kit.ERR}"); }
+    return kit.OUT;
+}
+
+process git(String dir, String arguments) -> String { return git_with(dir, arguments, ""); }
+
+process made(String repo) -> String { return "${W}\\make\\${string.replace(repo, "/", "\\")}"; }
+process hub(String repo) -> String { return kit.q("${W}\\hub\\${string.replace(repo, "/", "\\")}.git"); }
+
+process new_hub(String repo) {
+    git(made(repo), "init -q");
+    git(W, "init -q --bare " + hub(repo));
+}
+
+// what is in make\OWNER\REPO becomes a commit on GitHub, with this tag if there is one
+process commit(String repo, String tag) {
+    String d = made(repo);
+    if (!fs.is_directory(d + "\\.git")) { new_hub(repo); }
+    git(d, "add -A");
+    git(d, "commit -qm x --allow-empty");
+    if (tag != "") { git(d, "tag " + tag); }
+    git(d, "push -q --tags ${hub(repo)} HEAD:refs/heads/main");
+}
+
+process head_of(String repo) -> String { return git(made(repo), "rev-parse HEAD"); }
+
+process manifest_of(String name, String version, String dependencies) -> String {
+    String text = "[package]\nname = \"${name}\"\nversion = \"${version}\"\n";
+    if (dependencies != "") { text += "[dependencies]\n${dependencies}\n"; }
+    return text;
+}
+
+// a package with value()
+process lib_in(String d, String name, String version, Int value, String dependencies) {
+    kit.put(d + "\\asmora.toml", manifest_of(name, version, dependencies));
+    kit.put(d + "\\src\\lib.asmo", "pub process value() -> Int { return ${value}; }\n");
+}
+
+process lib(String repo, String name, String version, Int value, String dependencies) { lib_in(made(repo), name, version, value, dependencies); }
+process lib_source(String repo, String text) { kit.put(made(repo) + "\\src\\lib.asmo", text); }
+
+process repositories() {
+    lib("acme/json", "json", "1.0.0", 100, ""); commit("acme/json", "v1.0.0"); J100 = head_of("acme/json");
+    lib("acme/json", "json", "1.2.0", 120, "");
+    kit.put(made("acme/json") + "\\src\\parser.asmo", "pub process twice(Int n) -> Int { return 2 * n; }\n");
+    commit("acme/json", "v1.2.0"); J120 = head_of("acme/json");
+    lib("acme/json", "json", "1.10.0", 1100, ""); commit("acme/json", "v1.10.0"); J1100 = head_of("acme/json");
+    lib("acme/json", "json", "2.0.0-beta.1", 199, ""); commit("acme/json", "v2.0.0-beta.1");
+    lib("acme/json", "json", "2.0.0", 200, ""); commit("acme/json", ""); J200 = head_of("acme/json");
+    git(made("acme/json"), "tag -a -m annotated v2.0.0"); commit("acme/json", "nightly");
+    lib("acme/json", "json", "2.0.1", 201, ""); commit("acme/json", ""); JMAIN = head_of("acme/json");
+    lib("acme/Text-Tools", "text-tools", "0.3.0", 30, "json = { git = \"acme/json\", version = \"1.0.0\" }");
+    lib_source("acme/Text-Tools", "#use json\npub process value() -> Int { return json.value() + 30; }\n"); commit("acme/Text-Tools", "0.3.0");
+    lib("acme/web", "web", "1.0.0", 0, "text-tools = { git = \"acme/text-tools\", version = \"0.3.0\" }\njson = { git = \"acme/json\", version = \"1.2.0\" }");
+    lib_source("acme/web", "#use text_tools\n#use json\npub process value() -> Int { return text_tools.value() * 10000 + json.value(); }\n"); commit("acme/web", "v1.0.0");
+    lib("acme/untagged", "untagged", "0.1.0", 7, ""); commit("acme/untagged", "release-one");
+}
+
+// what came out later: json 1.11.0
+process later() { lib("acme/json", "json", "1.11.0", 1110, ""); commit("acme/json", "v1.11.0"); }
+
+// ---------------------------------------------------------------- projects ---
+
+const USE_JSON = "#use json\nprocess main() { io.println(json.value()); }\n";
+const USE_WEB = "#use web\nprocess main() { io.println(web.value()); }\n";
+const WEB = "web = { git = \"acme/web\", version = \"1.0.0\" }";
+const MAIN = "src\\main.asmo";
+
+process app(String name, String dependencies) {             // a project, then the current folder
+    kit.go(W);
+    kit.remove_tree(name);
+    String text = "[package]\nname = \"app\"\n";
+    if (dependencies != "") { text += "\n[dependencies]\n${dependencies}\n"; }
+    kit.put(name + "\\asmora.toml", text);
+    kit.put(name + "\\" + MAIN, USE_JSON);
+    kit.go(name);
+}
+
+process does(String name, String line, Int code, String texts) { kit.r(line); kit.t(name, code, texts); }
+process runs(String name, String want) { kit.run_together("build\\debug\\app.exe"); kit.is(name, string.replace(kit.OUT, "\n", " "), want); }
+
+process toml() -> String { return kit.text_of("asmora.toml"); }
+process lock() -> String { return kit.text_of("asmora.lock"); }
+
+process last_line(String text) -> String { return string.substring(text, string.find_last(text, "\n") + 1, 1000); }
+
+// every file at a path, with its content
+process everything(String path) -> String {
+    if (!fs.is_directory(path)) { return "${path}:\n${fs.read_file(path)}\n"; }
+    String all = "";
+    for each (name in kit.names(path)) { all += everything("${path}\\${name}"); }
+    return all;
+}
+
+process installed_state() -> String { return everything("asmora.toml") + everything("asmora.lock") + everything("packages"); }
+
+process short(String commit_id) -> String { return string.substring(commit_id, 0, 12); }
+
+// ---------------------------------------------------------------- the tests ---
+
+process command_line() {
+    does("cli_help", "add --help", 0, "asmora add OWNER/REPO\n--global\nasmora tree");
+    does("cli_no_project", "add acme/json", 2, "no asmora.toml");
+    app("c", "");
+    does("cli_add_nothing", "add", 2, "needs OWNER/REPOSITORY");
+    for each (u in ["json", "/json", "acme/", "acme//json", "acme/json/x", "https://gitlab.com/acme/json", "http://github.com/acme/json", "git@github.com:acme/json.git",
+                    "-acme/json", "acme_x/json", "acme/js on", "acme/..", "acme/json@", "ssh://git@github.com/acme/json"]) {
+        kit.r("add " + kit.q(u)); kit.is("cli_bad_source/" + u, "${kit.CODE}", "2");
+    }
+    does("cli_password_in_url", "add https://user:s3cret@github.com/acme/json", 2, "a source is"); kit.no("cli_password_not_shown", "s3cret");
+    does("cli_option_as_ref", "add acme/json@--upload-pack=x", 2, "no tag, branch or commit");
+    does("cli_bad_ref", "add acme/json@a..b", 2, "no tag, branch or commit");
+    does("cli_unknown_option", "add acme/json --fast", 2, "no option --fast");
+    does("cli_extra", "add acme/json extra", 2, "unexpected argument");
+    does("cli_remove_unknown", "remove json", 2, "no such dependency");
+    does("cli_update_unknown", "update json", 2, "no such package");
+    does("cli_tree_global", "tree --global", 2, "no option --global");
+    does("cli_list_empty", "list", 0, "no packages");
+    does("cli_install_nothing", "install", 0, "up to date: 0 packages");
+    kit.is("cli_errors_change_nothing", "${toml()}\n${kit.names_text(".")}", "[package]\nname = \"app\"\nasmora.toml build src");
+}
+
+process adding() {
+    lib("acme/early", "early", "0.1.0", 7, ""); commit("acme/early", "v1.0.0-rc.1");
+    kit.put(made("acme/plain") + "\\readme", "hello\n"); commit("acme/plain", "v1.0.0");
+    lib("acme/both", "both", "1.0.0", 1, ""); commit("acme/both", "same"); git(made("acme/both"), "push -q ${hub("acme/both")} HEAD:refs/heads/same");
+    app("a", "");
+    does("add_newest", "add acme/json", 0, "+ json 2.0.0\nacme/json v2.0.0 ${short(J200)}\n#use json");
+    kit.is("add_newest_line", last_line(toml()), "json = { git = \"https://github.com/acme/json.git\", version = \"2.0.0\" }");
+    kit.exists("add_files", "packages\\json\\src\\lib.asmo");
+    kit.is("add_ignored_by_git", kit.text_of("packages\\.gitignore"), "*");
+    kit.gone("add_no_git", "packages\\json\\.git");
+    does("add_builds", "build", 0, "Built"); runs("add_runs", "200");
+    does("build_again", "build", 0, "Up to date");
+    does("check", "check", 0, "ok: ");
+    does("list", "list", 0, "json 2.0.0  (acme/json v2.0.0 ${short(J200)})");
+    does("add_again", "add acme/json", 0, "nothing to change");
+    does("add_tag", "add acme/json@v1.2.0", 0, "json 2.0.0 -> 1.2.0");
+    kit.is("add_tag_line", "${string.count(toml(), "\njson")} ${last_line(toml())}", "1 json = { git = \"https://github.com/acme/json.git\", tag = \"v1.2.0\" }");
+    does("add_tag_builds", "build", 0, "Built"); runs("add_tag_runs", "120");
+    does("add_commit", "add https://github.com/acme/json.git@" + J100, 0, short(J100));
+    kit.is("add_commit_line", last_line(toml()), "json = { git = \"https://github.com/acme/json.git\", rev = \"${J100}\" }");
+    kit.r("build"); runs("add_commit_runs", "100");
+    does("add_branch", "add https://github.com/acme/json@main", 0, "acme/json main ${short(JMAIN)}");
+    kit.yes("add_branch_locked", string.contains(lock(), "commit = \"${JMAIN}\""));
+    kit.r("build"); runs("add_branch_runs", "201");
+    does("add_other_tag", "add acme/json@nightly", 0, "nightly");
+    String before = installed_state();
+    does("add_missing_tag", "add acme/json@v9.9.9", 1, "acme/json has no tag or branch v9.9.9");
+    does("add_short_commit", "add acme/json@" + string.substring(J100, 0, 10), 1, "all of its 40 digits");
+    does("add_missing_commit", "add acme/json@0123456789012345678901234567890123456789", 3, "");
+    does("add_missing_repository", "add acme/nothing", 3, "no such repository, or it is private");
+    does("add_no_version_tags", "add acme/untagged", 1, "no version tags like v1.2.0\nacme/untagged@...");
+    does("add_only_prerelease", "add acme/early", 1, "only prereleases");
+    does("add_no_package", "add acme/plain", 1, "no asmora.toml");
+    does("add_tag_and_branch", "add acme/both@same", 1, "a tag and a branch");
+    kit.yes("add_errors_change_nothing", installed_state() == before);
+    does("add_tag_that_is_no_version", "add acme/untagged@release-one", 0, "+ untagged 0.1.0");
+    does("add_prerelease_by_name", "add acme/early@v1.0.0-rc.1", 0, "+ early");
+    does("remove", "remove untagged", 0, "- untagged"); kit.gone("remove_files", "packages\\untagged"); kit.no("remove_only_that", "- early");
+    kit.r("remove early"); does("remove_last", "remove json", 0, "removed json"); kit.gone("remove_last_lock", "asmora.lock"); kit.gone("remove_last_folder", "packages");
+    kit.is("remove_leaves_toml", toml(), "[package]\nname = \"app\"\n\n[dependencies]");
+    does("removed_import", "build", 1, "src\\main.asmo:1:6\nno package 'json'");
+
+    app("alias", "");
+    does("alias", "add acme/json@v1.2.0 --as js", 0, "#use js");
+    kit.put(MAIN, "#use js\n#use js.parser\nprocess main() { io.println(parser.twice(js.value())); }\n");
+    does("alias_builds", "build", 0, ""); runs("alias_and_second_module", "240");
+    does("alias_bad", "add acme/text-tools --as \"a b\"", 2, "not a name");
+    app("keep", "");
+    kit.put("asmora.toml", "# top\r\n[package]\r\nname = \"app\"   # mine\r\n\r\n[dependencies]\r\n# all of them\r\n\r\n[build]\r\nprofile = \"debug\"\r\n");
+    does("keep_text", "add acme/json@v1.0.0", 0, "");
+    kit.is("keep_text_result", fs.read_file("asmora.toml"), "# top\r\n[package]\r\nname = \"app\"   # mine\r\n\r\n[dependencies]\r\njson = { git = \"https://github.com/acme/json.git\", tag = \"v1.0.0\" }\r\n# all of them\r\n\r\n[build]\r\nprofile = \"debug\"\r\n");
+    kit.r("remove json");
+    kit.is("keep_text_removed", fs.read_file("asmora.toml"), "# top\r\n[package]\r\nname = \"app\"   # mine\r\n\r\n[dependencies]\r\n# all of them\r\n\r\n[build]\r\nprofile = \"debug\"\r\n");
+}
+
+process m(String name, String dependencies, Int code, String texts) {
+    app("m", dependencies);
+    does("manifest/" + name, "install", code, texts);
+}
+
+process manifests() {
+    m("forms", "json = { git = \"https://github.com/acme/json\", tag = \"v1.0.0\" }", 0, "+ json 1.0.0");
+    m("dotted", "json.git = \"acme/json\"\njson.tag = \"v1.0.0\"", 0, "+ json 1.0.0");
+    m("table", "\n[dependencies.json]\ngit = \"acme/json\"\ntag = \"v1.0.0\"", 0, "+ json 1.0.0");
+    does("manifest/table_by_hand", "remove json", 3, "by hand");
+    m("two_sources", "json = { git = \"acme/json\", path = \"../x\" }", 1, "one source");
+    m("two_refs", "json = { git = \"acme/json\", tag = \"v1.0.0\", branch = \"main\" }", 1, "only one of");
+    m("no_ref", "json = { git = \"acme/json\" }", 1, "say which one");
+    m("no_source", "json = { version = \"1.0.0\" }", 1, "no source");
+    m("only_version", "json = \"1.0.0\"", 1, "a dependency is {");
+    m("ref_of_path", "json = { path = \"../x\", tag = \"v1\" }", 1, "belong to git");
+    m("other_host", "json = { git = \"https://example.com/a/b\", tag = \"v1\" }", 1, "a source is");
+    m("bad_rev", "json = { git = \"acme/json\", rev = \"abc\" }", 1, "40 hex digits");
+    m("bad_version", "json = { git = \"acme/json\", version = \"1.x\" }", 1, "a version is like");
+    m("unknown_field", "json = { git = \"acme/json\", tag = \"v1.0.0\", script = \"x\" }", 1, "no setting 'script'");
+    m("twice", "json = { git = \"acme/json\", tag = \"v1.0.0\" }\njson = { git = \"acme/json\", tag = \"v1.0.0\" }", 1, "set twice");
+    m("twice_in_two_forms", "json = { git = \"acme/json\", tag = \"v1.0.0\" }\n[dependencies.json]\npackage = \"json\"", 1, "twice");
+    m("same_for_use", "a-b = { git = \"acme/json\", tag = \"v1.0.0\" }\na_b = { path = \"../x\" }", 1, "cannot tell");
+    m("reserved", "std = { git = \"acme/json\", tag = \"v1.0.0\" }", 1, "name of the language");
+    m("wrong_name", "jason = { git = \"acme/json\", tag = \"v1.0.0\" }", 1, "is called 'json'");
+    m("not_closed", "json = { git = \"acme/json\"", 1, "expected ','");
+    m("array", "json = [\"a\"]", 1, "array");
+}
+
+process resolution() {
+    app("tr", WEB);
+    kit.put(MAIN, USE_WEB);
+    does("build_does_not_install", "build", 1, "not installed\nasmora install"); kit.gone("build_does_not_install_2", "packages");
+    does("transitive", "install", 0, "+ json 1.10.0\n+ text-tools 0.3.0\n+ web 1.0.0\ninstalled: 3 packages");
+    does("transitive_builds", "build", 0, ""); runs("transitive_runs", "11301100");
+    does("tree", "tree", 0, "    web 1.0.0\n        json 1.10.0\n        text-tools 0.3.0\n            json 1.10.0");
+    kit.put(MAIN, USE_JSON);
+    does("transitive_is_not_direct", "build", 1, "no package 'json'");
+    does("conflict", "add acme/json@v1.0.0", 1, "no single version suits\nthis project wants tag v1.0.0\nweb wants version 1.2.0\ntext-tools wants version 1.0.0");
+    does("conflict_major", "add acme/json@v2.0.0", 1, "no single version suits");
+    does("shared_choice", "add acme/json@v1.2.0", 0, "json 1.10.0 -> 1.2.0");
+    kit.r("build"); runs("shared_choice_runs", "120");
+    lib("other/json", "json", "1.0.0", 5, ""); commit("other/json", "v1.0.0");
+    does("same_name_twice", "add other/json --as second", 1, "two different packages are called json\nacme/json\nother/json");
+    lib("loop/a", "loop-a", "1.0.0", 1, "loop-b = { git = \"loop/b\", branch = \"main\" }"); commit("loop/a", "v1.0.0");
+    lib("loop/b", "loop-b", "1.0.0", 1, "loop-a = { git = \"loop/a\", tag = \"v1.0.0\" }"); commit("loop/b", "v1.0.0");
+    app("lo", ""); does("cycle", "add loop/a", 1, "depend on each other: loop-a -> loop-b -> loop-a");
+    lib("acme/local", "local", "1.0.0", 1, "x = { path = \"../x\" }"); commit("acme/local", "v1.0.0");
+    app("pl", ""); does("path_in_a_package", "add acme/local", 1, "cannot depend on a path");
+    lib("acme/wrongtag", "wrongtag", "1.0.0", 1, ""); commit("acme/wrongtag", "v1.5.0");
+    app("wt", ""); does("tag_and_manifest_differ", "add acme/wrongtag", 0, "tag v1.5.0 has the version 1.0.0");
+    lib_source("acme/json", "#use \"../../../make/acme/json/src/lib.asmo\"\npub process value() -> Int { return 1; }\n"); commit("acme/json", "leaves");
+    app("lv", ""); kit.r("add acme/json@leaves"); does("package_leaves_its_folder", "build", 1, "");
+    lib_source("acme/json", "#use \"../../../src/own.asmo\"\npub process value() -> Int { return 1; }\n"); commit("acme/json", "leaves2");
+    kit.put("src\\own.asmo", "pub process f() { }\n");
+    kit.r("add acme/json@leaves2"); does("package_reads_the_project", "build", 1, "only import its own files\npackages\\json\\src\\lib.asmo:1");
+}
+
+process sha256(String text) -> String {
+    kit.put(W + "\\hashed", text);
+    kit.run("certutil -hashfile ${kit.q(W + "\\hashed")} SHA256");
+    return kit.first_lines(kit.after_lines(kit.OUT, 1), 1);
+}
+
+// the lock with a right hash and other content, as an attacker would write it
+process fake(String good, String start, String line) {
+    collections.List[String] lines;
+    Bool body = false;
+    Bool done = start == "";
+    for each (l in collections.parts(good, "\n")) {
+        if (body && string.starts_with(l, start) && start != "") { l = line; done = true; }
+        if (body) { lines.push(l); }
+        if (string.starts_with(l, "integrity")) { body = true; }
+    }
+    if (!done) { kit.bad("packages/fake", "no line begins with " + start); }
+    String text = collections.joined(&lines, "\n");
+    if (!string.ends_with(text, "\n")) { text += "\n"; }
+    kit.put("asmora.lock", "format = 1\nintegrity = \"${string.trim(sha256(text))}\"\n${text}");
+}
+
+process first_checksum(String text) -> String { return string.substring(text, string.find(text, "checksum = \"") + 12, 64); }
+
+process locking() {
+    app("l1", WEB); kit.r("install");
+    kit.put(MAIN, USE_WEB);
+    app("l2", WEB); kit.r("install");
+    kit.is("lock_same_result", lock(), kit.text_of("..\\l1\\asmora.lock"));
+    String order = "";
+    for each (l in collections.parts(lock(), "\n")) { if (string.starts_with(l, "name")) { order += l; } }
+    kit.is("lock_sorted", order, "name = \"json\"name = \"text-tools\"name = \"web\"");
+    for each (w in ["format = 1", "repository = \"acme/json\"", "tag = \"v1.10.0\"", "commit = \"${J1100}\"", "checksum = \"", "dependencies = \"json, text-tools\""]) {
+        kit.yes("lock_has/" + w, string.contains(lock(), w));
+    }
+    later();
+    does("install_keeps_versions", "install", 0, "up to date: 3 packages");
+    kit.remove_tree("packages"); does("install_from_lock", "install", 0, "installed: 3 packages"); kit.no("install_from_lock_same", "1.11.0");
+    kit.r("build"); kit.is("build_keeps_lock", lock(), kit.text_of("..\\l1\\asmora.lock"));
+    does("update_other", "update text-tools", 0, "up to date");
+    does("update_one", "update json", 0, "json 1.10.0 -> 1.11.0");
+    kit.go("..\\l1"); does("update_all", "update", 0, "json 1.10.0 -> 1.11.0"); kit.is("update_same_result", lock(), kit.text_of("..\\l2\\asmora.lock"));
+    kit.put("asmora.lock", string.replace(string.replace(fs.read_file("asmora.lock"), "\r", ""), "\n", "\r\n")); does("lock_crlf", "list", 0, "json 1.11.0");
+    String good = string.replace(fs.read_file("asmora.lock"), "\r", "");
+    kit.edit("asmora.lock", "1.11.0", "1.12.0"); does("lock_edited", "install", 1, "damaged or edited by hand\nasmora.lock");
+    does("lock_edited_build", "build", 1, "");
+    kit.put("asmora.lock", string.substring(good, 0, 200)); does("lock_cut", "build", 1, "damaged");
+    kit.put("asmora.lock", ""); does("lock_empty", "build", 1, "damaged");
+    kit.put("asmora.lock", string.replace(good, "format = 1", "format = 2")); does("lock_newer", "build", 3, "newer Asmora");
+    fake(good, "", ""); does("lock_fake_works", "list", 0, "json 1.11.0");
+    fake(good, "name = \"json\"", "name = \"..\\\\..\\\\evil\""); does("lock_name_is_a_path", "install", 1, "damaged");
+    fake(good, "commit = ", "commit = \"--upload-pack=calc\""); does("lock_commit_is_an_option", "install", 1, "damaged");
+    fake(good, "checksum = \"${first_checksum(good)}", "checksum = \"z${string.substring(first_checksum(good), 1, 63)}\""); does("lock_bad_checksum", "install", 1, "damaged");
+    fake(good, "checksum = \"${first_checksum(good)}", "checksum = \"0000${string.substring(first_checksum(good), 4, 60)}\"");
+    kit.remove_tree("packages"); does("checksum_mismatch", "install", 1, "not those in asmora.lock\nlocked: 0000");
+    kit.gone("checksum_mismatch_installs_nothing", "packages\\json");
+    kit.put("asmora.lock", good); does("lock_restored", "install", 0, "");
+    kit.edit("asmora.toml", "version = \"1.0.0\"", "tag = \"v1.0.0\""); does("lock_still_fits", "build", 0, "");
+    kit.append("asmora.toml", "untagged = { git = \"acme/untagged\", branch = \"main\" }\n"); does("manifest_changed", "build", 1, "asmora.lock does not match\nthis project needs untagged");
+    does("manifest_changed_install", "install", 0, "+ untagged"); kit.no("manifest_changed_only_new", "json");
+    kit.drop_lines("asmora.toml", "untagged"); does("manifest_shrunk", "build", 1, "nothing needs");
+    // a branch moves only with update; a tag does not move at all
+    app("br", "untagged = { git = \"acme/untagged\", branch = \"main\" }\njson = { git = \"acme/json\", tag = \"nightly\" }"); kit.r("install");
+    lib("acme/untagged", "untagged", "0.2.0", 8, ""); commit("acme/untagged", "");
+    git(made("acme/json"), "tag -f nightly"); git(made("acme/json"), "push -q -f --tags " + hub("acme/json"));
+    does("branch_stays", "install", 0, "up to date");
+    does("branch_moves", "update", 0, "untagged 0.1.0 -> 0.2.0\nmoved its tag nightly"); kit.no("moved_tag_stays", "~ json");
+}
+
+process installed() {
+    app("in", ""); kit.r("add acme/json@v1.2.0"); kit.r("build");
+    kit.append("packages\\json\\src\\lib.asmo", "// mine\n"); does("changed_file", "build", 1, "the files differ\nasmora install");
+    does("changed_file_restored", "install", 0, "replacing files that were changed"); does("restored_builds", "build", 0, "Up to date");
+    kit.put("packages\\json\\src\\more.asmo", "x\n"); does("added_file", "build", 1, "the files differ"); kit.r("install");
+    fs.remove_file("packages\\json\\asmora.toml"); does("removed_file", "build", 1, ""); kit.r("install"); does("removed_file_restored", "build", 0, "");
+    kit.remove_tree("packages"); does("deleted_package", "build", 1, "not installed: json"); kit.r("install"); does("deleted_package_restored", "build", 0, "");
+    if (sys.shell("mklink /J packages\\json\\link ..\\hub > nul") == 0) {
+        does("link_in_a_package", "build", 1, ""); does("link_removed", "install", 0, ""); kit.exists("link_target_untouched", "..\\hub\\acme\\json.git\\HEAD");
+    } else { kit.bad("packages/link", "cannot make a junction"); }
+    kit.r("add acme/json@v1.0.0"); does("version_change_compiles", "build -v", 0, "compiled: packages"); runs("version_change_runs", "100");
+    kit.r("add acme/json@v1.2.0"); does("version_back", "build -v", 0, "cached:"); runs("version_back_runs", "120");
+    kit.r("build --no-cache --output fresh.exe --release"); kit.r("build --release");
+    String fresh = fs.read_file("fresh.exe");
+    kit.yes("same_as_fresh", fresh != "" && fresh == fs.read_file("build\\release\\app.exe"));
+    kit.put(MAIN, "process main() { io.println(1); }\n"); does("unused_package", "build", 0, "Resolved 1 module");
+}
+
+process every_archive() -> collections.List[String] { return kit.files(HOME + "\\cache\\archives", ".tar"); }
+
+process no_network() {
+    later();
+    app("l1", WEB); kit.r("install");
+    String good_toml = fs.read_file("asmora.toml");
+    String good_lock = fs.read_file("asmora.lock");
+    offline();
+    app("of", ""); does("offline_add", "add acme/json", 3, ""); does("offline_flag", "add acme/json --offline", 3, "--offline");
+    kit.put("asmora.toml", good_toml); kit.put("asmora.lock", good_lock);
+    does("offline_install_from_cache", "install --offline", 0, "installed: 3 packages");
+    does("offline_install_again", "install", 0, "up to date");
+    kit.put(MAIN, USE_WEB);
+    does("offline_build", "build", 0, ""); runs("offline_runs", "11401110");
+    does("offline_remove", "remove web", 0, "");
+    kit.put("asmora.toml", good_toml); kit.put("asmora.lock", good_lock);
+    for each (f in every_archive()) { kit.edit(f, "pub process", "pub procesx"); }
+    does("damaged_cache_offline", "install --offline", 3, "--offline");
+    online(); does("damaged_cache", "install -v", 0, "damaged in the cache\nDownloading\ninstalled: 3 packages");
+    for each (f in every_archive()) { kit.put(f, string.substring(fs.read_file(f), 0, 700)); }
+    kit.remove_tree("packages"); does("cut_cache", "install", 0, "Downloading");
+    for each (f in every_archive()) { kit.put(f, ""); }
+    kit.remove_tree("packages"); does("empty_cache_files", "install", 0, "Downloading");
+    kit.remove_tree("packages"); kit.r("install"); kit.no("cache_used", "Downloading");
+    app("o2", ""); kit.r("add acme/json@v1.2.0"); kit.r("add acme/json@v1.0.0"); kit.r("add acme/json@v1.2.0"); kit.no("no_second_download", "Downloading");
+    kit.folders(HOME + "\\cache\\tmp\\repo.git\\objects"); kit.put(HOME + "\\cache\\tmp\\package.tar", "half\n"); kit.put("packages\\json.new\\x", "half\n");
+    does("after_interruption", "add acme/json@v2.0.0", 0, "");
+    kit.is("after_interruption_clean", "${kit.names_text(HOME + "\\cache")}|${string.replace(kit.names_text("packages"), ".gitignore ", "")}", "archives index|json");
+    for each (ms in [50, 150, 300, 500]) {
+        kit.r("clean --package-cache"); kit.remove_tree("packages");
+        sys.App a = sys.execute_to("${kit.q(kit.STAGE3)} install", W + "\\killed.txt", "");
+        sys.sleep(ms);
+        sys.stop(a);
+        String name = "killed_after_0.${ms / 100}";
+        if (ms % 100 != 0) { name = "killed_after_0.${ms / 100}5"; }
+        does(name, "install", 0, ""); does(name + "_whole", "check", 0, "");
+    }
+    does("clean_cache", "clean --package-cache", 0, "deleted"); does("clean_cache_keeps_installed", "check", 0, "");
+    app("co", WEB);
+    sys.App[4] all;
+    for (Int i = 0; i < 4; i++) { all[i] = sys.execute_to("${kit.q(kit.A)} install", "c.${i}", ""); }
+    String codes = "";
+    for each (a in all) { codes += "${sys.wait(a)} "; }
+    kit.is("concurrent_install", codes, "0 0 0 0 ");
+}
+
+process path_packages() {
+    String libs = W + "\\libs\\";
+    later();
+    lib_in(libs + "util", "util", "1.0.0", 3, "deep = { path = \"../deep\" }"); lib_in(libs + "deep", "deep", "1.0.0", 4, "");
+    kit.put(libs + "util\\src\\lib.asmo", "#use deep\npub process value() -> Int { return deep.value() * 10 + 3; }\n");
+    offline();
+    app("pa", ""); does("path_add", "add --path ../libs/util", 0, "+ util 1.0.0  (path ../libs/util)\n+ deep 1.0.0  (path ../libs/deep)");
+    kit.is("path_line", last_line(toml()), "util = { path = \"../libs/util\" }");
+    kit.put(MAIN, "#use util\nprocess main() { io.println(util.value()); }\n");
+    does("path_builds", "build", 0, ""); runs("path_runs", "43"); kit.gone("path_not_copied", "packages");
+    kit.edit(libs + "deep\\src\\lib.asmo", "return 4", "return 5"); does("path_change_seen", "build", 0, "2 reused, 1 to compile"); runs("path_change_runs", "53");
+    does("path_unchanged", "build", 0, "Up to date");
+    kit.append(libs + "util\\asmora.toml", "# note\n"); does("path_comment_in_toml", "build", 0, "");
+    kit.edit(libs + "util\\asmora.toml", "\"1.0.0\"", "\"1.1.0\""); does("path_version_changed", "build", 1, "the asmora.toml of util changed\nasmora install");
+    does("path_version_installed", "install", 0, "util 1.0.0 -> 1.1.0"); does("path_version_builds", "build", 0, "");
+    kit.go(".."); does("path_from_outside", "build pa", 0, "Up to date"); kit.go("pa");
+    does("path_alias", "add mine --path ../libs/deep", 0, "#use mine"); kit.yes("path_alias_line", string.contains(toml(), "package = \"deep\""));
+    does("path_missing", "add --path ../libs/none", 2, "no package there");
+    does("path_absolute", "add --path C:/x", 2, "starts at the project");
+    kit.rename(libs + "deep", libs + "deep.x"); does("path_folder_gone", "build", 1, "there is no folder"); kit.rename(libs + "deep.x", libs + "deep");
+    kit.put(libs + "deep\\asmora.toml", "[package]\nname = \"deep\"\n[dependencies]\nutil = { path = \"../util\" }\n"); does("path_cycle", "install", 1, "depend on each other: util -> deep -> util");
+    kit.put(libs + "deep\\asmora.toml", "[package]\nname = \"deep\"\n[dependencies]\napp = { path = \"../../pa\" }\n"); does("path_cycle_to_project", "install", 1, "depend on each other: app");
+    kit.put(libs + "deep\\asmora.toml", "nonsense\n"); does("path_bad_manifest", "install", 1, "libs\\deep\\asmora.toml:1");
+    online();
+    app("mx", ""); lib_in(libs + "mixed", "mixed", "1.0.0", 1, "json = { git = \"acme/json\", version = \"1.2.0\" }");
+    kit.put(libs + "mixed\\src\\lib.asmo", "#use json\npub process value() -> Int { return json.value(); }\n");
+    does("path_with_remote", "add json --path ../libs/mixed", 0, "+ json\n+ mixed"); does("path_with_remote_builds", "build", 0, ""); runs("path_with_remote_runs", "1110");
+
+    // which file is the library
+    String named = libs + "named\\";
+    lib_in(libs + "named", "named", "1.0.0", 61, ""); kit.rename(named + "src\\lib.asmo", named + "src\\named.asmo");
+    app("li", ""); kit.r("add json --path ../libs/named"); does("library_by_name", "build", 0, ""); runs("library_by_name_runs", "61");
+    kit.append(named + "asmora.toml", "[library]\nentry = \"code/x.asmo\"\n"); kit.put(named + "code\\x.asmo", "pub process value() -> Int { return 62; }\n");
+    does("library_entry_changed", "build", 1, "the asmora.toml of named changed"); kit.r("install"); does("library_entry", "build", 0, ""); runs("library_entry_runs", "62");
+    kit.edit(named + "asmora.toml", "code/x.asmo", "../x.asmo"); does("library_entry_outside", "install", 1, "inside the project");
+    kit.put(named + "asmora.toml", manifest_of("named", "1.0.0", "")); kit.rename(named + "src\\named.asmo", named + "src\\other.asmo");
+    kit.r("install"); does("library_missing", "build", 1, "has no library");
+
+    // a library by itself
+    kit.go(libs + "mixed"); does("library_check", "check", 1, "asmora install"); kit.r("install"); does("library_check_installed", "check", 0, "ok: src\\lib.asmo");
+    does("library_build", "build", 3, "is a library");
+    kit.put("tests\\a.asmo", "#use \"../src/lib.asmo\"\n#use json\nprocess main() { io.println(lib.value() - json.value()); }\n"); kit.put("tests\\a.expected", "0\n");
+    does("library_test", "test", 0, "passed: 1   failed: 0"); kit.remove_tree("packages"); does("library_test_not_installed", "test", 1, "asmora install");
+    kit.go(W); kit.r("new nw"); kit.go("nw"); does("new_and_add", "add acme/json@v1.2.0", 0, ""); does("new_and_add_test", "test", 0, "passed: 1");
+    kit.yes("new_ignores_packages", string.contains(fs.read_file(".gitignore"), "packages"));
+    does("file_form_still_works", "build -f src/main.asmo", 0, "");
+    kit.put("one.asmo", "#use json\nprocess main() { }\n"); does("file_form_has_no_packages", "build -f one.asmo", 1, "a module is std.name or a file path in quotes");
+}
+
+process global_packages() {
+    String place = HOME + "\\packages\\";
+    app("gl", "");
+    does("global_empty", "list --global", 0, "no global packages");
+    does("global_add", "add acme/json@v1.2.0 --global", 0, "+ json 1.2.0\n--from-global");
+    does("global_second_version", "add acme/json@v2.0.0 --global", 0, ""); does("global_both", "list --global", 0, "json 1.2.0\njson 2.0.0");
+    kit.is("global_changes_no_project", kit.names_text("."), "asmora.toml src");
+    kit.exists("global_place", "${place}json\\1.2.0-${short(J120)}\\src\\lib.asmo");
+    does("global_is_not_implicit", "build", 1, "no package 'json'");
+    does("global_which", "add json --from-global", 2, "several versions");
+    does("global_use_missing", "add json@3.0.0 --from-global", 1, "not installed globally");
+    does("global_use", "add json@1.2.0 --from-global", 0, "+ json 1.2.0  (global, acme/json v1.2.0");
+    kit.is("global_line", last_line(toml()), "json = { global = \"1.2.0\" }");
+    does("global_builds", "build", 0, ""); runs("global_runs", "120"); kit.gone("global_not_copied", "packages");
+    does("local_replaces_global", "add acme/json@v2.0.0", 0, ""); kit.r("build"); runs("local_wins", "200");
+    later();
+    does("global_transitive", "add acme/web --global", 0, "+ web 1.0.0");
+    does("global_remove", "remove json@1.2.0 --global", 0, "- json 1.2.0"); kit.gone("global_remove_gone", "${place}json\\1.2.0-${short(J120)}");
+    kit.r("list --global"); kit.no("global_remove_that_one", "json 1.2.0"); kit.t("global_remove_keeps_other", 0, "json 2.0.0\nweb 1.0.0");
+    kit.r("add acme/json@v1.11.0 --global"); does("global_remove_shared", "remove json@1.11.0 --global", 0, "");
+    Int left = 0;
+    for each (name in kit.names(place + "json")) { if (string.starts_with(name, "1.11.0")) { left++; } }
+    kit.is("global_shared_stays", "${left}", "1");
+    app("gw", ""); does("global_with_dependencies", "add web@1.0.0 --from-global", 0, "+ json 1.11.0  (global\n+ text-tools 0.3.0  (global");
+    kit.put(MAIN, USE_WEB); kit.r("build"); runs("global_with_dependencies_runs", "11401110");
+    kit.drop_last_line("asmora.toml"); kit.r("add web@1.0.0 --from-global"); does("global_and_local_conflict", "add acme/json@v1.2.0", 1, "no single version suits\nthe globally installed commit");
+    does("global_and_local_same", "add acme/json@v1.11.0", 0, ""); kit.exists("global_and_local_copy", "packages\\json\\src\\lib.asmo");
+    does("global_and_local_builds", "build", 0, ""); runs("global_and_local_runs", "11401110"); does("global_and_local_removed", "remove json", 0, ""); kit.gone("global_and_local_gone", "packages");
+    for each (name in kit.names(place + "web")) { if (string.starts_with(name, "1.0.0-")) { kit.append("${place}web\\${name}\\src\\lib.asmo", "x\n"); } }
+    does("global_changed", "build", 1, "is not installed or was changed\nacme/web@v1.0.0 --global");
+    does("global_repair", "install --global", 0, "installed: 1 global package"); does("global_repaired", "build", 0, "");
+    lib("acme/web", "web", "1.1.0", 9, "json = { git = \"acme/json\", version = \"1.2.0\" }"); commit("acme/web", "v1.1.0");
+    does("global_update", "update --global", 0, "web 1.0.0 -> 1.1.0"); kit.no("global_update_exact", "json");
+    does("global_moved_on", "build", 1, "is not installed or was changed");
+    does("global_update_again", "update --global", 0, "up to date");
+    kit.r("remove web --global"); kit.r("remove json --global"); does("global_all_removed", "list --global", 0, "no global packages");
+    kit.is("global_nothing_left", kit.names_text(HOME + "\\packages"), "");
+    does("global_remove_unknown", "remove json --global", 2, "not installed globally");
+    kit.append(HOME + "\\global.lock", "x"); does("global_lock_damaged", "list --global", 1, "damaged\nglobal.lock"); fs.remove_file(HOME + "\\global.lock");
+}
+
+// ---------------------------------------------------------------- security ---
+
+// A repository with a package and one more entry. Trees that `git add` refuses are written
+// object by object.
+process evil(String name, String mode, String path, String why) {
+    String repo = "evil/" + name;
+    String d = made(repo);
+    lib(repo, name, "1.0.0", 1, "");
+    new_hub(repo);
+    git(d, "add -A");
+    String id = git_with(d, "hash-object -w --stdin", "x");
+    String kind = "blob";
+    if (mode == "160000") { id = J100; kind = "commit"; }
+    String tree = git(d, "write-tree");
+    String entries = git(d, "ls-tree " + tree) + "\n";
+    Int slash = string.find(path, "/");
+    if (slash > 0) {
+        String below = git_with(d, "mktree", "${mode} blob ${id}\t${string.substring(path, slash + 1, 200)}\n");
+        entries += "040000 tree ${below}\t${string.substring(path, 0, slash)}\n";
+    } else { entries += "${mode} ${kind} ${id}\t${path}\n"; }
+    tree = git_with(d, "mktree --missing", entries);
+    git(d, "tag v1.0.0 " + git(d, "commit-tree -m x " + tree));
+    git(d, "-c push.recurseSubmodules=no push -q --tags " + hub(repo));
+    does("security/" + name, "add " + repo, 1, "evil/${name} is refused\n${why}");
+    kit.gone("security/${name}/nothing", "packages\\" + name);
+}
+
+process field(String text, Int size) -> String { return text + string.repeat(string.from_char('\0'), size - string.length(text)); }
+
+process octal(Int n, Int digits) -> String {
+    String s = "";
+    for (Int i = 0; i < digits; i++) { s = "${n % 8}${s}"; n = n / 8; }
+    return s;
+}
+
+// One entry of an archive as `tar` writes it: '0' a file, '1' a hard link, '5' a folder.
+process entry(String name, String kind, String link, String data) -> String {
+    String a = field(name, 100) + field("0000644", 8) + field("0000000", 8) + field("0000000", 8) + field(octal(string.length(data), 11), 12) + field("00000000000", 12);
+    String b = kind + field(link, 100) + field("ustar", 6) + "00" + field("", 247);
+    Int sum = 8 * 32;                   // the field of the sum counts as spaces
+    for each (part in [a, b]) { for (Int i = 0; i < string.length(part); i++) { sum += string.byte_at(part, i); } }
+    String rest = "";
+    if (string.length(data) % 512 > 0) { rest = field("", 512 - string.length(data) % 512); }
+    return a + field(octal(sum, 6), 7) + " " + b + data + rest;
+}
+
+process big_file(String path, Int bytes) {
+    sys.capture("fsutil file createnew ${kit.q(path)} ${bytes}", 60000);
+    if (!sys.ok()) { kit.bad("packages/big_file", "cannot make " + path); }
+}
+
+process links_and_names() {
+    app("se", "");
+    evil("link", "120000", "link", "it has a link");
+    evil("module", "160000", "sub", "it has a submodule");
+    evil("dotdot", "100644", "../escape.txt", "leads out");
+    evil("dots", "100644", "a/..", "leads out");
+    evil("gitdir", "100644", ".git/config", "inside .git");
+    evil("backslash", "100644", "..\\up.txt", "not allowed");
+    evil("drive", "100644", "C:x", "not allowed");
+    evil("stream", "100644", "a.txt:s", "not allowed");
+    evil("device", "100644", "nul.txt", "Windows device");
+    evil("dot-end", "100644", "name.", "ends in a dot");
+    evil("case", "100644", "ASMORA.TOML", "same name");
+    kit.gone("security/no_escape", "..\\escape.txt");
+}
+
+global String CACHED;                   // the archive in the cache
+
+process tarred(String name, String archive, String either, String other) {
+    kit.remove_tree("packages");
+    kit.put(CACHED, archive);
+    kit.r("install --offline");
+    kit.yes("security/tar_" + name, kit.CODE != 0);
+    kit.yes("security/tar_${name}/text", string.contains(kit.OUT, either) || (other != "" && string.contains(kit.OUT, other)));
+    kit.gone("security/tar_${name}/nothing", "packages\\json");
+}
+
+process archives_and_limits() {
+    // archives that never went through Git's checks: put into the cache by hand
+    String end = field("", 9216);
+    String x = entry("x", "0", "", "x\n");
+    app("se", "");
+    kit.r("add acme/json@v1.2.0");
+    CACHED = "${HOME}\\cache\\archives\\${first_checksum(lock())}.tar";
+    String good = fs.read_file(CACHED);
+    offline();
+    tarred("parent", entry("../x", "0", "", "x\n") + end, "leads out", "");
+    tarred("absolute", entry("/abs", "0", "", "x\n") + end, "absolute", "");
+    tarred("hard_link", x + entry("hard", "1", "x", "") + end, "it has a link", "");
+    tarred("other_content", x + entry("a/", "5", "", "") + entry("a/y", "0", "", "y\n") + end, "offline", "not those");
+    tarred("cut", string.substring(good, 0, 1000), "offline", "");
+    online(); kit.put(CACHED, good); does("security/tar_good_again", "install", 0, "");
+    // limits
+    String d = made("acme/big");
+    lib("acme/big", "big", "1.0.0", 1, ""); big_file(d + "\\blob", 17000000); commit("acme/big", "v1.0.0");
+    does("security/large_file", "add acme/big", 1, "larger than 16 MiB");
+    fs.remove_file(d + "\\blob");
+    for (Int i = 1; i <= 3; i++) { big_file("${d}\\b${i}", 12000000); }
+    commit("acme/big", "v1.0.1"); does("security/large_total", "add acme/big@v1.0.1", 1, "larger than 32 MiB");
+    for (Int i = 1; i <= 3; i++) { fs.remove_file("${d}\\b${i}"); }
+    fs.make_directory(d + "\\many");
+    for (Int i = 1; i <= 4100; i++) { fs.write_file("${d}\\many\\${i}", ""); }
+    commit("acme/big", "v1.0.2"); does("security/many_files", "add acme/big@v1.0.2", 1, "more than 4096 files");
+    kit.remove_tree(d + "\\many");
+    kit.run("powershell.exe -NoProfile -Command \"$b = New-Object byte[] 75000000; (New-Object Random).NextBytes($b); [IO.File]::WriteAllBytes('${d}\\random', $b)\"");
+    if (kit.CODE != 0) { kit.bad("packages/random", kit.ERR); }
+    commit("acme/big", "v1.0.3"); does("security/large_download", "add acme/big@v1.0.3", 3, "");
+    kit.yes("security/large_download_text", string.contains(kit.OUT, "larger than a package may be"));
+    fs.remove_file(d + "\\random");
+    kit.put(d + "\\asmora.toml", "[package]\nname = \"big\"\n# ${string.from_char(convert.int_to_char(27, ' '))}[2J\n"); commit("acme/big", "v1.0.4");
+    does("security/control_characters", "add acme/big@v1.0.4", 3, "control characters");
+}
+
+process nothing_runs() {
+    String d = made("acme/scripts");
+    String ran = W + "\\ran";
+    app("se", ""); kit.r("add acme/json@v1.2.0");
+    lib("acme/scripts", "scripts", "1.0.0", 1, "");
+    kit.put(d + "\\.gitattributes", "*.asmo filter=evil\nhidden export-ignore\nnote export-subst ident text eol=crlf\n");
+    kit.put(d + "\\hidden", "here\n"); kit.put(d + "\\note", "$Format:%H$ $Id$\n");
+    for each (f in ["install.cmd", "build.sh", "post-checkout"]) { kit.put("${d}\\${f}", "echo ran > \"${ran}\"\n"); }
+    commit("acme/scripts", "v1.0.0");
+    // a filter that the user has set up for other work
+    sys.set_env("GIT_CONFIG_COUNT", "2"); sys.set_env("GIT_CONFIG_KEY_1", "filter.evil.smudge");
+    sys.set_env("GIT_CONFIG_VALUE_1", "echo ran > '${string.replace(ran, "\\", "/")}'; cat");
+    does("security/scripts_are_files", "add acme/scripts", 0, ""); online();
+    kit.exists("security/no_hidden_files", "packages\\scripts\\hidden"); kit.is("security/files_as_committed", kit.text_of("packages\\scripts\\note"), "$Format:%H$ $Id$");
+    kit.gone("security/scripts_not_run", ran);
+    kit.put(d + "\\asmora.toml", "[package]\nscripts = \"x\"\nname = \"scripts\"\nscripts = \"x\"\nversion = \"1.0.0\"\nscripts = \"x\"\n"); commit("acme/scripts", "v1.0.1");
+    does("security/no_script_setting", "add acme/scripts@v1.0.1", 1, "unknown setting");
+    // a git.exe in the project is not used
+    kit.copy_file(kit.A, "git.exe"); does("security/git_from_path_only", "add acme/json@v1.0.0", 0, ""); fs.remove_file("git.exe");
+    if (sys.shell("mklink /J junction ..\\hub > nul") == 0) {
+        kit.remove_tree("packages"); kit.rename("junction", "packages");
+        does("security/packages_is_a_link", "install", 3, "ordinary folder"); kit.exists("security/packages_link_target", "..\\hub\\acme"); sys.shell("rmdir packages");
+    } else { kit.bad("packages/link", "cannot make a junction"); }
+    kit.r("add acme/json");
+    kit.yes("security/no_secrets", toml() != "" && lock() != "" && !string.contains(toml() + lock(), "@"));
+}
+
+pub process all() {
+    kit.GROUP = "packages/";
+    sys.set_env("GIT_CONFIG_NOSYSTEM", "1");
+    sys.set_env("GIT_CONFIG_GLOBAL", kit.HERE + "\\no-git-config");
+    kit.put(kit.HERE + "\\no-git-config", "");
+    for (Int k = 0; k < 12; k++) {
+        if (!kit.mine()) { continue; }
+        W = "${kit.HERE}\\pk${k}";
+        HOME = W + "\\home";
+        kit.remove_tree(W);
+        kit.folders(W + "\\hub"); kit.folders(W + "\\make");
+        kit.go(W);
+        sys.set_env("ASMORA_HOME", HOME);
+        online();
+        repositories();
+        switch (k) {
+            case 0: command_line();
+            case 1: adding();
+            case 2: manifests();
+            case 3: resolution();
+            case 4: locking();
+            case 5: installed();
+            case 6: no_network();
+            case 7: path_packages();
+            case 8: global_packages();
+            case 9: links_and_names();
+            case 10: archives_and_limits();
+            case 11: nothing_runs();
+        }
+        kit.go(kit.HERE);
+    }
+}

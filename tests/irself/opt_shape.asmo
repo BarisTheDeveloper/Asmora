@@ -1,4 +1,4 @@
-// The generated assembly of each function is checked by tools/test_selfhost_opt.sh.
+// The generated assembly of each function is checked by tests/suite/compiler.asmo.
 process element(Int i) -> Int {
     Int[8] a;
     a[i] = a[i] + 1;        // one bounds check, not two

@@ -1,0 +1,429 @@
+// Random programs for tests: the same seed always gives the same program.
+// Divisors are never zero, shift counts stay in range and array indexes in bounds, so a
+// program fails only if a compiler is wrong - or where a trap is meant to be possible.
+#use std.string
+#use std.collections
+#use "chance.asmo"
+
+// What an overflowing Int does is defined: the program ends. In two programs of three this
+// keeps what is multiplied, shifted and stored small, so that most of them run to their end.
+global String SMALL;
+global Bool LONG = false;               // more statements: strings, heap, aggregates, traps
+global String OUT;
+global Int LOOPS;
+
+process r(Int n) -> Int { return chance.pick(n); }
+process say(String text) { OUT += text; }
+
+process begin(Int seed) {
+    chance.start(seed);
+    LOOPS = 0;
+    SMALL = " % 1000003";
+    if (seed % 3 == 0) { SMALL = ""; }
+}
+
+// ---------------------------------------------------------------- plain and long programs ---
+
+process number(Int d) -> String {
+    if (d <= 0) {
+        switch (r(8)) {
+            case 0: return "${r(200) - 100}";
+            case 1: return "g${r(2)}";
+            case 2: return "arr[${r(4)}]";
+            case 3: return "s.f${r(2)}";
+        }
+        return "v${r(6)}";
+    }
+    Int kind = r(14);
+    String a = "";
+    if (kind != 13) { a = number(d - 1); } else { a = number(0); }
+    switch (kind) {
+        case 8:
+            if (SMALL != "") { return "(${a}${SMALL} << ${r(40)})"; }
+            return "(${a} << ${r(64)})";
+        case 9: return "(${a} >> ${r(64)})";
+        case 10: return "(0 - ${a})";
+        case 12: return "arr[(${a} % 4 + 4) % 4]";
+    }
+    String b = number(d - 1);
+    switch (kind) {
+        case 0: return "(${a} + ${b})";
+        case 1: return "(${a} - ${b})";
+        case 2: return "(${a}${SMALL} * (${b}${SMALL}))";
+        case 3: return "(${a} / (${b} % 7 + 8))";
+        case 4: return "(${a} % (${b} % 9 + 10))";
+        case 5: return "(${a} & ${b})";
+        case 6: return "(${a} | ${b})";
+        case 7: return "(${a} ^ ${b})";
+        case 11: return "mix(${a}, ${b})";
+    }
+    return "(${a} + ${b}${SMALL} * (${a}${SMALL}))";
+}
+
+process compare() -> String {
+    String[6] all = ["==", "!=", "<", "<=", ">", ">="];
+    return all[r(6)];
+}
+
+process condition(Int d) -> String {
+    Int kind = r(6);
+    if (d <= 0 || kind <= 2) {
+        String a = number(1);
+        String b = number(1);
+        return "${a} ${compare()} ${b}";
+    }
+    String a = condition(d - 1);
+    if (kind == 5) { return "!(${a})"; }
+    String b = condition(d - 1);
+    if (kind == 3) { return "(${a} && ${b})"; }
+    return "(${a} || ${b})";
+}
+
+process float(Int d) -> String {
+    if (d <= 0) {
+        Int kind = r(5);
+        if (kind < 3) { return "x${kind}"; }
+        if (kind == 3) { return "${r(40)}.25"; }
+        return "0.0";
+    }
+    String[4] all = ["+", "-", "*", "/"];
+    String a = float(d - 1);
+    String b = float(d - 1);
+    return "(${a} ${all[r(4)]} ${b})";
+}
+
+process statement(Int d, String pad) {
+    String in = pad + "    ";
+    switch (r(12)) {
+        case 0, 1, 2: say("${pad}v${r(6)} = ${number(3)}${SMALL};\n");
+        case 3: say("${pad}g${r(2)} += ${number(2)}${SMALL};\n");
+        case 4: say("${pad}arr[${r(4)}] = ${number(2)}${SMALL};\n");
+        case 5: say("${pad}s.f${r(2)} = ${number(2)}${SMALL};\n");
+        case 6: say("${pad}x${r(3)} = ${float(2)};\n");
+        case 7:
+            if (d <= 0) { say("${pad}io.println(${number(2)});\n"); return; }
+            say("${pad}if (${condition(2)}) {\n");
+            statement(d - 1, in); statement(d - 1, in);
+            say("${pad}} else {\n");
+            statement(d - 1, in);
+            say("${pad}}\n");
+        case 8:
+            if (d <= 0) { return; }
+            LOOPS++;
+            Int n = LOOPS;
+            say("${pad}for (Int i${n} = 0; i${n} < ${r(5) + 2}; i${n}++) {\n");
+            statement(d - 1, in); statement(d - 1, in);
+            if (r(3) == 0) { say("${in}if (${condition(1)}) { continue; }\n"); }
+            statement(d - 1, in);
+            say("${pad}}\n");
+        case 9: say("${pad}{ Ptr[Int] p = &v${r(6)}; *p = *p + 3; io.println(*p); }\n");
+        case 10: say("${pad}{ Bool c = ${condition(2)}; if (c) { v${r(6)}++; } io.println(c); }\n");
+        case 11:
+            String a = float(2);
+            String b = float(2);
+            say("${pad}io.println(${a} < ${b}); io.println(${a} == ${b});\n");
+    }
+}
+
+process long_statement() {
+    Int n;
+    String e;
+    switch (r(17)) {
+        case 0:
+            n = r(2);
+            String[4] texts = ["\"alpha\"", "\"\"", "t${1 - n}", "pick(${number(1)})"];
+            say("    t${n} = ${texts[r(4)]};\n    io.println(t${n}); io.println(t0 == t1); io.println(t${n} != \"alpha\");\n");
+        case 1: say("    s = bump(s, ${number(2)}); io.println(s.f0); io.println(s.f1);\n");
+        case 2: say("    { Ptr[S] h = new S; (*h).f0 = ${number(2)}; io.println((*h).f1); (*h).f1 = 4; s = bump(*h, 2); *h = s; io.println((*h).f0); delete h; }\n");
+        case 3: n = r(6); say("    poke(&v${n}, ${number(2)}); io.println(v${n});\n");
+        case 4: say("    { Int[4] c = twist(arr, ${number(1)}); io.println(total(arr)); io.println(total(c)); arr = twist(c, 1); }\n");
+        case 5: say("    { Char ch = 'k'; if ((${number(2)}) % 2 == 0) { ch = 'm'; } io.println(ch); io.println(ch == 'm'); }\n");
+        case 6: say("    { S[3] many; many[2] = s; many[1] = bump(many[2], ${number(2)}); g${r(2)} = many[1].f0; io.println(many[1].f1); }\n");
+        case 7: say("    io.println(rec(((${number(1)}) % 40 + 40) % 40, 1));\n");
+        case 8:
+            String[2] both = ["&&", "||"];
+            String a = condition(1);
+            String b = condition(1);
+            say("    { Bool c = (tick(${a})) ${both[r(2)]} (tick(${b})); io.println(c); io.println(g0); }\n");
+        case 9: say("    { T a; a.in = s; a.list[1] = ${number(2)}; T b = a; b.in.f0 += 1; b.list[1] -= 1; io.println(a.in.f0 - b.in.f0); io.println(a.list[1] - b.list[1]); Ptr[T] q = new T; *q = b; (*q).in = bump(b.in, 1); io.println((*q).in.f1); io.println(b.in.f1); delete q; }\n");
+        case 10:
+            e = "(${number(1)}${SMALL})";
+            for (Int i = 1; i <= 12; i++) { e = "(${e} * 3 - (v1 + ${i}))"; }
+            say("    io.println(${e});\n");
+        case 11:
+            n = r(3);
+            say("    { Float big = ${float(2)} / 0.0; Float nan = 0.0 / 0.0; io.println(big); io.println(-big); io.println(nan == nan); io.println(x${n} < nan); io.println(x${n} / (x${n} - x${n})); io.println(-0.0); io.eprintln(x${n}); }\n");
+        // shapes that the optimizer rewrites: immediates and identities ...
+        case 12:
+            n = r(6);
+            e = number(2) + SMALL;
+            for each (k in ["+ 0", "- 0", "* 1", "* 0", "* 8", "* 7", "/ 1", "% 1", "/ 7", "% 7", "| 0", "& 0", "^ 0", "<< 3", ">> 3", "+ 2147483647", "- 2147483647", "* 1073741824"]) {
+                say("    io.println((${e}) ${k});\n");
+            }
+            say("    io.println(0 - v${n}); io.println(v${n} <= 5); io.println(v${n} >= -3); io.println(v${n} != 0);\n");
+        // ... repeated computations and overwritten stores ...
+        case 13:
+            n = r(6);
+            e = number(2);
+            Int i = r(4);
+            say("    { Int w = 1; w = v${n}; Int old = w; w = ${e}; io.println(old + w); Ptr[Int] p = &old; old = 5; *p = *p + w; old = old + 0; io.println(old); arr[${i}] = arr[${i}] + arr[${i}]; io.println((${e}) - (${e})); io.println(arr[${i}] * arr[${i}]); g0 = w; w = g0; g0 += 1; io.println(g0 - w); }\n");
+        // ... and negated conditions in loops
+        case 14:
+            n = r(9);
+            say("    { Int c = 0; while (c <= ${n}) { if (!(${condition(1)})) { c += 1; continue; } if (c != 3) { c += 1; } else { c += 2; } } io.println(c); for (Int j = ${n}; j >= 0; j--) { if (!!(j >= 2)) { c += j; } } io.println(c); }\n");
+        case 15: say("    io.println(s.up(${number(2)}), s.text() + s.next(s).text(), g1);\n");
+        case 16: say("    { Ptr[S] h = new S; h.f0 = ${number(1)}; h.f1 = h.up(2); s = h.next(s).next(*h); io.println(h.text(), \"\${s.text()}\"); T a; a.in = s; a.in.up(3); a.list[1] = a.in.next(*h).up(1); io.println(a.in.f0, a.list[1]); delete h; }\n");
+    }
+}
+
+process trap() {
+    switch (r(9)) {
+        case 0: say("    { Int k = v2 % 9; io.println(arr[k]); }\n");
+        case 1: say("    io.println(v3 / (v0 % 3));\n");
+        case 2: say("    { Ptr[Int] z = null; if (v1 % 2 == 0) { z = &v1; } io.println(*z); }\n");
+        case 3: say("    io.println(v3 << (v2 % 80));\n");
+    }
+}
+
+process ordinary(Int seed) {
+    begin(seed);
+    OUT = "#use std.io\nstruct S { Int f0; Int f1;\n    process up(self, Int k) -> Int { self.f0 += k; g1 ^= self.f1; return self.f0; }\n    process text(self) -> String { return \"<\${self.f0}, \${self.f1}>\"; }\n    process next(self, S o) -> S { S r = self; r.f1 = o.up(r.f0); return r; }\n}\nglobal Int g0 = 3;\nglobal Int g1 = -7;\nprocess mix(Int a, Int b) -> Int { g0 += 1; return (a ^ (b << 1)) - g0; }\n";
+    say("process main() {\n    Int v0 = 1; Int v1 = -2; Int v2 = 300; Int v3 = 4000000000; Int v4 = 0; Int v5 = -9;\n    Float x0 = 1.5; Float x1 = -0.25; Float x2 = 100.0;\n    Int[4] arr; arr[0] = 5; arr[1] = -6; arr[2] = 7; arr[3] = 8;\n    S s; s.f0 = 11; s.f1 = -12;\n");
+    for (Int i = 0; i < 14; i++) { statement(2, "    "); }
+    if (LONG) {
+        say("    String t0 = \"x\"; String t1;\n");
+        for (Int i = 0; i < 10; i++) { long_statement(); statement(1, "    "); }
+        trap();
+    }
+    say("    io.println(v0); io.println(v1); io.println(v2); io.println(v3); io.println(v4); io.println(v5);\n    io.println(x0); io.println(x1); io.println(x2); io.println(g0); io.println(g1);\n    io.println(arr[0] + arr[1] * 3 + arr[2] * 5 + arr[3] * 7); io.println(s.f0); io.println(s.f1);\n}\n");
+    if (!LONG) { return; }
+    say("struct T { S in; Int[3] list; }\nprocess rec(Int n, Int acc) -> Int { if (n <= 0) { return acc; } return rec(n - 1, (acc * 31 + n)${SMALL}) ^ n; }\nprocess tick(Bool b) -> Bool { g0 += 1000; io.eprintln(g0); return b; }\nprocess pick(Int k) -> String { if (k % 2 == 0) { return \"even\"; } return \"odd\"; }\n");
+    say("process bump(S s, Int k) -> S { s.f0 += k; s.f1 ^= s.f0; return s; }\nprocess poke(Ptr[Int] p, Int k) { *p = *p + k; }\nprocess total(Int[4] a) -> Int { Int t = 0; for (Int i = 0; i < 4; i++) { t = t * 31 + a[i]; } return t; }\nprocess twist(Int[4] a, Int k) -> Int[4] { Int[4] b; for (Int i = 0; i < 4; i++) { b[i] = a[3 - i] + k; a[i] = 0; } return b; }\n");
+}
+
+// ---------------------------------------------------------------- programs for the optimizer ---
+
+global collections.List[String] COUNTERS;       // of the loops around
+global String AGAIN;                            // an expression that comes several times
+
+process place() -> String {             // a variable, field or element that is in scope
+    Int k = r(15 + COUNTERS.len() * 4);
+    if (k == 9) { return "${r(60) - 20}"; }
+    if (k >= 15) { return COUNTERS[(k - 15) % COUNTERS.len()]; }
+    String[15] all = ["a", "b", "c", "d", "ga", "p.a", "p.b", "q.p.a", "q.l[1]", "", "gp.b", "l[(a & 7)]", "gl[3]", "big.big[5]", "q.l[2]"];
+    return all[k];
+}
+
+process value(Int d) -> String {
+    if (d <= 0) { return place(); }
+    Int kind = r(30);
+    switch (kind) {
+        case 16: return "addp(p)";
+        case 20: return AGAIN;
+        case 21: return "ptr(z)";
+        case 22: return "(b * 8 + c)";
+        case 24: return "addp(q.p)";
+        case 25: return "p.tot()";
+        case 6: String v = place(); return "(${v} * ${r(12) + 1})";
+        case 29: return "gp.up(${place()})";
+    }
+    String x = value(d - 1);
+    switch (kind) {
+        case 0, 1, 2: return "(${x} + ${value(d - 1)})";
+        case 3, 4: return "(${x} - ${value(d - 1)})";
+        case 5: return "(${x}${SMALL} * (${value(d - 1)}${SMALL}))";
+        case 7: return "(${x} / ${r(30) + 1})";
+        case 8: return "(${x} % ${r(30) + 1})";
+        case 9: return "(${x} ^ ${value(d - 1)})";
+        case 10: return "((${x} >> ${r(10)}) & 1023)";
+        case 11: return "sq(${x}${SMALL})";
+        case 12: return "low(${x}, ${place()})";
+        case 13: return "side(${x})";
+        case 14: return "l[${x} & 7]";
+        case 15: return "gl[${x} & 7]";
+        case 17: return "addp(mkp(${x}, ${place()}))";
+        case 18: return "down(${x} & 15, a)";
+        case 19: return "(${x} / ((${place()} & 7) + 1))";
+        case 23: return "(${x}${SMALL} << (${place()} & 15))";
+        case 26: return "P.at(${x}, ${place()}).tot()";
+        case 27: return "q.p.plus(p).plus(gp).up(${x})";
+    }
+    return "big.at(${x}).up(3)";
+}
+
+process test_of() -> String {
+    String x = value(1);
+    String e = "${x} ${compare()} ${place()}";
+    switch (r(5)) {
+        case 0: return "(${e}) && ${place()} > 3";
+        case 1: return "(${e}) || odd(${place()} & 15)";
+        case 2: return "!(${e})";
+    }
+    return e;
+}
+
+process fraction(Int d) -> String {
+    if (d <= 0) { String[4] all = ["f", "q.f", "1.5", "gf"]; return all[r(4)]; }
+    String x = fraction(d - 1);
+    String y = fraction(d - 1);
+    switch (r(5)) {
+        case 0: return "(${x} + ${y})";
+        case 1: return "(${x} - ${y})";
+        case 2: return "(${x} * ${y})";
+        case 3: return "half(${x})";
+    }
+    return "(${x} / (${y} + 0.5))";
+}
+
+process two(Int d, String pad) { action(d, pad); action(d, pad); }
+
+process number_switch(Int d, String pad) {
+    String in = pad + "    ";
+    String x = value(1) + " & 7";
+    if (r(3) == 0) { x = "(${x}) - 2"; }
+    say("${pad}switch (${x}) {\n");
+    Int n = r(4);
+    if (n == 0) { say("${in}default:\n"); action(d - 1, in + "    "); }
+    say("${in}case 0, 3:\n"); two(d - 1, in + "    ");
+    say("${in}case -1:\n${in}case FIVE:\n"); action(d - 1, in + "    ");
+    if (r(2) == 0) { say("${in}case 6: Int t = ${value(1)}; c ^= t; case 7: Int t = b; d += t * 3;\n"); }
+    if (n == 1) { say("${in}default:\n"); action(d - 1, in + "    "); }
+    say("${pad}}\n");
+}
+
+process enum_switch(Int d, String pad) {
+    String in = pad + "    ";
+    String e = value(1);
+    String[3] all = ["hue(${e})", "gh", "hues[${e} & 1]"];
+    say("${pad}switch (${all[r(3)]}) {\n${in}case Red:\n");
+    Int n = r(3);
+    action(d - 1, in + "    ");
+    if (n == 0) { say("${in}default:\n"); action(d - 1, in + "    "); }
+    else if (n == 1) { say("${in}case Hue.Blue, Green:\n"); action(d - 1, in + "    "); }
+    else { say("${in}case Blue:\n"); action(d - 1, in + "    "); say("${in}case Green: gh = hue(${value(1)}); a += gh;\n"); }
+    say("${pad}}\n");
+}
+
+process loop(Int d, String pad) {
+    String in = pad + "    ";
+    LOOPS++;
+    String n = "i${LOOPS}";
+    Int kind = r(11);
+    Bool in_eight = false;              // the counter stays an index of l and gl
+    String head;
+    switch (kind) {
+        case 0, 1: head = "for (Int ${n} = 0; ${n} < ${r(9)}; ${n}++)"; in_eight = true;
+        case 2: head = "for (Int ${n} = 7; ${n} >= 0; ${n}--)"; in_eight = true;
+        case 3: head = "for (Int ${n} = 0; ${n} < (b & 7); ${n}++)";
+        case 4: head = "for (Int ${n} = 1; ${n} <= 9; ${n} += ${r(3) + 1})";
+        case 5: head = "for (Int ${n} = a & 3; ${n} != 6; ${n}++)";
+        case 6: head = "for (Int ${n} = c & 7; ${n} > 1; ${n} -= 2)";
+        case 7: head = "for (Int ${n} = 0; ${n} < 8 && l[${n}] != 5; ${n}++)";
+        case 8: head = "for (Int ${n} = 0; ${n} < 0; ${n}++)"; in_eight = true;
+        case 9: head = "for (Int ${n} = 0; ${n} < 8; ${n} += 1)"; in_eight = true;
+        case 10: head = "Int ${n} = 0; while (${n} < 6)";
+    }
+    say("${pad}${head} {\n");
+    if (kind == 10) { say("${in}${n} += 1;\n"); }
+    COUNTERS.push(n);
+    switch (r(8)) {
+        case 0: say("${in}l[${n} & 7] = (l[${n} & 7] * 3 + b${SMALL} * (d${SMALL}))${SMALL};\n");
+        case 1: if (in_eight) { say("${in}c += l[${n}]; gl[${n}] = b * 5 + ${n};\n"); }
+        case 2: say("${in}d += gl[(${n} + 1) & 7] / ((b & 3) + 1) + 12 * ${n};\n");
+        case 3: say("${in}if ((d & 3) != 0) { d += a / (d & 3); }\n");
+        case 4: say("${in}q.l[${n} % 3] += ${n}; f = f + ${n};\n");
+    }
+    two(d - 1, in);
+    switch (r(5)) {
+        case 0: say("${in}if (${test_of()}) { continue; }\n");
+        case 1: say("${in}if (${test_of()}) { break; }\n");
+    }
+    action(d - 1, in);
+    say("${pad}}\n");
+    COUNTERS.pop();
+}
+
+process action(Int d, String pad) {
+    String x;
+    String in = pad + "    ";
+    switch (r(41)) {
+        case 0, 1, 2: String[4] v = ["a", "b", "c", "d"]; say("${pad}${v[r(4)]} = ${value(2)}${SMALL};\n");
+        case 3: say("${pad}ga += ${value(1)}${SMALL};\n");
+        case 4: x = value(1); say("${pad}l[${x} & 7] = ${value(2)}${SMALL};\n");
+        case 5: x = value(1); say("${pad}gl[${x} & 7] += ${value(1)}${SMALL};\n");
+        case 6: say("${pad}p.a = ${value(2)}${SMALL};\n");
+        case 7: say("${pad}p = mkp(p.b, ${value(1)}${SMALL});\n");
+        case 8: say("${pad}q.p = p; p.a += 1;\n");
+        case 9: say("${pad}{ P t = p; p = q.p; q.p = t; }\n");
+        case 10: say("${pad}*z = ${value(1)}${SMALL};\n");
+        case 11: say("${pad}upd(&p, ${value(1)}${SMALL});\n");
+        case 12: String[5] v = ["&c", "&l[2]", "&gp.b", "&ga", "&p.b"]; say("${pad}z = ${v[r(5)]};\n");
+        case 13: say("${pad}big = grow(big, ${value(1)});\n");
+        case 14: say("${pad}{ B k = big; k.big[5] += 1; big.big[6] = k.big[5]; gp = k.p; }\n");
+        case 15: say("${pad}f = ${fraction(2)};\n");
+        case 16: say("${pad}q.f = ${fraction(1)}; gf = q.f + f;\n");
+        case 17: say("${pad}{ Int t = a; a = b; b = t; }\n");
+        case 18: say("${pad}q.l[0] = q.l[1] + q.l[2]; q.l[1] = ${AGAIN}; q.l[2] = ${AGAIN};\n");
+        case 19: say("${pad}{ Q u = q; u.p.b ^= 5; q = u; }\n");
+        case 20: say("${pad}if (b > 1000000) { d = gl[${value(1)}]; }\n");
+        case 21: x = test_of(); say("${pad}if (${x}) { io.println(${value(1)}); }\n");
+        case 22: say("${pad}if (${test_of()}) { return ${AGAIN}; }\n");
+        case 23, 24, 25:
+            if (d <= 0) { return; }
+            say("${pad}if (${test_of()}) {\n"); two(d - 1, in);
+            say("${pad}} else {\n"); action(d - 1, in); say("${pad}}\n");
+        case 34: if (d > 0) { number_switch(d, pad); }
+        case 35: if (d > 0) { enum_switch(d, pad); }
+        case 36: x = value(1); say("${pad}{ Hue h = hue(${x}); hues[1] = gh; gh = h; io.println(h, \"\${hues[1]}\" + gh, h == Hue.Blue, word(${place()})); Int n = h; c += n + word_no(word(n)); }\n");
+        case 37: x = value(1); String[5] v = ["p", "q.p", "gp", "big.p", "big.at(a)"]; say("${pad}${v[r(5)]}.mv(${x});\n");
+        case 38: x = value(1); say("${pad}p = q.p.plus(P.at(${x}, ${place()})); q.p.swap(); q.p = p.self_or(gp, b);\n");
+        case 39:
+            x = value(1);
+            String n = "q.p";
+            if (r(2) == 1) { n = "gp"; }
+            say("${pad}{ Ptr[P] w = &${n}; w.mv(${x}); w.a++; w.b -= w.up(1); d += w.a * 3 + ${n}.b; *w = w.plus(p); }\n");
+        case 40: say("${pad}{ P[3] ps; ps[1].mv(${value(1)}); ps[b & 1].swap(); ps[2] = ps[1].plus(ps[0]); c += ps[2].tot(); }\n");
+        default: if (d > 0) { loop(d, pad); }
+    }
+}
+
+process for_optimizer(Int seed) {
+    begin(seed);
+    COUNTERS.clear();
+    OUT = "#use std.io\nstruct P { Int a; Int b;\n    process at(Int a, Int b) -> P { P r; r.a = a; r.b = b; return r; }\n    process tot(self) -> Int { return self.a * 5 - self.b; }\n    process up(self, Int k) -> Int { self.a += k; return self.a ^ self.b; }\n    process mv(self, Int k) { self.a += k; self.b = self.up(1) + FIVE; }\n    process swap(self) { P t = self; self.a = t.b; self.b = t.a; }\n";
+    say("    process plus(self, P o) -> P { o.a += self.a; o.b -= self.b; return o; }\n    process self_or(self, P o, Int k) -> P { if ((k & 1) == 1) { return o; } return self; }\n}\nstruct Q { P p; Float f; Int[3] l; }\nstruct B { Int[20] big; P p;\n    process at(self, Int k) -> Ptr[P] { self.big[k & 15] += 1; return &self.p; }\n}\n");
+    say("enum Hue { Red, Green = 4, Blue }\nconst Int FIVE = 5;\nglobal Hue gh = Hue.Green;\nglobal Hue[2] hues = [Hue.Blue, Hue.Red];\nglobal Int ga = 3;\nglobal Float gf = 0.75;\nglobal Int[8] gl;\nglobal P gp;\nprocess sq(Int x) -> Int { return x * x; }\n");
+    say("process hue(Int x) -> Hue { switch (x & 3) { case 0: return Hue.Red; case 1, 2: return Hue.Green; } return Hue.Blue; }\nprocess word(Int x) -> String { switch (x & 3) { case 0: return \"zero\"; case 1: return \"one\"; default: return \"more\"; } }\nprocess word_no(String s) -> Int { switch (s) { case \"one\": return 1; case \"zero\": return 0; default: return 2; } }\n");
+    say("process low(Int x, Int y) -> Int { if (x < y) { return x; } return y; }\nprocess side(Int x) -> Int { ga += 1; return x + ga; }\nprocess addp(P s) -> Int { s.a += 2; return s.a * 3 - s.b; }\nprocess mkp(Int x, Int y) -> P { P r; r.a = x; r.b = y; return r; }\nprocess upd(Ptr[P] s, Int k) { (*s).a = (*s).b + k; (*s).b = (*s).a - 1; }\n");
+    say("process ptr(Ptr[Int] s) -> Int { Int o = *s; *s = o + 1; return o; }\nprocess half(Float x) -> Float { if (x > 100.0) { return x / 2.0; } return x * 0.5 + 1.0; }\nprocess down(Int n, Int acc) -> Int { if (n <= 0) { return acc; } return down(n - 1, acc * 3 + n); }\nprocess odd(Int n) -> Bool { if (n == 0) { return false; } return even(n - 1); }\nprocess even(Int n) -> Bool { if (n == 0) { return true; } return odd(n - 1); }\n");
+    say("process grow(B s, Int k) -> B { s.big[5] += k; s.p.a = s.big[5] - s.big[6]; s.big[k & 15] += 1; return s; }\n");
+    String calls = "";
+    for (Int n = 0; n < 5; n++) {
+        say("process f${n}(Int a, Int b) -> Int {\n    Int c = a + 1; Int d = b - a; Float f = 0.5; P p; p.a = a; p.b = 7; Q q; q.p = p; B big; big.big[6] = b;\n    Int[8] l; l[1] = b; l[6] = 5; Ptr[Int] z = &c;\n");
+        AGAIN = "c";
+        AGAIN = value(1);
+        if (string.contains(AGAIN, "side") || string.contains(AGAIN, "ptr")) { AGAIN = "(a * 7 + l[2])"; }
+        for (Int i = 0; i < 7; i++) { action(2, "    "); }
+        say("    io.println(a ^ b); io.println(c); io.println(d); io.println(f); io.println(p.a); io.println(p.b); io.println(q.p.a + q.p.b * 3); io.println(q.f);\n    io.println(q.l[0] + q.l[1] * 3 + q.l[2] * 5); io.println(big.big[5] + big.big[6] * 3 + big.p.a * 5 + gp.a - gp.b); io.println(ga);\n    { Int t = 0; for (Int i = 0; i < 8; i++) { t = t * 31 + l[i] + gl[i] * 7; } io.println(t); }\n");
+        Bool tail = r(3) != 0 && n > 0;
+        String e = value(1);
+        if (tail) { say("    return f${n - 1}(${e} & 63, b + 1);\n}\n"); } else { say("    return ${e};\n}\n"); }
+        calls += "    io.println(f${n}(0, 0)); io.println(f${n}(5, ${r(200)})); io.println(f${n}(-3, 1));\n";
+    }
+    switch (r(6)) {
+        case 0: calls += "    for (Int i = 0; i < 12; i++) { io.println(i); io.println(gl[i]); }\n";
+        case 1: calls += "    for (Int i = 3; i >= 0; i--) { io.println(i); ga = 100 / i; }\n";
+        case 2: calls += "    { Ptr[P] n = null; if (ga == 77777) { n = &gp; } for (Int i = 0; i < 3; i++) { io.println(i); io.println((*n).b); } }\n";
+    }
+    say("process main() {\n${calls}}\n");
+}
+
+// The program of a seed. Odd seeds: several functions with loops, invariants, calls to inline
+// and at the end, structs, aliasing pointers, repeated expressions, guarded traps. Even ones:
+// one long function; with seeds that 4 divides also strings, heap, aggregate arguments and
+// results, recursion, side effects in conditions, float edge values and traps.
+pub process program(Int seed) -> String {
+    LONG = seed % 4 == 0;
+    if (seed % 2 == 1) { for_optimizer(seed); } else { ordinary(seed); }
+    return OUT;
+}

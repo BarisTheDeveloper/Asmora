@@ -927,7 +927,7 @@ process emit_header() {
     line("extern asmora_bounds_fail");
 }
 
-// one comment per declaration of the main file with a visibility modifier (tools/test_selfhost_opt.sh
+// one comment per declaration of the main file with a visibility modifier (tests/suite/compiler.asmo
 // reads it)
 process emit_visibility(Int flags, String kind, Int name) {
     if ((flags & (F_PUB | F_PRIV | F_PROT)) == 0 || __len(plain_name(name)) != __len(NAMES[name]) || shown_name(NAMES[name]) != NAMES[name]) { return; }

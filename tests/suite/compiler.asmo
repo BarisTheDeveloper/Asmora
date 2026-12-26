@@ -1,0 +1,495 @@
+// The compiler itself: the bootstrap, the typed IR of the seed, the verifier and the optimizer
+// of the compiler written in Asmora, that compiler as a program of many modules, and programs
+// that are large, deep or malformed.
+#use std.io
+#use std.fs
+#use std.string
+#use std.sys
+#use std.collections
+#use "kit.asmo"
+#use "pattern.asmo"
+#use "split.asmo"
+#use "chance.asmo"
+
+process lines_of(String text) -> collections.List[String] { return collections.parts(text, "\n"); }
+
+// all sources of a folder in the order of their names, as one program
+pub process sources_of(String folder) -> String {
+    collections.List[String] all;
+    for each (file in kit.files(folder, ".asmo")) { all.push(string.replace(fs.read_file(file), "\r", "")); }
+    return collections.joined(&all, "");
+}
+
+process same_files(String name, String a, String b) {
+    String data = fs.read_file(a);
+    kit.verdict(name, data != "" && data == fs.read_file(b), "${a} and ${b} differ");
+}
+
+// ---------------------------------------------------------------- the bootstrap ---
+
+// seed -> stage1 -> stage2 -> stage3 in a copy of the repository, which the other parts use
+pub process bootstrap() {
+    kit.put("build\\self\\asmorac.asmo", sources_of("selfhost"));
+    String by = "build\\asmora.exe";
+    for (Int n = 1; n <= 3; n++) {
+        kit.run_together("${by} build build/self/asmorac.asmo");
+        if (kit.CODE != 0) { kit.bad("self/bootstrap", "${by} cannot build it: ${kit.OUT}"); return; }
+        by = "build\\self\\stage${n}.exe";
+        kit.copy_file("build\\asmorac.exe", by);
+        kit.copy_file("build\\asmorac.asm", "build\\self\\stage${n}.asm");
+    }
+    String program = fs.read_file("build\\self\\stage3.exe");
+    String assembly = fs.read_file("build\\self\\stage3.asm");
+    kit.verdict("self/bootstrap_stage2_equals_stage3", program != "" && assembly != "" && program == fs.read_file("build\\self\\stage2.exe")
+        && assembly == fs.read_file("build\\self\\stage2.asm"), "stage2 and stage3 are not identical");
+    kit.copy_file("build\\self\\stage3.exe", "build\\self\\asmorac.exe");
+}
+
+// ---------------------------------------------------------------- the typed IR of the seed ---
+
+// builds a program of the modules of compiler/ and one more source
+process assembled(String program, String modules, String main, String start) -> Bool {
+    kit.folders(kit.parent(program));
+    String objects = "";
+    for each (source in collections.parts("${modules} ${main}", " ")) {
+        String object = "${kit.parent(program)}\\${string.replace(source, "\\", "_")}.obj";
+        kit.run_together("${kit.nasm()} -f win64 -I ${kit.q(kit.ROOT + "\\compiler/")} -g -w-label-redef-late -o ${kit.q(object)} ${kit.q("${kit.ROOT}\\${source}.asm")}");
+        if (kit.CODE != 0) { return false; }
+        objects += "\"${object}\"\n";
+    }
+    return kit.link(objects, start, program);
+}
+
+global String LOWER;                    // the program that lowers a source and writes its IR
+
+// Exit 2 is accepted only where the expected output ends in frontend-error.
+process lowered(String name, String expected, String arguments) {
+    if (!fs.exists(expected)) { kit.bad(name, "no " + expected); return; }
+    String want = kit.text_of(expected);
+    kit.run_together("${LOWER} ${arguments}");
+    Bool good = kit.OUT == want && (kit.CODE == 0 || (kit.CODE == 2 && string.ends_with(want, "frontend-error")));
+    kit.verdict(name, good, "exit ${kit.CODE}, ${kit.difference(kit.OUT, want)}");
+}
+
+process lowered_limit(String name, String option, String want, String source) {
+    kit.put("build\\irlower\\${name}.asmo", source);
+    kit.put("build\\irlower\\${name}.expected", want);
+    lowered("irlower/" + name, "build\\irlower\\${name}.expected", "${option} build/irlower/${name}.asmo");
+}
+
+process lowered_deep(String name, String body) {
+    kit.put("build\\irlower\\${name}.asmo", "process main() -> Int {\n    Int x = 1;\n${body}\n    return 0;\n}\n");
+    kit.run_together("${LOWER} build/irlower/${name}.asmo");
+    kit.verdict("irlower/" + name, kit.CODE == 0, "exit ${kit.CODE}: ${string.substring(kit.OUT, 0, 500)}");
+}
+
+process in_order(String folder, String end) -> collections.List[String] { return kit.files("tests\\" + folder, end); }
+process without(String file, String end) -> String { return string.substring(file, 0, string.length(file) - string.length(end)); }
+process last_name(String path) -> String { return string.substring(path, string.find_last(path, "\\") + 1, 300); }
+
+pub process typed_ir() {
+    // paths in the output and in the .cmd files start at the repository
+    for each (folder in ["ir", "irlower", "iropt"]) { kit.copy_tree("${kit.ROOT}\\tests\\${folder}", "tests\\${folder}"); }
+
+    String program = kit.HERE + "\\build\\ir\\ir_test.exe";
+    if (assembled(program, "compiler\\ir compiler\\irverify compiler\\type", "tests\\ir\\ir_test", "ir_test_entry")) {
+        kit.run_together(kit.q(program));
+        String want = kit.text_of("tests\\ir\\ir_test.expected");
+        for each (line in lines_of(want)) {
+            if (string.starts_with(line, "ok ")) { kit.verdict("ir/" + string.substring(line, 3, 200), string.contains("\n${kit.OUT}\n", "\n${line}\n"), "missing: " + line); }
+        }
+        if (kit.CODE != 0 || kit.OUT != want) { kit.bad("ir/output", "exit ${kit.CODE}, ${kit.difference(kit.OUT, want)}"); }
+    } else { kit.bad("ir/build", kit.OUT); }
+
+    LOWER = kit.q(kit.HERE + "\\build\\irlower\\lower_test.exe");
+    String modules = "";
+    for each (m in ["mem", "lexer", "type", "module", "generic", "parser", "sema", "diagnostics", "ir", "irverify", "irlower", "irlexpr", "iropt"]) { modules += " compiler\\" + m; }
+    if (!assembled(kit.HERE + "\\build\\irlower\\lower_test.exe", string.trim(modules), "tests\\irlower\\lower_test", "lower_test_entry")) { kit.bad("irlower/build", kit.OUT); return; }
+    for each (f in in_order("irlower", ".asmo")) { lowered("irlower/" + last_name(without(f, ".asmo")), without(f, "asmo") + "expected", string.replace(f, "\\", "/")); }
+    // The optimizer: its output for each pass, which the program also validates.
+    for each (f in in_order("iropt", ".asmo")) { lowered("iropt/" + last_name(without(f, ".asmo")), without(f, "asmo") + "expected", "--opt " + string.replace(f, "\\", "/")); }
+    // limits of the tables that a real source reaches
+    String locals = "process main() -> Int {\n    Bool b = true;\n";
+    for (Int i = 1; i <= 8188; i++) { locals += "    Int _v${i};\n"; }
+    locals += string.repeat("    b = b && b;\n", 8) + "    return 0;\n}\n";
+    lowered_limit("gen_locals", "--capl=8192", "error builder-limit at 8194:9\n", locals);
+    lowered_limit("gen_consts", "--capc=65536", "error builder-limit at 65537:5\n", "process main() -> Int {\n    Int x = 0;\n${string.repeat("    x = 1;\n", 66000)}    return x;\n}\n");
+    lowered_limit("gen_blocks", "--capb=65536", "error builder-limit at 32770:5\n", "process main() -> Int {\n    Int x = 0;\n${string.repeat("    if (x == 1) { }\n", 33000)}    return x;\n}\n");
+    // several files in one process, or an option
+    for each (f in in_order("irlower", ".cmd")) { lowered("irlower/" + last_name(without(f, ".cmd")), without(f, "cmd") + "expected", string.replace(kit.text_of(f), "\n", " ")); }
+    // the deepest nesting that the front end accepts must still lower
+    lowered_deep("gen_deep_paren", "    x = ${string.repeat("(", 180)}x${string.repeat(" + x)", 180)};");
+    lowered_deep("gen_deep_right", "    x = ${string.repeat("x + (", 180)}x${string.repeat(")", 180)};");
+    lowered_deep("gen_deep_elif", "    if (x == 1) { }" + string.repeat(" else if (x == 1) { }", 180));
+}
+
+// ---------------------------------------------------------------- the verifier ---
+
+// The sources of the compiler, with its main renamed, and tests/irself/verify_main.asmo:
+// broken IR that the verifier has to refuse.
+process verifier() {
+    String text = sources_of(kit.ROOT + "\\selfhost");
+    String renamed = string.replace(text, "\nprocess main(", "\nprocess compiler_main(");
+    if (renamed == text) { kit.bad("self/ir_verifier_rejects_broken_ir", "there is no main in selfhost/"); return; }
+    kit.put("build\\self\\verify_test.asmo", renamed + string.replace(fs.read_file(kit.ROOT + "\\tests\\irself\\verify_main.asmo"), "\r", ""));
+    kit.run_together("${kit.q(kit.STAGE3)} build build/self/verify_test.asmo");
+    if (kit.CODE == 0) { kit.run_together("build\\verify_test.exe"); }
+    kit.verdict("self/ir_verifier_rejects_broken_ir", kit.CODE == 0, "exit ${kit.CODE}: ${kit.OUT}");
+}
+
+// ---------------------------------------------------------------- do the optimizations fire? ---
+// Equal output is tested elsewhere; this looks at the assembly.
+
+global String SHAPE;                    // the assembly of tests/irself/opt_shape.asmo
+global String STAGE10;                  // and of opt_stage10.asmo
+global Bool NEWER = false;              // look into both, and end a function at `align`
+
+process body_in(String assembly, String name, Ptr[collections.List[String]] out) {
+    Bool on = false;
+    for each (line in lines_of(assembly)) {
+        if (!on) { on = string.starts_with(line, "asmora_fn_${name}:"); if (on) { out.push(line); } continue; }
+        if (string.starts_with(line, "section") || (NEWER && string.starts_with(line, "align")) || (!NEWER && string.starts_with(line, "asmora_fn_"))) { on = false; }
+        out.push(line);
+    }
+}
+
+process body_of(String name) -> collections.List[String] {
+    collections.List[String] all;
+    if (NEWER) { body_in(STAGE10, name, &all); }
+    body_in(SHAPE, name, &all);
+    if (all.len() == 0) { kit.bad("opt/" + name, "there is no such function"); }
+    return all;
+}
+
+process counted(String name, Ptr[collections.List[String]] lines, String pattern, String want) {
+    Int n = 0;
+    for each (line in *lines) { if (pattern.found(pattern, line)) { n++; } }
+    kit.verdict("opt/${name}", pattern.found("^(${want})$", "${n}"), "'${pattern}' ${n} times, expected ${want}");
+}
+
+// so many lines of the function have the pattern
+process expect(String name, String pattern, String want) {
+    let lines = body_of(name);
+    counted(name, &lines, pattern, want);
+}
+
+process fields(String line) -> collections.List[String] {
+    collections.List[String] all;
+    for each (word in collections.parts(string.replace(line, "\t", " "), " ")) { if (word != "") { all.push(word); } }
+    return all;
+}
+
+// the same for its first loop: from the first block that is jumped back to, to that jump
+process in_loop(String name, String pattern, String want) {
+    collections.List[String] seen;
+    collections.List[String] labels;
+    collections.List[Int] places;
+    for each (line in body_of(name)) {
+        seen.push(line);
+        let words = fields(line);
+        if (string.starts_with(line, ".b")) { labels.push(string.replace(words[0], ":", "")); places.push(seen.len() - 1); }
+        if (words.len() < 2 || !string.starts_with(words[0], "j")) { continue; }
+        Int at = labels.find(words[1]);
+        if (at < 0) { continue; }
+        collections.List[String] loop;
+        for (Int i = places[at]; i < seen.len(); i++) { loop.push(seen[i]); }
+        counted(name + "/loop", &loop, pattern, want);
+        return;
+    }
+    kit.bad("opt/${name}/loop", "there is no loop");
+}
+
+process compiled(String source) -> String {
+    String name = last_name(without(source, ".asmo"));
+    kit.run_together("${kit.q(kit.STAGE3)} build ${kit.q("${kit.ROOT}\\tests\\${source}")}");
+    if (kit.CODE != 0) { kit.bad("opt/" + name, "does not build: ${kit.OUT}"); }
+    return string.replace(fs.read_file("build\\${name}.asm"), "\r", "");
+}
+
+process only_visibility(String text, String start) -> String {
+    String all = "";
+    for each (line in lines_of(text)) {
+        for each (word in ["pub ", "priv ", "prot "]) {
+            if (string.starts_with(line, start + word)) { all += string.substring(line, string.length(start), 500) + "\n"; }
+        }
+    }
+    return all;
+}
+
+const R = "r[a-z0-9]+";                 // any register: which one is the allocator's choice
+const CALL = "(call|jmp) asmora_fn_";
+
+process optimizer() {
+    SHAPE = compiled("irself\\opt_shape.asmo");
+    kit.run("build\\opt_shape.exe");
+    kit.verdict("opt/shape_output", kit.OUT == "42", kit.OUT);
+    expect("element", "call asmora_bounds_fail", "1");
+    expect("branches", "set(e|l|le) al", "0");
+    expect("constants", "\\b111\\b", "0");
+    expect("constants", "shl ${R}, 4", "1");
+    expect("constants", "imul", "0");
+    expect("constants", "add ${R}, 5|lea ${R}, \\[${R}\\+5\\]", "1");
+    // a store overwritten on every path is removed, one that some path reads stays
+    expect("crossdead", "4242", "0");
+    expect("crosslive", "4243", "1");
+    // Constants that reach a block on every path are used there. The test is at the bottom,
+    // once: the one at the entry is known to pass, and there is no unconditional jump back.
+    expect("constloop", "cmp ${R}, 100", "1");
+    expect("constloop", "jmp \\.b", "0");
+    expect("constloop", "jl \\.b[0-9]+", "1");
+    expect("deadbranch", "4455", "0");
+    expect("mergedsame", "30005", "1");
+    expect("mergedsame", "imul", "0");
+    expect("mergeddiff", "imul", "1");
+    expect("mergedsame", "jl ", "0");
+    // Locals with disjoint lifetimes share registers: few reads from the frame. (The old
+    // allocator, five registers for the whole function, read 40 and more.)
+    expect("sharing", "mov r[a-z0-9]+, \\[rbp-", "[0-9]|1[0-2]");
+
+    // Stage 10: each transformation, and the case it must leave alone
+    STAGE10 = compiled("irself\\opt_stage10.asmo");
+    NEWER = true;
+    kit.run("build\\opt_stage10.exe");
+    String want = kit.text_of(kit.ROOT + "\\tests\\irself\\opt_stage10.expected");
+    kit.verdict("opt/stage10_output", kit.OUT == want, kit.difference(kit.OUT, want));
+    expect("inline_yes", CALL, "0");
+    expect("inline_no_loop", CALL, "1");
+    expect("inline_no_rec", CALL, "1");
+    expect("tail_self", CALL, "0");                     // a loop
+    expect("tail_other", "jmp asmora_fn_loops", "1");
+    expect("tail_other", "call ", "0");
+    expect("tail_no_after", "call asmora_fn_loops", "1");
+    expect("tail_no_address", "call asmora_fn_outside", "1");       // a pointer into the frame is out
+    expect("tail_no_address", "jmp asmora_fn_", "0");
+    expect("leaf_yes", "rbp|rsp", "0");                 // no frame at all
+    expect("leaf_no", "push rbp", "1");
+    expect("split_yes", "rbp|\\[r[a-z0-9]+\\]", "0");   // the struct is never in memory
+    expect("split_no", "\\[rbp-", "[1-9][0-9]*");
+    expect("copy_small", "rep movsb", "0");
+    expect("copy_large", "rep movsb", "1");
+    expect("cse_yes", "imul", "2");                     // one on each path, none after
+    expect("cse_no", "imul", "2");                      // on one path, and again
+    expect("load_yes", "\\[rel asmora_g", "1");
+    expect("load_no", "\\[rel asmora_g", "3");          // read, written, read again
+    in_loop("licm_yes", "imul", "0");
+    expect("licm_yes", "imul", "1");
+    in_loop("licm_no_trap", "idiv", "1");               // it might not have run
+    expect("check_yes", "xbounds", "0");
+    expect("check_no", "jae \\.xbounds", "1");
+    expect("mask_yes", "xbounds", "0");
+    expect("mask_no", "jae \\.xbounds", "1");
+    expect("strength_yes", "imul", "0");
+    expect("strength_yes", "add ${R}, 37", "1");
+    expect("strength_no", "imul", "1");
+    expect("entry_yes", "cmp ", "1");
+    expect("entry_no", "cmp ", "2");
+    expect("divide_yes", "idiv", "0");
+    expect("divide_no", "idiv", "1");
+    expect("const_yes", "\\[rel", "0");
+    expect("const_no", "\\[rel asmora_g", "1");
+    expect("regs_free", "rbp|rbx|r1[2-5]", "0");        // nothing to save: no call to survive
+    expect("range_yes", "rbx|r1[2-5]|\\[rbp", "0");     // two lives, none over the call
+    expect("range_no", "rbx|r1[2-5]|\\[rbp", "[1-9][0-9]*");
+    expect("arg_yes", "rep movsb", "0");                // the callee copies anyway
+    expect("arg_no", "rep movsb", "1");                 // another call comes first
+    expect("result_yes", "rep movsb", "0");
+    expect("result_no", "rep movsb", "1");              // somebody could be looking
+    expect("xmm_loop", "addsd xmm[0-9]+, xmm[0-9]+", "1");
+    in_loop("xmm_loop", "mov[a-z]* .*xmm", "0");
+    // a small frame needs no stack probe, a large one still has it
+    expect("element", "asmora_chkstk", "0");
+    expect("bigframe", "asmora_chkstk", "1");
+
+    // visibility reaches the output as comments: the same list as the seed's tree
+    want = only_visibility(kit.text_of(kit.ROOT + "\\tests\\irlower\\visibility.expected"), "");
+    String got = only_visibility(compiled("irlower\\visibility.asmo"), "; ");
+    kit.verdict("opt/visibility", want != "" && got == want, kit.difference(got, want));
+    // every function starts on a 16-byte boundary
+    Int functions = 0;
+    Int aligned = 0;
+    String before = "";
+    for each (line in lines_of(SHAPE)) {
+        if (string.starts_with(line, "asmora_fn_") && pattern.found("^asmora_fn_[A-Za-z0-9_]*:$", line)) { functions++; if (before == "align 16") { aligned++; } }
+        before = line;
+    }
+    kit.verdict("opt/align", functions > 0 && functions == aligned, "${aligned} of ${functions} functions are aligned");
+}
+
+// ---------------------------------------------------------------- the compiler as many modules ---
+
+process built_by(String compiler, String source, String kept) -> Bool {
+    String name = last_name(without(source, ".asmo"));
+    kit.fresh(name);
+    kit.run_together("${compiler} build ${source}");
+    if (kit.CODE != 0) { kit.bad("self/built_as_many_modules", "${compiler} cannot build ${source}: ${string.substring(kit.OUT, 0, 1000)}"); return false; }
+    kit.copy_file("build\\${name}.exe", "build\\self\\${kept}.exe");
+    kit.copy_file("build\\${name}.asm", "build\\self\\${kept}.asm");
+    return true;
+}
+
+// The compiler's own source, split into about 20 files that import each other. Stage3 and the
+// seed build it; both results compile the ordinary source as stage3 does, and the result
+// builds the split source again as it was made itself.
+process as_modules() {
+    String name = "self/built_as_many_modules";
+    String whole = "build\\self\\asmorac.asmo";
+    String parts = "build\\self\\modules\\asmoram.asmo";
+    kit.compiler_in(".");
+    kit.put(whole, sources_of(kit.ROOT + "\\selfhost"));
+    Int n = split.split(fs.read_file(whole), "build\\self\\modules", 1, 20);
+    kit.verdict("self/many_modules", n >= 5, "only ${n} modules");
+    kit.rename("build\\self\\modules\\p.asmo", parts);
+    if (!built_by("build\\self\\asmorac.exe", whole, "want") || !built_by("build\\self\\asmorac.exe", parts, "by_self") || !built_by("build\\asmora.exe", parts, "by_seed")) { return; }
+    for each (by in ["by_self", "by_seed"]) {
+        if (!built_by("build\\self\\${by}.exe", whole, "out")) { return; }
+        same_files("${name}/${by}", "build\\self\\out.asm", "build\\self\\want.asm");
+    }
+    if (built_by("build\\self\\by_self.exe", parts, "again")) { same_files(name + "/again", "build\\self\\again.asm", "build\\self\\by_self.asm"); }
+}
+
+pub process checks() {
+    if (kit.mine()) { verifier(); }
+    if (kit.mine()) { optimizer(); }
+    if (kit.mine()) { as_modules(); }
+}
+
+// ---------------------------------------------------------------- stress ---
+// Generated programs that are large, deep or malformed, given to both compilers. Limits
+// differ in places, so `refused` does not require the same message.
+
+process each_compiler() -> collections.List[String] { return collections.parts("seed self", " "); }
+
+process compiler_called(String who) -> String {
+    if (who == "seed") { return kit.q(kit.SEED); }
+    return kit.q(kit.STAGE3);
+}
+
+process stress_built(String name, String who, String text) -> Bool {
+    kit.put("stress\\${name}_${who}.asmo", text);
+    kit.fresh("${name}_${who}");
+    kit.run_together("${compiler_called(who)} build stress/${name}_${who}.asmo");
+    if (kit.CODE != 0) { kit.bad("stress/${name}/${who}", "does not build: ${string.substring(kit.OUT, 0, 500)}"); }
+    return kit.CODE == 0;
+}
+
+process runs(String name, String want, String text) {
+    for each (who in each_compiler()) {
+        if (!stress_built(name, who, text)) { continue; }
+        kit.run_together("build\\${name}_${who}.exe");
+        kit.verdict("stress/${name}/${who}", kit.OUT == want, "expected '${want}', got '${string.substring(kit.OUT, 0, 200)}'");
+    }
+}
+
+process traps(String name, String want, String text) {
+    for each (who in each_compiler()) {
+        if (!stress_built(name, who, text)) { continue; }
+        kit.run("build\\${name}_${who}.exe");
+        kit.verdict("stress/${name}/${who}", kit.CODE == 101 && string.contains(kit.ERR, want), "exit ${kit.CODE}: ${kit.ERR}");
+    }
+}
+
+// refused: exit 1 and a message. Otherwise any answer except a crash or a hang.
+process answered(String name, Bool refused, String text) {
+    kit.put("stress\\${name}.asmo", text);
+    for each (who in each_compiler()) {
+        kit.run_together("${compiler_called(who)} check stress/${name}.asmo");
+        Bool good = kit.CODE == 1 || (!refused && kit.CODE == 0);
+        if (refused && !string.contains(kit.OUT, "error")) { good = false; }
+        kit.verdict("stress/${name}/${who}", good, "exit ${kit.CODE}: ${string.substring(kit.OUT, 0, 300)}");
+    }
+}
+
+process refused(String name, String text) { answered(name, true, text); }
+process survives(String name, String text) { answered(name, false, text); }
+
+// before, then `line` for 0 to count - 1 with # and @ (a second number) put in, then after
+process series(Int count, String line, Int step) -> String {
+    collections.List[String] all;
+    for (Int i = 0; i < count; i++) { all.push(string.replace(string.replace(line, "#", "${i}"), "@", "${i % step}")); }
+    return collections.joined(&all, "");
+}
+
+process structs(Int count) -> String {
+    String all = "";
+    for (Int i = 0; i < count; i++) { all += "struct S${i} { Int a; Int[${i % 5 + 1}] b; Float c; }\n"; }
+    return "${all}process main() {\n    Int s = 0;\n${series(count, "    S# x#; x#.a = #; x#.b[@] = 1; s += x#.a + x#.b[@];\n", 5)}    io.println(s);\n}\n";
+}
+
+process large() {
+    String head = "process main() {\n    Int s = 0;\n";
+    String foot = "    io.println(s);\n}\n";
+    runs("many_functions", "1000", series(1000, "process f#(Int x) -> Int { return x + 1; }\n", 1) + head + series(1000, "    s = f#(s);\n", 1) + foot);
+    runs("many_globals", "499500", series(1000, "global Int g# = #;\n", 1) + head + series(1000, "    s += g#;\n", 1) + foot);
+    runs("long_function", "17997", head + series(6000, "    s += @;\n", 7) + foot);
+    runs("many_locals", "4498500", head + series(3000, "    Int v# = #;\n", 1) + series(3000, "    s += v#;\n", 1) + foot);
+    // 1024 structs is the documented limit of both compilers
+    runs("many_structs", "524800", structs(1024));
+    refused("structs_1025", structs(1025));
+}
+
+process large_data() {
+    runs("large_arrays", "2147516416", "global Int[65536] g;\nprocess main() {\n    Int[256][256] a;\n    for (Int i = 0; i < 65536; i++) { g[i] = i; a[i / 256][i % 256] = 1; }\n    Int s = 0;\n    for (Int i = 0; i < 65536; i++) { s += g[i] + a[i / 256][i % 256]; }\n    io.println(s);\n}\n");
+    runs("many_strings", "literal number 1999", "process main() {\n    String s = \"${string.repeat("x", 20000)}\";\n${series(2000, "    String t# = \"literal number #\";\n", 1)}    String last = t1999;\n    for (Int i = 0; i < 1; i++) { ${series(1999, "_u(t#); ", 1)}}\n    io.println(last);\n}\nprocess _u(String x) { }\n");
+    // depth
+    runs("deep_expression", "121", "process main() {\n    Int x = 1;\n    io.println(${string.repeat("(x + ", 120)}x${string.repeat(")", 120)});\n}\n");
+    runs("deep_blocks", "80", "process main() {\n    Int x = 0;\n${string.repeat("    if (x >= 0) { x += 1;\n", 80)}${string.repeat("    }\n", 80)}    io.println(x);\n}\n");
+    // many values live at once, inside loops
+    String pressure = "process main() {\n${series(40, "    Int r# = #;\n", 1)}    for (Int n = 0; n < 1000; n++) {\n";
+    for (Int i = 0; i < 40; i++) { pressure += "        r${i} += r${(i + 1) % 40} % 3;\n"; }
+    pressure += "    }\n    io.println(0${series(40, " + r#", 1)});\n}\n";
+    // the expected value comes from the seed's other backend
+    kit.put("stress\\register_pressure_ref.asmo", pressure);
+    kit.run_together("${kit.q(kit.SEED)} build stress/register_pressure_ref.asmo --ast");
+    kit.run("build\\register_pressure_ref.exe");
+    if (kit.CODE != 0 || kit.OUT == "") { kit.bad("stress/register_pressure", "no value to compare with"); }
+    runs("register_pressure", kit.OUT, pressure);
+    // run time
+    String recursion = "process down(Int n) -> Int { if (n == 0) { return 0; } return 1 + down(n - 1); }\nprocess main() { io.println(down(100000)); }\n";
+    runs("recursion_100k", "100000", recursion);
+    traps("recursion_overflow", "stack overflow", string.replace(recursion, "down(100000)", "down(100000000)"));
+    runs("many_allocations", "4500000", "struct Cell { Int v; Int[8] pad; }\nprocess main() {\n    Int s = 0;\n    for (Int i = 0; i < 1000000; i++) {\n        Ptr[Cell] p = new Cell;\n        (*p).v = i % 10;\n        s += (*p).v;\n        delete p;\n    }\n    io.println(s);\n}\n");
+}
+
+process malformed() {
+    refused("paren_5000", "process main() {\n    Int x = ${string.repeat("(", 5000)}1${string.repeat(")", 5000)};\n}\n");
+    refused("blocks_5000", "process main() {\n${string.repeat("{", 5000)}${string.repeat("}", 5000)}\n}\n");
+    survives("chain_100000", "process main() {\n    Int x = 1${string.repeat(" + 1", 100000)};\n}\n");
+    refused("locals_9000", "process main() {\n${series(9000, "    Int _v# = 0;\n", 1)}}\n");
+    refused("open_comment", "process main() { /* never closed\n");
+    refused("open_string", "process main() { io.println(\"never closed); }\n");
+    refused("empty", "");
+    refused("closers", "process main() {\n" + string.repeat("}", 3000));
+    survives("fields_5000", "struct A { ${series(5000, "Int f#; ", 1)}}\nprocess main() { }\n");
+    // random words
+    let words = collections.parts("process main ( ) { } [ ] ; , = + - * & . Int Ptr struct if else for while return new delete null x 1 1.5 \"s\" 'c' io println const global -> == && <<= @ # $ ` // /* */ \" '", " ");
+    for (Int seed = 1; seed <= 8; seed++) {
+        chance.start(seed);
+        String soup = "";
+        for (Int i = 0; i < 1500; i++) {
+            soup += words[chance.pick(words.len())] + " ";
+            if (chance.pick(9) == 0) { soup += "\n"; }
+        }
+        survives("soup_${seed}", soup);
+    }
+}
+
+// no debug info is ever emitted, so --release must not change the code
+process release_code() {
+    for each (file in kit.files(kit.ROOT + "\\tests\\bench", ".asmo")) {
+        String name = "selfrel_" + last_name(without(file, ".asmo"));
+        String[2] code;
+        for each (o, i in ["", "--release"]) {
+            kit.put("rel\\${name}.asmo", fs.read_file(file));
+            kit.run_together("${kit.q(kit.STAGE3)} build ${o} rel/${name}.asmo");
+            if (kit.CODE == 0) { code[i] = fs.read_file("build\\${name}.asm"); }
+        }
+        kit.verdict("self[release]/" + string.substring(name, 8, 100), code[0] != "" && code[0] == code[1], "the code differs: ${kit.OUT}");
+    }
+}
+
+pub process stress() {
+    if (kit.mine()) { release_code(); }
+    if (kit.mine()) { large(); }
+    if (kit.mine()) { large_data(); }
+    if (kit.mine()) { malformed(); }
+}

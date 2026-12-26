@@ -1,6 +1,6 @@
 ; ============================================================================
 ;  tests/ir/ir_test.asm -- tests of the typed IR (storage, builder, validator).
-;  Built by tools/build_ir_test.sh and run by tests/run_tests.sh. Each case
+;  Built and run by tests/suite/compiler.asmo. Each case
 ;  starts from an empty module, builds it by hand and compares ir_verify()'s
 ;  code (and for some, the reported place). One line of output per case.
 ; ============================================================================

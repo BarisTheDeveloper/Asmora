@@ -2,7 +2,7 @@
 
 Files: `compiler/ir.inc` (layout, limits, codes), `compiler/ir.asm` (tables and
 builder), `compiler/irverify.asm` (validator). They are linked only into the IR
-test (`tools/build_ir_test.sh`), **not** into `asmora.exe`.
+test (section `ir` of the test suite), **not** into `asmora.exe`.
 
 ## Ownership
 

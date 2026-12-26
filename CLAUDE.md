@@ -32,7 +32,7 @@ source.asmo -> lexer -> parser -> AST -> sema -> NASM text -> nasm.exe -> link.e
 | | |
 |---|---|
 | Branch | `stage3-wip` |
-| Tests | **8864/8864** expected (about 9 minutes with 12 jobs at the lowest priority; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `build/suite.exe 2` uses two threads, `build/suite.exe 8 fixtures cli` runs only these sections) |
+| Tests | **9026/9026** expected (about 7 minutes with 12 jobs at the lowest priority; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `build/suite.exe 2` uses two threads, `build/suite.exe 8 fixtures cli` runs only these sections) |
 | Phase | Stage 3.9 — architecture review done (`docs/ARCHITECTURE_REVIEW_STAGE3_9.md`); aggregate params/returns, pointers, `new`/`delete` done. Stages 4 and 5: typed IR, validator and lowering of the whole accepted language, **not integrated** (`docs/STAGE4_PROGRESS.md`, `docs/STAGE5_PROGRESS.md`) |
 
 Working: Int/Float/Bool/Char/String/Void, typed declarations, `const`,
@@ -52,7 +52,7 @@ self-hosted compiler places go through a pointer (`ON_HEAP`). Both must decide a
 `irframe` for frame layout) is the default for `build|run|check`; `--ast` selects
 the old AST backend, `--no-opt` turns the optimiser off. Neither falls back.
 See `docs/STAGE7_*.md`. The section `irbackend` of `tests/suite.asmo` runs every executable
-fixture through it (also `--no-opt`, `--ast`); `tools/diff_test.sh` compares the
+fixture through it (also `--no-opt`, `--ast`); the section `random-programs` compares the
 backends on random programs; `tools/bench.sh` benchmarks.
 
 Methods, generics (`struct List[T]`, `process max[T]`), `x[i]` on structs and
@@ -64,7 +64,7 @@ runtime info, async, exceptions, cross-block optimisation, inlining.
 Verify before you touch anything:
 
 ```bash
-bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 8864/8864
+bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 9026/9026
 ```
 
 The build script used to skip the link step under Git Bash and report a stale
@@ -85,12 +85,12 @@ licence or publish a release without being asked to, and keep programs written f
 the seed and then by itself (`bash tools/bootstrap.sh`, stage2 == stage3). The
 seed stays the reference implementation and the one the test suite runs: a
 change to the language or to a diagnostic goes into both. See
-`docs/STAGE8_SELF_HOSTING.md`. `tools/diff_test.sh` with `SELF=` compares them.
+`docs/STAGE8_SELF_HOSTING.md`. The section `random-programs` compares them.
 
 **Stage 8.1 (done)**: the suite bootstraps and tests the self-hosted compiler
 (`SKIP_SELF=1` to leave it out), and its diagnostics must match the seed's byte
-for byte. `tools/diff_diag.sh` mutates fixtures and compares both;
-`tools/test_stress.sh` covers large, deep and malformed input. See
+for byte. the section `random-diagnostics` damages fixtures and compares both;
+`self-stress` covers large, deep and malformed input. See
 `docs/STAGE8_1_HARDENING.md`.
 
 **Stage 11 (done)**: modules and the standard library (`docs/STAGE11.md`,
@@ -99,8 +99,7 @@ inside both compilers, and a line number carries its module (seed: above bit 24,
 self-hosted: above bit 32), so mask it before printing. Names are bound just
 before an expression is checked (`compiler/module.asm`, `selfhost/25_modules.asmo`);
 later passes know nothing of modules. After a change there also run
-`MODULES=1 bash tools/diff_diag.sh`, `MODULES=1 ... tools/diff_test.sh` and
-`bash tools/test_selfhost_modules.sh`. `std/` is found relative to the compiler's
+`COUNT=1000 build/suite.exe 8 random-modules random-module-diagnostics self-checks`. `std/` is found relative to the compiler's
 own path: a copied `asmora.exe` needs a copy of `std/`.
 
 **Stage 12 (done)**: projects (`asmora.toml`), incremental builds, `new`, `test`
@@ -108,15 +107,15 @@ own path: a copied `asmora.exe` needs a copy of `std/`.
 `82`-`88`); the seed only forwards the command line (`try_project` in
 `compiler/main.asm`, which must decide as `is_project_command` does). An object is
 reused when its key (`unit_key`) matches, so anything new that the code of a module
-depends on must go into that key. After a change there: `bash
-tests/run_build_tests.sh` and `JOBS=8 bash tools/diff_build.sh 1 80 6` (random edits:
+depends on must go into that key. After a change there:
+`build/suite.exe 8 self-build random-builds` (random edits:
 incremental and fresh builds must be byte-identical).
 
 **Stage 13 (done)**: packages from GitHub and folders (`docs/PACKAGES.md` for users,
 `docs/STAGE13.md` for how). In `selfhost/89`-`93`; the seed forwards. Only the commands
 choose and download; a build follows `asmora.lock` and never uses the network. What comes
 from a package, a lock file or the cache is untrusted: check it before it becomes a path
-or an argument. After a change there: `bash tests/run_package_tests.sh` (local
+or an argument. After a change there: `build/suite.exe 8 self-packages` (local
 repositories stand in for GitHub).
 
 **Stage 14 (done)**: language server, `asmora fmt`, VS Code extension (`docs/LSP.md`,
@@ -127,7 +126,7 @@ the compiler), `RECOVER` is the mode for unfinished code: it answers questions, 
 makes diagnostics. New global state of the front end has to go into `reset_front_end()`
 (`lsp/96_analyze.asmo`). A String lives as long as its arena: what is kept for later needs
 `keep()`; `ASMORA_LSP_TIDY=1` finds what was forgotten. After a change in `selfhost/00`-`45`,
-`82`, `89`-`92` or `lsp/`: `bash tests/run_lsp_tests.sh`. A new keyword or literal also goes
+`82`, `89`-`92` or `lsp/`: `build/suite.exe 3 self-lsp`. A new keyword or literal also goes
 into `editors/vscode/syntaxes/asmora.tmLanguage.json` (the grammar test compares with the lexer).
 
 **Stage 15 (done)**: conveniences, methods, generics (`docs/STAGE15.md`). A method is a
@@ -142,13 +141,12 @@ token alone. Names for messages go through `mod_shown`, `shown_name`.
 kernel32 also goes into the list `KERNEL32` of the linker. `VERSION` is the one version;
 `docs/RELEASING.md` lists where else it stands. A path in `toolchain.conf` that is not absolute starts at that file; `libs=`
 with nothing behind it means our linker (no `.pdb`, no line numbers). After a change there or to a
-section, import or relocation of generated code: `bash tests/run_dist_tests.sh`.
+section, import or relocation of generated code: `build/suite.exe 1 self-dist`.
 
 **Stage 10 (done)**: the optimizer and code generator of the self-hosted
 compiler (`docs/STAGE10.md`: passes, invariants, limits, measurements). The
-seed's code generator is unchanged. After a change there: `bash
-tools/bootstrap.sh`, `bash tools/test_selfhost_opt.sh`, and random programs with
-`SELF=build/self/asmorac.exe OPT=1 bash tools/diff_test.sh FIRST COUNT`. A value
+seed's code generator is unchanged. After a change there:
+`COUNT=400 build/suite.exe 8 self-checks random-programs`. A value
 of the IR never leaves its block; passes mark, `rebuild()` rewrites.
 
 ## Ground rules that keep this project honest
@@ -191,9 +189,9 @@ compiler/sema.asm       symbol tables, scopes, struct table, type checking
 compiler/codegen.asm    AST -> NASM text
 compiler/ir.inc         typed IR layout, limits, codes (not part of asmora.exe)
 compiler/ir.asm         IR tables and builder
-compiler/irverify.asm   IR validator; tests in tests/ir, tools/build_ir_test.sh
+compiler/irverify.asm   IR validator; tests in tests/ir, section ir of the suite
 compiler/irlower.asm    AST-to-IR lowering: program, functions, statements (not part of asmora.exe); tests
-                        in tests/irlower, tools/build_irlower_test.sh
+                        in tests/irlower, section ir of the suite
 compiler/irlexpr.asm    AST-to-IR lowering: expressions and addresses
 compiler/diagnostics.asm table of diagnostic codes + Rust-style rendering
 compiler/main.asm       CLI, toolchain config, build/run/check/clean
@@ -207,7 +205,7 @@ runtime/heap.asm        the heap of a program: `new`, `delete`, texts, the colle
 runtime/unicode.asm     writing UTF-8 to a console, and the manifest that makes the A functions
                         of Windows take UTF-8; part of the runtime and of the seed
 tests/suite.asmo         the test runner, in Asmora, with tests/suite/ (see below)
-tests/run_tests.sh      the sections that are still bash; without SECTIONS it starts the runner
+tests/run_tests.sh      makes the test runner and starts it
 docs/                   spec, architecture, memory model, roadmap, stage logs
   FUNCTION_ABI.md       calling convention, frame layout, registers
   SEMANTICS_AUDIT.md    edge-case semantics: findings, fixes, unresolved items
@@ -295,7 +293,13 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
 
 * `tests/suite.asmo` divides the suite into parts and runs as many at a time as there are
   threads, in `build/par/`; the log of a part is `build/par/<part>.log`. New tests go into it or
-  into `tests/suite/` in Asmora, not into the bash scripts: bash made the suite slow.
+  into `tests/suite/` in Asmora, never into a bash script: bash made the suite slow. The tests of
+  the editor (`tests/lsp/run.js`, `editors/vscode/test/`) are JavaScript, like the extension.
+* The sections `random-programs`, `random-modules`, `random-builds`, `random-diagnostics` and
+  `random-module-diagnostics` (`tests/suite/random.asmo`) run only when they are named, with new
+  seeds each time; `FIRST=1 COUNT=500` in the environment chooses them. `maker.asmo` makes the
+  programs; what fails is kept in `build/par/<part>/fail_<seed>*`.
+* `ir`, `self-boot`, `self-checks` and `self-stress` are in `tests/suite/compiler.asmo`.
 * `tests/run/*.asmo` — needs `.expected` (stdout). Optional `.expected_stderr`.
   Unexpected stderr fails the test.
 * `tests/runtime/*.asmo` — needs `.exit` (exact exit code) and optional
@@ -318,15 +322,12 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
   arena exhaustion, the capacities of the self-hosted compiler).
 * The section `cli` (`tests/suite/cli.asmo`): arguments, names, `clean`, encodings, where files
   are looked for, builds at the same time; most tests in an empty folder in `%TEMP%`.
-* `tests/run_package_tests.sh` (section `self-packages`): the package manager, in
-  `build/pk_tmp/`, without a network.
-* `tests/run_lsp_tests.sh` (section `self-lsp`): server, formatter and extension, in
-  `build/lsp_tmp/` and `build/vscode_tmp/`; needs Node.js. `tests/lsp/format/*.asmo` have the
+* The section `self-packages` (`tests/suite/packages.asmo`): the package manager, without a network.
+* The section `self-lsp` (`tests/suite/products.asmo`): server, formatter and extension; needs Node.js. `tests/lsp/format/*.asmo` have the
   formatted text in `.expected`.
-* `tests/run_dist_tests.sh` (section `self-dist`): the linker, the ZIP file, installer and beginner
-  examples with only Windows in `PATH`, in `build/dist_tmp/`; `tests/dist/dist_tests.asmo` is the program.
-* `tests/run_build_tests.sh` (section `self-build`): the build system, in
-  `build/bs_tmp/`; `tests/build/config/{good,bad}/*.toml` with the lines the output
+* The section `self-dist` (`tests/suite/products.asmo`): the linker, the ZIP file, installer and beginner
+  examples with only Windows in `PATH`; `tests/dist/dist_tests.asmo` is the program.
+* The section `self-build` (`tests/suite/projects.asmo`): the build system; `tests/build/config/{good,bad}/*.toml` with the lines the output
   must have.
 * `tests/check_examples.asmo` (not part of the suite; `build/asmora.exe run tests/check_examples.asmo`,
   needs the self-hosted compiler): `examples/beginner/*.asmo` in every mode of both compilers

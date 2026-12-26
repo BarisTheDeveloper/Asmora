@@ -1,0 +1,218 @@
+// What users get: the language server, the formatter and the VS Code extension (docs/LSP.md),
+// the linker (docs/LINKER.md) and the download (docs/RELEASING.md). These parts work in a
+// copy of the repository, with the compilers of the bootstrap in build\self.
+#use std.io
+#use std.fs
+#use std.string
+#use std.sys
+#use std.collections
+#use "kit.asmo"
+#use "compiler.asmo"
+
+process last_line(String text) -> String { return string.substring(text, string.find_last(text, "\n") + 1, 1000); }
+
+// the number behind `word` in "passed: 12   failed: 0", or -1
+pub process number_in(String line, String word) -> Int {
+    Int at = string.find(line, word);
+    if (!string.starts_with(line, "passed: ") || at < 0) { return -1; }
+    line = string.trim(string.substring(line, at + string.length(word), 100)) + " ";
+    return kit.number(string.substring(line, 0, string.find(line, " ")));
+}
+
+// A program with tests of its own: its lines and its totals count here.
+process group(String name, String command) {
+    String log = "build\\${name}.log";
+    sys.App app = sys.execute_to(command, log, "");
+    if (!sys.wait_for(app, 20 * 60000)) { sys.stop(app); }
+    String text = kit.text_of(log);
+    Int passed = number_in(last_line(text), "passed:");
+    Int failed = number_in(last_line(text), "failed:");
+    Bool wrong = false;
+    for each (line in collections.parts(text, "\n")) {
+        if (string.starts_with(line, "FAIL ")) { io.println("FAIL ${name}: ${string.substring(line, 5, 2000)}"); wrong = true; continue; }
+        if (string.starts_with(line, "ok ") || line == "") { wrong = false; if (sys.has_env("VERBOSE") && line != "") { io.println(line); } }
+        if (wrong) { io.println(line); }
+    }
+    if (passed < 0 || failed < 0 || (failed == 0 && sys.exit_code(app) != 0)) {
+        kit.bad(name, "did not complete, exit ${sys.exit_code(app)}: ${string.substring(text, string.length(text) - 1000, 1000)}");
+    }
+    if (passed > 0) { kit.PASSED += passed; }
+    if (failed > 0) { kit.FAILED += failed; }
+}
+
+// ---------------------------------------------------------------- the editor ---
+
+const ASMORAC = "build\\self\\asmorac.exe";
+
+// The front end of the compiler and lsp/, one program: as tools/build_lsp.sh makes it.
+process build_server() -> Bool {
+    kit.run_together("${kit.git_bash()} tools/build_lsp.sh");
+    return kit.CODE == 0;
+}
+
+pub process editor() {
+    kit.run("node --version");
+    if (kit.CODE != 0) { kit.bad("lsp/node", "Node.js is needed for these tests"); return; }
+    if (!build_server()) { kit.bad("lsp/builds", kit.OUT); return; }
+    if (kit.mine()) {
+        kit.verdict("lsp/builds_without_warnings", !string.starts_with(kit.OUT, "warning") && !string.contains(kit.OUT, "\nwarning"), kit.OUT);
+        // the diagnostics of every fixture are those of `asmora check`
+        kit.run_together("node tests/lsp/compare.js");
+        kit.verdict("lsp/diagnostics_equal_the_compiler", kit.CODE == 0, kit.OUT);
+        group("vscode", "node editors/vscode/test/run.js --verbose");
+    }
+    if (kit.mine()) { group("server", "node tests/lsp/run.js --verbose"); }
+    if (kit.mine()) {
+        // again, with every text moved on every edit and freed memory overwritten
+        sys.set_env("ASMORA_LSP_TIDY", "1");
+        sys.set_env("ROUNDS", "150");
+        group("server_strict", "node tests/lsp/run.js --verbose");
+    }
+}
+
+// ---------------------------------------------------------------- the download ---
+
+process sha256_of(String path) -> String {
+    kit.run("certutil -hashfile ${kit.q(path)} SHA256");
+    return kit.first_lines(kit.after_lines(kit.OUT, 1), 1);
+}
+
+global Bool GOOD = true;                // of a check with several steps
+
+process begin() { GOOD = true; }
+process does(String command) {
+    if (!GOOD) { return; }
+    kit.run_together(command);
+    GOOD = kit.CODE == 0;
+}
+process equal(String a, String b) {
+    if (!GOOD) { return; }
+    String data = fs.read_file(a);
+    GOOD = data != "" && data == fs.read_file(b);
+    if (!GOOD) { kit.OUT = "${a} and ${b} differ"; }
+}
+process done(String name) { kit.verdict("dist/" + name, GOOD, kit.OUT); }
+
+process make(String what, String command) -> Bool {
+    kit.run_together(command);
+    if (kit.CODE != 0) { kit.bad("dist/" + what, kit.OUT); }
+    return kit.CODE == 0;
+}
+
+process one_file(String folder, String start, String end) -> String {
+    for each (file in kit.files(folder, end)) { if (string.starts_with(file, "${folder}\\${start}")) { return file; } }
+    return "";
+}
+
+// the functions of Windows that an `extern` line in a source names
+process externs(String folder, Ptr[collections.Map[Bool]] all) {
+    for each (name in collections.parts(kit.listed(folder), "\n")) {
+        String path = "${folder}\\${name}";
+        if (string.ends_with(name, "\\")) { externs("${folder}\\${string.replace(name, "\\", "")}", all); continue; }
+        if (!string.ends_with(name, ".asm") && !string.ends_with(name, ".inc")) { continue; }
+        for each (line in collections.parts(kit.text_of(path), "\n")) {
+            line = string.trim(line);
+            if (!string.starts_with(line, "extern ")) { continue; }
+            line = string.substring(line, 7, 2000);
+            if (string.contains(line, ";")) { line = string.substring(line, 0, string.find(line, ";")); }
+            for each (word in collections.parts(string.replace(line, ",", " "), " ")) {
+                Bool capital = string.length(word) > 1 && string.byte_at(word, 0) >= 65 && string.byte_at(word, 0) <= 90;
+                if (capital && string.byte_at(word, 1) >= 97) { (*all).set(word, true); }
+            }
+        }
+    }
+}
+
+// The linker knows every function of Windows that a source here names, and Windows has all
+// that it knows: a program that needs each of them starts.
+process windows_functions(String linker) {
+    collections.Map[Bool] names;
+    String text = kit.text_of("linker\\asmora-link.asmo");
+    Int from = string.find(text, "KERNEL32 = \"") + 12;
+    for each (name in collections.parts(string.substring(text, from, string.find_from(text, "\"", from) - from), " ")) { if (name != "") { names.set(name, true); } }
+    for each (folder in ["compiler", "runtime", "tests"]) { externs(folder, &names); }
+    String source = "bits 64\nglobal go\n";
+    for each (name in names.keys) { source += "extern ${name}\n"; }
+    source += "section .data\n";
+    for each (name in names.keys) { source += "dq ${name}\n"; }
+    kit.put("work\\names.asm", source + "section .text\ngo: sub rsp, 40\nxor ecx, ecx\ncall ExitProcess\n");
+    begin();
+    GOOD = names.len() > 50;
+    does("${kit.nasm()} -f win64 -o work\\names.obj work\\names.asm");
+    does("${linker} /NOLOGO /ENTRY:go work\\names.obj /OUT:work\\names.exe");
+    does("work\\names.exe");
+    done("windows_functions");
+}
+
+// Makes the linker, the language server, the extension and the ZIP file out of this checkout,
+// then starts tests/dist/dist_tests.asmo, which extracts it and uses it without NASM,
+// Microsoft's linker or Git in PATH.
+pub process download() {
+    String work = "work – 世界";
+    kit.folders("work"); kit.folders(work);
+    if (!make("build_linker", ASMORAC + " build linker/asmora-link.asmo")) { return; }
+    kit.copy_file("build\\asmora-link.exe", "build\\self\\asmora-link.exe");
+    if (!build_server()) { kit.bad("dist/build_lsp", kit.OUT); return; }
+    if (!make("vsix", "node tools/package_vscode.js work/x.vsix")) { return; }
+    for each (d in ["a", "b"]) {
+        if (!make("make_dist", "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/make_dist.ps1 -Out work/${d} -Vsix work/x.vsix")) { return; }
+    }
+    String zip = one_file("work\\a", "asmora-", ".zip");
+    begin(); equal(zip, one_file("work\\b", "asmora-", ".zip")); done("same_zip_twice");
+    Int files = 0;
+    begin();
+    for each (line in collections.parts(kit.text_of("work\\a\\SHA256SUMS.txt"), "\n")) {
+        if (string.length(line) < 66) { continue; }
+        String name = string.replace(string.trim(string.substring(line, 64, 300)), "*", "");
+        files++;
+        if (sha256_of("work\\a\\" + name) != string.substring(line, 0, 64)) { GOOD = false; kit.OUT = "wrong sum of ${name}"; }
+    }
+    GOOD = GOOD && files > 0; done("checksums");
+
+    // the linker made by itself, and the compilers linked by it: the same as before
+    String linker = kit.q(sys.current_directory() + "\\work\\a\\Asmora\\tools\\asmora-link.exe");
+    kit.copy_tree("linker", "work\\again\\linker");
+    kit.copy_tree("work\\b\\Asmora", "work\\again\\other");
+    kit.put("work\\again\\build\\self\\asmorac.asmo", compiler.sources_of("selfhost"));
+    kit.go("work\\again");
+    begin();
+    does("..\\a\\Asmora\\bin\\asmorac.exe build linker/asmora-link.asmo");
+    if (GOOD) { kit.copy_file("build\\asmora-link.exe", "one.exe"); kit.copy_file("one.exe", "other\\tools\\asmora-link.exe"); }
+    does("other\\bin\\asmorac.exe build linker/asmora-link.asmo");
+    equal("one.exe", "build\\asmora-link.exe");
+    done("linker_makes_itself");
+    begin();
+    does("..\\a\\Asmora\\bin\\asmorac.exe build build/self/asmorac.asmo");
+    if (GOOD) {
+        kit.copy_file("build\\asmorac.exe", "other\\bin\\asmorac.exe");
+        kit.copy_file("build\\asmorac.exe", "two.exe");
+        kit.copy_file("build\\asmorac.asm", "two.asm");
+    }
+    does("other\\bin\\asmorac.exe build build/self/asmorac.asmo");
+    equal("two.exe", "build\\asmorac.exe"); equal("two.asm", "build\\asmorac.asm");
+    done("compiler_makes_itself");
+    kit.go("..\\..");
+
+    // the compiler written for NASM, with our linker
+    String script = kit.text_of("tools\\build_compiler.sh");
+    Int from = string.find(script, "\nMODULES=\"") + 10;
+    String objects = "";
+    begin();
+    fs.make_directory("work\\seed");
+    for each (m in collections.parts(string.substring(script, from, string.find_from(script, "\"", from) - from), " ")) {
+        does("${kit.nasm()} -f win64 -I compiler/ -w-label-redef-late -o work/seed/${m}.obj compiler/${m}.asm");
+        objects += " work\\seed\\${m}.obj";
+    }
+    does("${linker} /NOLOGO /SUBSYSTEM:CONSOLE /ENTRY:asmora_compiler_entry /NODEFAULTLIB kernel32.lib ${objects} /OUT:work\\b\\Asmora\\bin\\seed.exe");
+    done("link_nasm_compiler");
+    windows_functions(linker);
+    begin(); does(ASMORAC + " run tests/check_runtime.asmo"); done("runtime_functions");
+    begin(); does("work\\b\\Asmora\\bin\\seed.exe --version"); done("nasm_compiler_runs");
+
+    sys.set_env("DIST_ZIP", "${sys.current_directory()}\\${zip}");
+    sys.set_env("DIST_WORK", "${sys.current_directory()}\\${work}");
+    // the folder that the installer of Git puts into PATH; the git.exe in it finds the rest
+    sys.set_env("DIST_GIT", string.replace(kit.git_folder() + "/cmd", "/", "\\"));
+    if (!make("compile", ASMORAC + " build tests/dist/dist_tests.asmo")) { return; }
+    group("dist", "build\\dist_tests.exe");
+}

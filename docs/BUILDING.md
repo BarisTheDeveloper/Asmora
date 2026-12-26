@@ -81,7 +81,7 @@ compile successfully while emitting the warning in `*.expected_warn`.
 
 ```bash
 bash tools/build_linker.sh          # build/self/asmora-link.exe (docs/LINKER.md)
-bash tests/run_dist_tests.sh        # makes a download and uses it without any other tool
+build/suite.exe 1 self-dist         # makes a download and uses it without any other tool
 bash tools/make_release.sh          # the files of a release (docs/RELEASING.md)
 ```
 
@@ -103,7 +103,7 @@ packages from GitHub (`docs/PACKAGES.md`).
 bash tools/bootstrap.sh             # once: build/self/asmorac.exe
 bash tools/build_lsp.sh             # build/self/asmora-lsp.exe
 node tools/package_vscode.js        # build/asmora-language-VERSION.vsix
-bash tests/run_lsp_tests.sh         # their tests (Node.js, no packages)
+build/suite.exe 3 self-lsp          # their tests (Node.js, no packages)
 ```
 
 `asmora fmt` and `asmora lsp` need `asmora-lsp.exe` beside `asmorac.exe`. Build it again after

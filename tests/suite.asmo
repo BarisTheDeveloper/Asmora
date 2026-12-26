@@ -9,16 +9,21 @@
 // With the variable VERBOSE set, the log of a part names every test that passed.
 //
 // The suite is divided into parts, and as many as there are jobs run at the same time, each
-// one a program of its own with a folder of its own under build/par/. This program runs the
-// large sections itself (`part` below):
+// one a program of its own (`part` below) with a folder of its own under build/par/:
 //     fixtures                       every fixture of tests/ with build/asmora.exe
 //     irbackend                      the executable ones in every mode of it
-//     self-exec self-noopt self-stage1   the same with the compiler written in Asmora
-//     self-diag                      its diagnostics, which must be those of asmora.exe
 //     cli                            the command line (tests/suite/cli.asmo)
+//     limits self-limits             generated programs at and past the limits of both compilers
+//     ir                             the typed IR of the seed (tests/suite/compiler.asmo)
+//     self-boot                      the compiler written in Asmora makes itself; before self-...
+//     self-exec self-noopt self-stage1   the executable fixtures with it
+//     self-diag                      its diagnostics, which must be those of asmora.exe
+//     self-checks self-stress        its optimizer and verifier; large and malformed programs
+//     self-build self-packages       projects (projects.asmo) and packages (packages.asmo)
 //     self-held                      builds while another program holds their files
-//     limits self-limits             generated programs at and past the limits of both
-// The other sections are in tests/run_tests.sh, and get a copy of the repository each.
+//     self-lsp self-dist             the editor and the download (products.asmo)
+//     self-random                    random programs, edited and built again (random.asmo)
+//     random-...                     more of them, only when asked for by name (random.asmo)
 //
 // A part ends with the line "passed: N   failed: M". One that does not, or whose exit code
 // says something else, is a failure. Logs: build/par/<part>.log. Ends with 0 only if
@@ -30,6 +35,11 @@
 #use std.collections
 #use "suite/kit.asmo"
 #use "suite/cli.asmo"
+#use "suite/projects.asmo"
+#use "suite/packages.asmo"
+#use "suite/compiler.asmo"
+#use "suite/products.asmo"
+#use "suite/random.asmo"
 
 process __list(String directory) -> String;
 
@@ -375,7 +385,9 @@ process part(String section) -> Int {
     kit.ROOT = string.substring(kit.HERE, 0, string.find_last(kit.HERE, "\\build\\par\\"));
     kit.SEED = kit.ROOT + "\\build\\asmora.exe";
     // beside the sources that they were made of, in the folder of the bootstrap
-    String self = kit.ROOT + "\\build\\par\\self-boot\\build\\self\\";
+    kit.BOOT = kit.ROOT + "\\build\\par\\self-boot";
+    kit.A = kit.BOOT + "\\build\\asmora.exe";
+    String self = kit.BOOT + "\\build\\self\\";
     kit.STAGE1 = self + "stage1.exe";
     kit.STAGE3 = self + "stage3.exe";
     fs.make_directory("build");
@@ -385,6 +397,16 @@ process part(String section) -> Int {
         cli.all();
         if (kit.mine()) { standard_input("cli", kit.SEED, ""); }
     }
+    if (section == "self-build") { projects.all(); }
+    if (section == "self-packages") { packages.all(); }
+    if (section == "ir") { compiler.typed_ir(); }
+    if (section == "self-boot") { compiler.bootstrap(); }
+    if (section == "self-checks") { compiler.checks(); }
+    if (section == "self-lsp") { products.editor(); }
+    if (section == "self-dist") { products.download(); }
+    if (section == "self-random") { random.builds(1, 24, 5); }
+    if (string.starts_with(section, "random-")) { random.wanted(section); }
+    if (section == "self-stress") { compiler.stress(); }
     if (section == "self-held") { cli.self_held(); }
     if (section == "limits") { limits(); }
     if (section == "self-limits") { self_limits(); }
@@ -404,7 +426,7 @@ struct Part {
     String name;                        // with -0, -1, ... when the section is divided
     Int shard;
     Int shards;
-    Bool here;                          // by this program, not by tests/run_tests.sh
+    Bool whole;                         // it works in a copy of the repository
     Bool after_boot;
     sys.App app;
     Int started;
@@ -412,7 +434,7 @@ struct Part {
 
 global collections.List[Part] PARTS;    // in the order in which they start
 
-process add(String section, Int shards, Bool here) {
+process add(String section, Int shards, Bool whole) {
     for (Int k = 0; k < shards; k++) {
         Part p;
         p.section = section;
@@ -420,8 +442,8 @@ process add(String section, Int shards, Bool here) {
         if (shards > 1) { p.name = "${section}-${k}"; }
         p.shard = k;
         p.shards = shards;
-        p.here = here;
-        p.after_boot = string.starts_with(section, "self-") && section != "self-boot";
+        p.whole = whole;
+        p.after_boot = section != "self-boot" && (string.starts_with(section, "self-") || string.starts_with(section, "random-"));
         PARTS.push(p);
     }
 }
@@ -432,69 +454,33 @@ process stop(String why) {
     sys.exit(2);
 }
 
-// The bash of Git: a plain `bash` may be the one of WSL.
-process git_bash() -> String {
-    String path = sys.output("git --exec-path");
-    if (!sys.ok()) { stop("git is not in PATH"); }
-    for (Int i = 0; i < 3; i++) {
-        path = string.replace(path, "\\", "/");
-        path = string.substring(path, 0, string.find_last(path, "/"));
-    }
-    return sys.quote(path + "/bin/bash.exe");
-}
-
 const PAR = "build\\par\\";
-const BASE = "build\\par\\.base";
-
-// a copy of the repository without build\ and .git\, and with the compiler under test
-process make_base(String root) {
-    kit.copy_folder(root, BASE, "/XD ${sys.quote(root + "\\build")} ${sys.quote(root + "\\.git")}");
-    fs.make_directory(BASE + "\\build");
-    kit.copy_file("build\\asmora.exe", BASE + "\\build\\asmora.exe");
-}
-
-process start(Ptr[Part] p, String root, String bash, Int jobs) {
+process start(Ptr[Part] p, String root) {
     String folder = PAR + p.name;
     p.started = sys.ticks();
-    String command;
-    if (p.here) {
-        fs.make_directory(folder);
-        command = "${sys.quote(sys.program_path())} part ${p.section} ${p.shard} ${p.shards}";
-    } else {
-        kit.copy_folder(BASE, folder, "");
+    fs.make_directory(folder);
+    if (p.whole) {                      // without what is made, and with the compiler under test
+        kit.copy_folder(root, folder, "/XD ${sys.quote(root + "\\build")} ${sys.quote(root + "\\.git")}");
+        fs.make_directory(folder + "\\build");
+        kit.copy_file("build\\asmora.exe", folder + "\\build\\asmora.exe");
         if (p.after_boot) {
             fs.make_directory(folder + "\\build\\self");
-            for each (file in ["stage1.exe", "stage3.exe", "asmorac.exe", "asmorac.asmo"]) {
+            for each (file in ["stage3.exe", "asmorac.exe", "asmorac.asmo"]) {
                 kit.copy_file("${PAR}self-boot\\build\\self\\${file}", "${folder}\\build\\self\\${file}");
             }
         }
-        sys.set_env("SECTIONS", p.section);
-        sys.set_env("SHARD", "${p.shard}/${p.shards}");
-        sys.set_env("WORKERS", "1");
-        if (jobs > 4) { jobs = 4; }
-        sys.set_env("JOBS", "${jobs}");
-        command = bash + " tests/run_tests.sh";
     }
     kit.go(folder);
-    p.app = sys.execute_to(command, "${root}\\${PAR}${p.name}.log", "");
+    p.app = sys.execute_to("${sys.quote(sys.program_path())} part ${p.section} ${p.shard} ${p.shards}", "${root}\\${PAR}${p.name}.log", "");
     kit.go(root);
-}
-
-// the number behind `word` in the last line of a log, or -1
-process number_after(String log, String word) -> Int {
-    Int from = string.find_last(log, "\n") + 1;
-    String line = string.substring(log, from, string.length(log));
-    Int at = string.find(line, word);
-    if (!string.starts_with(line, "passed: ") || at < 0) { return -1; }
-    line = string.trim(string.substring(line, at + string.length(word), 100)) + " ";
-    return convert.string_to_int(string.substring(line, 0, string.find(line, " ")), -1);
 }
 
 process finish(Ptr[Part] p) {
     String log = kit.text_of("${PAR}${p.name}.log");
     Int code = sys.exit_code(p.app);
-    Int passed = number_after(log, "passed:");
-    Int failed = number_after(log, "failed:");
+    String totals = string.substring(log, string.find_last(log, "\n") + 1, 200);
+    Int passed = products.number_in(totals, "passed:");
+    Int failed = products.number_in(totals, "failed:");
     for each (line in collections.parts(log, "\n")) {
         if (string.starts_with(line, "FAIL")) { io.println("[${p.name}] ${line}"); }
     }
@@ -508,7 +494,7 @@ process finish(Ptr[Part] p) {
 
 process wanted(String section, Int first_word) -> Bool {
     if (sys.has_env("SKIP_SELF") && string.starts_with(section, "self-")) { return false; }
-    if (sys.argument_count() <= first_word) { return true; }
+    if (sys.argument_count() <= first_word) { return !string.starts_with(section, "random-"); }
     for (Int i = first_word; i < sys.argument_count(); i++) { if (sys.argument(i) == section) { return true; } }
     return false;
 }
@@ -534,24 +520,28 @@ process main() -> Int {
     if (!sys.ok() || newer != "") { stop("build/asmora.exe is older than ${newer}: run tools/build_compiler.sh"); }
 
     // what others wait for and what takes long comes first
-    add("self-boot", 1, false);
-    add("cli", 8, true);
+    add("self-boot", 1, true);
+    add("cli", 8, false);
     add("ir", 1, false);
-    add("limits", 1, true);
-    add("self-packages", 1, false);
-    add("self-dist", 1, false);
+    add("limits", 1, false);
+    add("self-dist", 1, true);
+    add("self-lsp", 3, true);
     add("self-checks", 3, false);
-    add("self-held", 1, true);
+    add("self-held", 1, false);
+    add("self-stress", 4, false);
+    add("self-random", 4, false);
+    add("self-packages", 12, false);
     add("self-build", 8, false);
-    add("self-lsp", 1, false);
-    add("self-stress", 1, false);
-    add("self-limits", 1, true);
-    add("self-diag", 6, true);
-    add("self-exec", 6, true);
-    add("self-noopt", 6, true);
-    add("self-stage1", 6, true);
-    add("irbackend", 18, true);
-    add("fixtures", 12, true);
+    add("self-limits", 1, false);
+    add("self-diag", 6, false);
+    add("self-exec", 6, false);
+    add("self-noopt", 6, false);
+    add("self-stage1", 6, false);
+    add("irbackend", 18, false);
+    add("fixtures", 12, false);
+    // only when they are asked for by name: with other random programs each time
+    for each (section in random.sections()) { add(section, 8, false); }
+    sys.set_env("RANDOM_PLACE", "${sys.ticks() % 1000000}");
     collections.List[Part] waiting;
     Bool boot = false;
     for each (p in PARTS) { if (wanted(p.section, words)) { boot = boot || p.after_boot; } }
@@ -562,8 +552,6 @@ process main() -> Int {
     Int began = sys.ticks();
     sys.shell("if exist build\\par rd /s /q build\\par");
     if (!fs.make_directory("build\\par")) { stop("cannot empty build\\par"); }
-    String bash = "";
-    for each (p in waiting) { if (!p.here && bash == "") { bash = git_bash(); make_base(root); } }
     collections.List[Part] running;
     Bool booted = false;
     while (waiting.len() + running.len() > 0) {
@@ -571,7 +559,7 @@ process main() -> Int {
         while (next < waiting.len() && waiting[next].after_boot && !booted) { next++; }
         if (running.len() < jobs && next < waiting.len()) {
             Part p = waiting.remove(next);
-            start(&p, root, bash, jobs);
+            start(&p, root);
             running.push(p);
             continue;
         }

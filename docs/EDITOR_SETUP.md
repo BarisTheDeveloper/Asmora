@@ -102,6 +102,6 @@ It is plain JavaScript without a build step: open `editors/vscode` in VS Code an
 F5, or start `code --extensionDevelopmentPath=<repository>\editors\vscode`.
 
 ```bash
-bash tests/run_lsp_tests.sh          # server, formatter, extension (with a stand-in for VS Code)
+build/suite.exe 3 self-lsp           # server, formatter, extension (with a stand-in for VS Code)
 node editors/vscode/test/real.js     # the same in the real VS Code; opens a window for some seconds
 ```
