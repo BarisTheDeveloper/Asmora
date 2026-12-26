@@ -64,6 +64,22 @@ false
 false
 false
 false
+true
+[first
+] true
+true
+[first] true
+true
+[first
+second
+] true
+false
+true
+true
+[first
+second
+third
+] true
 5000
 122500
 0

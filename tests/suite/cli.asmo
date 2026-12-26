@@ -880,11 +880,10 @@ process heap_tests() {
 
 // ---------------------------------------------------------------- files in use ---
 
-// `type` can read a file that another program still writes, fs.read_file cannot.
+// Another program still writes that file.
 process wait_for_text(String file, String text) -> Bool {
     for (Int i = 0; i < 300; i++) {
-        kit.run("cmd.exe /d /c type ${q(at(file))}");
-        if (has(text)) { return true; }
+        if (string.contains(fs.read_file(at(file)), text)) { return true; }
         sys.sleep(50);
     }
     return false;
@@ -907,6 +906,14 @@ process held_files(String name, String compiler) {
         must(sys.wait(holder) == 0);
     }
     done(name);
+
+    // a source that another program still writes
+    put("open.asmo", says("open"));
+    fs.File writer = fs.open_append(at("open.asmo"));
+    must(fs.is_open(writer));
+    kit.run_together("${q(compiler)} run open.asmo"); want(0, "open");
+    fs.close(&writer);
+    done(name + "_source_still_open");
 }
 
 // the same with the compiler written in Asmora

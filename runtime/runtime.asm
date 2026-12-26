@@ -1194,7 +1194,7 @@ FUNC asmora_fn___read                        ; (path) -> String
         call    hs_path
         mov     rcx, rax
         mov     edx, 0x80000000         ; GENERIC_READ
-        mov     r8d, 1                  ; share read
+        mov     r8d, 7                  ; also what another program still writes or deletes
         xor     r9d, r9d
         mov     qword [rsp+32], 3       ; OPEN_EXISTING
         mov     qword [rsp+40], 0x80
@@ -3322,12 +3322,13 @@ FUNC asmora_fn___open                        ; (path, 0 read | 1 replace | 2 app
         mov     rcx, [rbp-24]
         call    hs_path
         mov     rcx, rax
-        mov     edx, 0x80000000         ; GENERIC_READ, OPEN_EXISTING, share read
-        mov     r8d, 1
+        mov     edx, 0x80000000         ; GENERIC_READ, OPEN_EXISTING; others may
+        mov     r8d, 3                  ; read and write it, a log for example, not remove it
         mov     eax, 3
         cmp     qword [rbp-16], 0
         je      .go
-        mov     edx, 0x40000000         ; GENERIC_WRITE, CREATE_ALWAYS
+        mov     edx, 0x40000000         ; GENERIC_WRITE, CREATE_ALWAYS; others may read
+        mov     r8d, 1
         mov     eax, 2
         cmp     qword [rbp-16], 1
         je      .go

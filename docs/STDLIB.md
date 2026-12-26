@@ -351,7 +351,7 @@ opened for reading cannot be written and the other way round.
 | Function | |
 |---|---|
 | `ok() -> Bool` | did the last `read_file`, `read` or `read_line` work? |
-| `read_file(String path) -> String` | at most 64 MiB; `""` and `ok()` false when it cannot be read |
+| `read_file(String path) -> String` | at most 64 MiB; `""` and `ok()` false when it cannot be read; of a file that another program still writes, what is there so far |
 | `write_file(String path, String data) -> Bool` | replaces or makes the file |
 | `append_file(String path, String data) -> Bool` |  |
 | `exists(String path) -> Bool` | file or directory |
@@ -359,7 +359,7 @@ opened for reading cannot be written and the other way round.
 | `make_directory(String path) -> Bool` | one level; true when it is there already |
 | `remove_directory(String path) -> Bool` | an empty one |
 | `remove_file(String path) -> Bool` | false when absent, a directory or in use |
-| `open_read(String path) -> File` |  |
+| `open_read(String path) -> File` | also of a file that another program still writes; what comes after `at_end` was true needs a new `open_read` |
 | `open_write(String path) -> File` | empties or makes the file |
 | `open_append(String path) -> File` | writes go to the end; makes the file |
 | `is_open(File f) -> Bool` | did `open_...` work, and is it not closed? |

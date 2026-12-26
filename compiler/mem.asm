@@ -536,7 +536,7 @@ sys_read_file:
         mov     [rbp-8], rcx
         mov     rcx, [rbp-8]
         mov     edx, 0x80000000           ; GENERIC_READ
-        mov     r8d, 1                    ; FILE_SHARE_READ
+        mov     r8d, 7                    ; as __read of the runtime: another program may have it open
         xor     r9d, r9d
         mov     qword [rsp+32], 3         ; OPEN_EXISTING
         mov     qword [rsp+40], 0
@@ -568,7 +568,7 @@ sys_read_file:
         mov     rcx, [rbp-16]
         call    CloseHandle
         mov     rax, [rbp-40]
-        mov     rdx, [rbp-32]
+        mov     edx, [rbp-48]             ; what was read: it may have become shorter
         mov     byte [rax+rdx], 0
         leave
         ret

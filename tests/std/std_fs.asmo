@@ -53,6 +53,19 @@ process main() -> Int {
     none = fs.open_read("");
     io.println(fs.close(&none));
 
+    // while somebody still writes to it
+    f = fs.open_write(name);
+    io.println(fs.write(f, "first\n")); show(fs.read_file(name));
+    g = fs.open_read(name);
+    io.println(fs.is_open(g)); show(fs.read_line(&g));
+    io.println(fs.write(f, "second\n")); show(fs.read_file(name));
+    io.println(fs.remove_file(name));                   // in use
+    fs.close(&f);
+    f = fs.open_append(name);                           // and somebody who reads does not stop a writer
+    io.println(fs.is_open(f)); io.println(fs.write(f, "third\n"));
+    fs.close(&f); fs.close(&g);
+    show(fs.read_file(name));
+
     // longer than one read: 5000 lines, the sum of their lengths
     f = fs.open_write(name);
     for (Int i = 0; i < 5000; i++) { fs.write(f, string.repeat("x", i % 50)); fs.write(f, "\r\n"); }
