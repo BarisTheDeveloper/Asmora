@@ -427,10 +427,13 @@ r build p; t after_kill 0; same after_kill_same p
 fi
 # a running program cannot be replaced, and survives
 if unit; then
-project p; printf 'process __sleep(Int ms);\nprocess main() { __sleep(9000); }\n' > p/src/main.asmo; r build p
-p/build/debug/app.exe & k=$!; sleep 0.3; printf 'process main() { io.println("new"); }\n' > p/src/main.asmo
+# It runs until it is told to stop: a build tries for 5 seconds, longer on a busy computer.
+project p; rm -f rp_runs rp_stop
+printf 'process __sleep(Int ms);\nprocess __exists(String path) -> Bool;\nprocess __write(String path, String data) -> Bool;\nprocess main() {\n    __write("rp_runs", "");\n    for (Int i = 0; i < 6000 && !__exists("rp_stop"); i++) { __sleep(20); }\n}\n' > p/src/main.asmo; r build p
+p/build/debug/app.exe & k=$!
+for i in $(seq 1 600); do [ -e rp_runs ] && break; sleep 0.1; done; printf 'process main() { io.println("new"); }\n' > p/src/main.asmo
 r build p; t running_program 3 "is it running"; exists running_program_kept p/build/debug/app.exe
-wait $k; r build p; t running_program_later 0; is running_program_new "$(p/build/debug/app.exe | tr -d '\r')" new
+touch rp_stop; wait $k; rm -f rp_runs rp_stop; r build p; t running_program_later 0; is running_program_new "$(p/build/debug/app.exe | tr -d '\r')" new
 fi
 # at the same time: one waits for the other
 if unit; then
