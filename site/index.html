@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Asmora programming language</title>
-<meta name="description" content="Asmora is a compiled, statically typed language for Windows. The compiler, its linker and the standard library come as one 1.2 MB ZIP file. Free and open source.">
+<meta name="description" content="Asmora is a compiled, statically typed language for Windows. The compiler, its linker and the standard library come as one 1.3 MB installer. Free and open source.">
 <meta property="og:title" content="Asmora, a compiled language for Windows">
-<meta property="og:description" content="A real program made with it in 3D, one column for every byte. The compiler comes as one 1.2 MB ZIP file and compiles itself.">
+<meta property="og:description" content="A real program made with it in 3D, one column for every byte. The compiler comes as one 1.3 MB installer and compiles itself.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://baristhedeveloper.github.io/Asmora/">
 <meta property="og:image" content="https://baristhedeveloper.github.io/Asmora/banner.png">
@@ -64,12 +64,13 @@ footer{border-top:1px solid var(--line);padding:24px var(--g) 34px;display:flex;
 <body>
 <header class="table">
 <nav aria-label="Main"><strong><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 58 58H43L32 34 21 58H6z" fill="#121416"/><path d="M26 46h12v12H26z" fill="#d81e0c"/></svg>Asmora</strong>
-<a href="#code">Code</a><a href="#zip">The ZIP file</a><a href="https://github.com/BarisTheDeveloper/Asmora/blob/stage3-wip/docs/BEGINNER_GUIDE.md">Beginner guide</a><a href="https://github.com/BarisTheDeveloper/Asmora">GitHub</a></nav>
+<a href="#code">Code</a><a href="#zip">What you get</a><a href="https://github.com/BarisTheDeveloper/Asmora/blob/stage3-wip/docs/BEGINNER_GUIDE.md">Beginner guide</a><a href="https://github.com/BarisTheDeveloper/Asmora">GitHub</a></nav>
 <div class="top">
 <div class="say">
 <h1>hello.exe is 4,608 bytes. The <span class="red" style="white-space:nowrap">red 93</span> are yours.</h1>
 <p>Asmora is a compiled, statically typed language for Windows. This is a real program made with it. Every column is one byte, as tall as its value.</p>
-<p><a class="btn" href="https://github.com/BarisTheDeveloper/Asmora/releases/latest">Download for Windows, 1.2 MB</a></p>
+<p><a class="btn" href="asmora-1.3.0-setup.exe" download>Download for Windows, 1.3 MB</a></p>
+<p style="font-size:16px;color:var(--soft)">Version 1.3.0, one installer. <a href="#zip">What is in it</a></p>
 </div>
 <div id="model"><canvas id="gl" tabindex="0" role="img" aria-label="3D model of hello.exe with one column for each of its 4,608 bytes. The 93 bytes of the program itself are red. Arrow keys turn it."></canvas>
 <div class="tag" id="l1"><span>main(), 71 bytes</span></div><div class="tag" id="l2"><span>“Hello, world!”, 22 bytes</span></div></div>
@@ -143,34 +144,36 @@ Wed
 <section><h2>Who compiles the compiler?</h2>
 <p>There are two. The first is written in NASM assembly, with no C anywhere: about 42,000 lines with its runtime. It exists so that it can compile the second one, about 16,000 lines of Asmora. From then on the second compiles itself.</p>
 <p>If that works, the compiler in the download and the one it builds from its own source must be the same file. They are:</p>
-<pre class="sum">bin\asmorac.exe               399e28ccd4ece906c00342f70f6b13beeba6edf1857cd6ed2b2ba774d818475a
-asmorac.exe, built by it      399e28ccd4ece906c00342f70f6b13beeba6edf1857cd6ed2b2ba774d818475a</pre>
-<p>Every release has to pass this check, and its tests, before it goes out. For 1.2.0 those were 9,028.</p></section>
+<pre class="sum">bin\asmorac.exe               0850991d2ebe3e35cca323b209d8629725c2ae09873cc209e1e5ac3744b46ebb
+asmorac.exe, built by it      0850991d2ebe3e35cca323b209d8629725c2ae09873cc209e1e5ac3744b46ebb</pre>
+<p>Every release has to pass this check, and its tests, before it goes out. For 1.3.0 those were 9,141.</p></section>
 
-<section id="zip"><h2>What is in the ZIP file</h2>
-<p>1.2 MB to download, 3.7 MB on disk. There is nothing else to install, not even Visual Studio.</p>
+<section id="zip"><h2>What the installer puts on your computer</h2>
+<p>1.3 MB to download, 3.7 MB on disk. There is nothing else to install, not even Visual Studio.</p>
 <table class="list"><tbody>
 <tr><td class="mono">bin\asmora.exe</td><td>153,600</td><td>What you type. This is the compiler written in assembly.</td></tr>
 <tr><td class="mono">bin\asmorac.exe</td><td>701,440</td><td>The compiler written in Asmora. It does projects, tests, and packages from GitHub.</td></tr>
-<tr><td class="mono">bin\asmora-lsp.exe</td><td>520,192</td><td>Tells your editor about errors, names and types while you type. Also <code>asmora fmt</code>.</td></tr>
+<tr><td class="mono">bin\asmora-lsp.exe</td><td>527,360</td><td>Tells your editor what fits while you type, what is wrong, and what things are. Also <code>asmora fmt</code>.</td></tr>
 <tr><td class="mono">tools\asmora-link.exe</td><td>62,464</td><td>The linker, written in Asmora. It wrote the .exe at the top of this page.</td></tr>
 <tr><td class="mono">tools\nasm\</td><td>1,984,375</td><td>NASM, the assembler. The one program in here that other people made.</td></tr>
 <tr><td class="mono">std\</td><td>63,328</td><td>The standard library, as source you can read: text, files, maths, lists, maps, other programs.</td></tr>
 <tr><td class="mono">runtime\runtime.obj</td><td>55,987</td><td>What programs need while they run. Each gets only the parts that it uses.</td></tr>
 <tr><td class="mono">examples\</td><td>28,516</td><td>30 small programs: 15 in learning order, 15 by subject.</td></tr>
-<tr><td class="mono">editors\</td><td>18,541</td><td>The extension for VS Code.</td></tr>
-<tr><td class="mono">docs\</td><td>87,667</td><td>The beginner guide, installation, the library, packages.</td></tr>
+<tr><td class="mono">editors\</td><td>28,167</td><td>The extension for VS Code: suggestions, errors, a Run button.</td></tr>
+<tr><td class="mono">uninstall.exe</td><td>71,168</td><td>Takes all of it out again.</td></tr>
+<tr><td class="mono">docs\</td><td>90,153</td><td>The beginner guide, installation, the library, packages.</td></tr>
 </tbody></table></section>
 
 <section class="last"><div class="two" style="margin-top:0"><div><h2 style="margin-bottom:16px">Try it</h2>
-<p>Extract the ZIP file and double-click <code>install.cmd</code>. It needs no administrator rights. Then, in a new terminal:</p>
+<p>Start the installer. It puts Asmora into Program Files and <code>PATH</code>, so Windows asks for permission once; “Only for me” works without. If you have VS Code, it gets the extension. Then, in a new terminal:</p>
 <pre style="margin-bottom:24px">asmora new hello
 asmora run hello</pre>
-<p><a class="btn" href="https://github.com/BarisTheDeveloper/Asmora/releases/latest">Download for Windows, 1.2 MB</a></p></div>
+<p><a class="btn" href="asmora-1.3.0-setup.exe" download>Download for Windows, 1.3 MB</a></p>
+<p style="font-size:16px;color:var(--soft)">Older versions are on <a href="https://github.com/BarisTheDeveloper/Asmora/releases">GitHub</a>, as ZIP files.</p></div>
 <div><h2 style="margin-bottom:16px">What it can't do</h2>
 <ul class="not"><li>Run on Mac, Linux or ARM. It is for 64-bit Windows 10 and 11.</li>
 <li>Classes, exceptions, async and threads are not in the language.</li>
-<li>The programs are not signed, so Windows may warn you about the download. Checksums are on the release page.</li>
+<li>The programs are not signed, so Windows may warn you about the download. The SHA-256 of the installer is <code style="overflow-wrap:anywhere">4c0f415a537fb6217cc150b4279234c1d76dce13ed7122ea521f4e84c86beab6</code>.</li>
 <li>It is new, and you may be the first to do something with it. If it breaks, <a href="https://github.com/BarisTheDeveloper/Asmora/issues">open an issue</a>.</li></ul></div></div></section>
 </main>
 <footer><span>Asmora by BarisTheDeveloper. It was called Astra until 1.0.0.</span><a href="https://github.com/BarisTheDeveloper/Asmora">Source code</a><a href="https://github.com/BarisTheDeveloper/Asmora/blob/stage3-wip/docs/LANGUAGE_SPEC.md">Language specification</a><a href="https://github.com/BarisTheDeveloper/Asmora/blob/stage3-wip/docs/STDLIB.md">Standard library</a><a href="https://github.com/BarisTheDeveloper/Asmora/blob/stage3-wip/LICENSE">Apache 2.0 with LLVM Exceptions</a></footer>
