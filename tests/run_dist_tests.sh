@@ -30,6 +30,14 @@ for m in $(sed -n 's/^MODULES="\(.*\)".*/\1/p' tools/build_compiler.sh); do
   tools/nasm/nasm.exe -f win64 -I compiler/ -w-label-redef-late -o "$W/seed/$m.obj" "compiler/$m.asm" || fail "assembling $m"
 done
 check link_nasm_compiler env MSYS2_ARG_CONV_EXCL='*' "$L" /NOLOGO /SUBSYSTEM:CONSOLE /ENTRY:astra_compiler_entry /NODEFAULTLIB kernel32.lib "$W"/seed/*.obj /OUT:"$W/b/Astra/bin/seed.exe"
+# the linker knows every function of Windows that a source here names, and Windows has all it knows
+{ sed -n 's/.*KERNEL32 = "\(.*\)".*/\1/p' linker/astra-link.ast | tr ' ' '\n'
+  grep -rhE '^ *extern ' compiler runtime tests --include=*.asm --include=*.inc | sed 's/;.*//; s/^ *extern//' | tr ', ' '\n\n' | grep -E '^[A-Z][a-z]'
+} | tr -d '\r' | grep . | sort -u > "$W/names"
+{ echo "bits 64"; echo "global go"; sed 's/^/extern /' "$W/names"; echo "section .data"; sed 's/^/dq /' "$W/names"
+  echo "section .text"; echo "go: sub rsp, 40"; echo "xor ecx, ecx"; echo "call ExitProcess"; } > "$W/names.asm"
+tools/nasm/nasm.exe -f win64 -o "$W/names.obj" "$W/names.asm" || fail "assembling names"
+check windows_functions bash -c "[ \$(wc -l < '$W/names') -gt 50 ] && MSYS2_ARG_CONV_EXCL='*' '$L' /NOLOGO /ENTRY:go '$W/names.obj' /OUT:'$W/names.exe' && '$W/names.exe'"
 check nasm_compiler_runs "$W/b/Astra/bin/seed.exe" --version
 export DIST_ZIP DIST_WORK DIST_GIT
 DIST_ZIP=$(cygpath -w "$(ls "$PWD/$W"/a/astra-*.zip)"); DIST_WORK=$(cygpath -w "$PWD/$W/work"); 
