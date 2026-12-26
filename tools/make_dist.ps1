@@ -56,7 +56,7 @@ Add-File 'THIRD_PARTY_NOTICES.md' 'THIRD_PARTY_NOTICES.md'
 $licence = 'undecided'
 if ([IO.File]::Exists((At 'LICENSE'))) { Add-File 'LICENSE' 'LICENSE'; $licence = 'LICENSE' }
 Add-Folder 'std' 'std' '\.ast$'
-Add-Folder 'examples' 'examples' '\.(ast|toml|md|txt)$'
+Add-Folder 'examples' 'examples' '\.(ast|toml|md|txt|expected)$'
 foreach ($n in 'INSTALLATION', 'BEGINNER_GUIDE', 'LANGUAGE_SPEC', 'STDLIB', 'PACKAGES', 'EDITOR_SETUP', 'LICENSING') { Add-File "docs/$n.md" "docs/$n.md" }
 if ($Vsix) { Add-File $Vsix "editors/astra-language-$version.vsix" }
 

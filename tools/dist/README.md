@@ -16,7 +16,7 @@ astra run hello
 |---|---|
 | `docs\BEGINNER_GUIDE.md` | the first steps |
 | `docs\INSTALLATION.md` | installing, updating, removing, problems |
-| `examples\beginner\` | fifteen small programs, explained |
+| `examples\beginner\` | small programs, in an order for learning |
 | `docs\LANGUAGE_SPEC.md`, `docs\STDLIB.md` | the language and its library |
 | `docs\PACKAGES.md` | packages from GitHub |
 | `docs\EDITOR_SETUP.md` | VS Code, with the extension in `editors\` |

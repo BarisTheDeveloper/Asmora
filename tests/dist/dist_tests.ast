@@ -90,6 +90,20 @@ process first_steps(String root) {
     expect("check_file", 0, "ok: main.ast");
 }
 
+// the fifteen that a beginner reads first; tests/check_examples.ast has every mode of them
+process first_examples(String root) {
+    String from = root + "\\examples\\beginner\\";
+    String[15] names = ["01_hello", "02_variables", "03_numbers", "04_text", "05_input", "06_decisions", "07_loops", "08_functions",
+        "09_arrays", "10_lists", "11_maps", "12_structs", "13_enums", "14_files", "15_modules"];
+    for each (name in names) {
+        String want = plain(fs.read_file(from + name + ".expected"));
+        astra("run " + q(from + name + ".ast"));
+        verdict("first_" + name, want != "" && R.code == 0 && string.ends_with(plain(R.out), ")\n" + want));
+        astrac("run " + q(from + name + ".ast"));
+        verdict("first_" + name + "_astrac", R.code == 0 && plain(R.out) == want);
+    }
+}
+
 process examples(String root) {
     String from = root + "\\examples\\beginner\\topics\\";
     String[13] names = ["01_hello", "02_variables", "03_arithmetic", "04_conditions", "05_loops", "06_functions", "07_structs",
@@ -432,6 +446,10 @@ process main() -> Int {
     BIN = root + "\\bin";
     astra("run hello");
     verdict("moved", R.code == 0 && plain(R.out) == "Hello, Astra!\n");
+    fs.make_directory("first");
+    go("first");
+    first_examples(root);
+    go("..");
     fs.make_directory("ex");
     go("ex");
     examples(root);

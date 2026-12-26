@@ -230,7 +230,7 @@ the extension have to agree with it, or no download is made. `PATH` is never sea
 | `tools/make_dist.ps1` | folder, manifest, ZIP file, checksums out of a built checkout |
 | `tools/make_release.sh` | all of it from a clean clone, with the comparisons (`docs/RELEASING.md`) |
 | `tools/dist/` | installer, uninstaller, `toolchain.conf` and `README.md` of the download |
-| `examples/beginner/` | fifteen programs with what they print |
+| `examples/beginner/` | fifteen programs in an order for learning, checked by `tests/check_examples.ast`; `topics/` has fifteen more by subject, checked by the download tests |
 | `tests/dist/dist_tests.ast`, `tests/run_dist_tests.sh` | uses a download with only Windows in `PATH`; section `self-dist` of the suite |
 
 ### Found on the way

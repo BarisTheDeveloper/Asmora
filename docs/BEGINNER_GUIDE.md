@@ -1,61 +1,58 @@
-# Astra for beginners
+# Your first steps with Astra
 
-From nothing to a program of your own. You need no other language first.
+For people who have never written Astra, or anything else.
 
-## Install
+## Get it
 
-`INSTALLATION.md` has all of it. In short: extract the ZIP file, double-click `install.cmd`,
-open a new terminal (the Windows key, then type `terminal`) and check:
+You have a file `astra-0.15.0-windows-x64.zip`. Everything is in it.
+
+1. Right-click it, *Extract All*.
+2. In the folder `Astra` that this makes, double-click `install.cmd`. It installs for you
+   only and needs no administrator.
+3. Open a **new** terminal: the Windows key, type `terminal`, Enter. Then check:
 
 ```powershell
 astra --version
 ```
 
-## The first project
+It answers `astra 0.15.0` and some more. If it does not, or if you do not want to install
+anything: `INSTALLATION.md`.
 
-```powershell
-astra new hello
-```
-```powershell
-astra run hello
-```
+## The first program
 
-The first line makes a folder:
-
-```
-hello\astra.toml        name and settings of the project
-hello\src\main.ast      the program
-hello\src\greeting.ast  a second file that it uses
-```
-
-The second compiles it and starts it: `Hello, Astra!`
-
-Open `src\main.ast` in an editor (Notepad will do; VS Code is better, `EDITOR_SETUP.md`). To
-begin with, one file is enough; replace what is in it by this:
+A program is a text file whose name ends in `.ast`. Make a file `first.ast` with an editor
+(Notepad will do; VS Code is better, `EDITOR_SETUP.md`) and write into it:
 
 ```astra
-#use std.io
-
+// Every program starts in `main`.
 process main() {
-    io.println("Hello, Astra!");
+    io.println("Hello, world!");
 }
 ```
 
-* `#use std.io` gets the part of the standard library that reads and writes.
-* `process main()` is where every program starts. `process` is Astra's word for a function.
-* `io.println(...)` prints a line. A statement ends with `;`.
-
-Change the text, save, and `astra run hello` again. To get the program itself, for others or to
-double-click:
+Run it, in the folder where the file is (`cd` and the path of the folder goes there):
 
 ```powershell
-astra build hello --release
+astra run first.ast
 ```
 
-It is `hello\build\release\hello.exe` and needs nothing else, not even Astra.
+```
+built build\first.exe (ir backend)
+Hello, world!
+```
 
-A small program does not need a project. A file `test.ast` is started with
-`astra run test.ast`.
+The first line is from Astra: it has made a real Windows program, `build\first.exe`, which
+runs without Astra, on other computers, too. The second is from your program. Change the text
+between the quotes, save, and run it again.
+
+What you see there:
+
+* `process main()` is where every program starts. A `process` is a function: a piece of
+  program with a name.
+* `{` and `}` stand around what belongs to it.
+* `io.println(...)` writes a line. `io.print(...)` writes without ending the line.
+* `;` ends every statement.
+* `//` starts a remark for people. Astra does not read it.
 
 ## A bit more
 
@@ -64,7 +61,7 @@ A small program does not need a project. A file `test.ast` is started with
 
 process main() {
     io.print("Your name: ");
-    String name = io.read_line();
+    String name = std.io.read_line();
     if (name == "") { name = "stranger"; }
     for (Int i = 1; i <= 3; i++) {
         io.println("${i}. Hello, ${name}!");
@@ -72,70 +69,116 @@ process main() {
 }
 ```
 
-The folder `examples\beginner` has fifteen programs, one for each subject, in an order for
-reading: variables, calculating, `if`, loops, functions, structs, text, lists, pointers,
-errors, several files, the library, packages. Start one with
+`#use` gets a part of the standard library, here the one that also reads. Every function of it
+is in `STDLIB.md`.
 
-```powershell
-astra run examples\beginner\02_variables.ast
-```
+## The examples, in order
 
-then change it and see what happens.
+They are in the folder `examples\beginner` of Astra. Each one is short, shows one thing, and can
+be run and changed. Copy the folder to a place of your own first.
 
-## The standard library
+| File | What it shows |
+|---|---|
+| `01_hello.ast` | writing a line |
+| `02_variables.ast` | `Int`, `Float`, `Bool`, `String`, `let`, `const` |
+| `03_numbers.ast` | calculating, `std.math`, rounding |
+| `04_text.ast` | `"Hello ${name}"`, joining and searching text |
+| `05_input.ast` | asking the person at the keyboard |
+| `06_decisions.ast` | `if`, `else`, `&&`, `\|\|`, `!`, `switch` |
+| `07_loops.ast` | `for`, `while`, `for each`, `break`, `continue` |
+| `08_functions.ast` | functions of your own |
+| `09_arrays.ast` | a fixed number of values |
+| `10_lists.ast` | a list that grows |
+| `11_maps.ast` | finding a value by a name, counting words |
+| `12_structs.ast` | values that belong together, and methods |
+| `13_enums.ast` | a few values with names |
+| `14_files.ast` | writing and reading a file |
+| `15_modules.ast` | a program of two files (with `shapes.ast`) |
 
-```astra
-#use std.math
-#use std.string
-```
+What each of them writes is beside it, in the file that ends in `.expected`. For
+`05_input.ast` that is what happens when nobody answers.
 
-and then `math.max(3, 8)`, `string.to_upper("astra")`. Every function is in `STDLIB.md`.
+Then go on in `examples\beginner\topics`. It has a longer program for each subject, and those
+that are not above: `10_pointers.ast`, `11_errors.ast` (what to do when something fails),
+`14_local_package` and `15_github_package`.
 
-## A package from GitHub
+## When something is wrong
 
-Somebody else's code, for which you need [Git](https://git-scm.com):
-
-```powershell
-astra add OWNER/REPOSITORY
-```
-
-in the folder of your project; then `#use NAME` in the source. `PACKAGES.md` has the rest, and
-`examples\beginner\15_github_package` shows how to make one.
-
-## When the compiler complains
-
-It says what is wrong, where, and with a number:
+**Before the program runs**, Astra checks it and says where the mistake is:
 
 ```
 error[E0101]: type mismatch
-  --> src/main.ast:4:15
+  --> oops.ast:2:15
    |
- 4 |     Int age = "fifteen";
+ 2 |     Int age = "fifteen";
    |               ^^^^^^^^^  expected Int, found String
 ```
 
-Line 4, place 15: a text where a whole number belongs. Some
-tips:
+`oops.ast:2:15` is the file, the line and the column. The `^` point at the place, and behind
+them is what is wrong: an `Int` was wanted and a text stands there. Start with the first
+error; the ones below it can be consequences. A warning does not stop you, but it is
+usually right.
 
-* Begin with the **first** error. The others are often only a result of it.
-* `undefined variable`: a typing mistake, or it was declared in another block `{ }`.
-* `syntax error` at the start of a line: often the `;` of the line before is missing.
-* A warning does not stop you, but it is usually right.
-
-And when the program stops while it runs:
+**While it runs**, a mistake that nobody could see before stops the program with a message,
+for example the sixth value of an array that has three:
 
 ```
 astra: index out of bounds
 ```
 
-There is no element with that number: the first one has 0, so the last of four has 3. Others are
-a division by 0, a number that became too large, and the use of a pointer that is `null`.
+The others are `division by zero`, `integer overflow` (a number too large for an `Int`),
+`null pointer dereference` and `use after delete`.
 
-## Where to go on
+Mistakes that everyone makes at first:
 
-| | |
+| Written | Meant |
 |---|---|
-| `LANGUAGE_SPEC.md` | the whole language, exact |
-| `STDLIB.md` | the library |
-| `PACKAGES.md` | packages |
-| `EDITOR_SETUP.md` | VS Code: errors while you type, completion |
+| `io.println("Hi")` | `io.println("Hi");` with a `;`. Astra notices it at the next word, so it may point at the line below |
+| `if (x = 5)` | `if (x == 5)`: one `=` stores, two compare |
+| `xs[3]` for the last of 3 values | `xs[2]`: positions start at 0 |
+| `7 / 2` for 3.5 | `7 / 2.0`: two `Int`s give an `Int`, here 3 |
+| a name that is `undefined` | a typing mistake, or it was declared in another block `{ }` |
+
+## A project of your own
+
+When a program becomes larger, let Astra make a folder for it:
+
+```powershell
+astra new game
+```
+```powershell
+astra run game
+```
+
+```
+game\astra.toml        name and settings of the project
+game\src\main.ast      the program
+game\src\greeting.ast  a second file that it uses
+```
+
+To give the finished program to others:
+
+```powershell
+astra build game --release
+```
+
+It is `game\build\release\game.exe` and needs nothing else, not even Astra.
+
+## A package from GitHub
+
+Somebody else's code, for which you need [Git](https://git-scm.com). In the folder of your
+project:
+
+```powershell
+astra add OWNER/REPOSITORY
+```
+
+then `#use NAME` in the source. `PACKAGES.md` has the rest, and
+`examples\beginner\topics\15_github_package` shows how to make one.
+
+## Further
+
+* `EDITOR_SETUP.md`: errors while you type, in VS Code
+* `STDLIB.md`: everything that is there already
+* `LANGUAGE_SPEC.md`: the exact rules
+* `PACKAGES.md`: using what others have written
