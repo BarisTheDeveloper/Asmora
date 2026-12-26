@@ -7,5 +7,5 @@ error[E0100]: syntax error
   --> tests/diagnostics/use_word_exact.asmo:2:33
    |
  2 | process main() { io.println(1); }
-   |                                 ^ expected a function name
+   |                                 ^ expected a declaration, such as process or struct
 error: could not compile 'tests/diagnostics/use_word_exact.asmo' due to 2 previous errors

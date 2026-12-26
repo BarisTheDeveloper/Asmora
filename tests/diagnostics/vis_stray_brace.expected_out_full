@@ -2,5 +2,5 @@ error[E0100]: syntax error
   --> tests/diagnostics/vis_stray_brace.asmo:1:5
    |
  1 | pub }
-   |     ^ expected a function name
+   |     ^ expected a declaration, such as process or struct
 error: could not compile 'tests/diagnostics/vis_stray_brace.asmo' due to 1 previous error

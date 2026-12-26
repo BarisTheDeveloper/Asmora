@@ -1,0 +1,31 @@
+error[E0102]: undefined variable
+  --> tests/diagnostics/habit_this_alone.asmo:3:32
+   |
+ 3 |     process set(self, Int v) { this.value = v; }
+   |                                ^^^^ not found in this scope: in a method it is called self
+error[E0103]: undefined function
+  --> tests/diagnostics/habit_this_alone.asmo:4:27
+   |
+ 4 |     process again(self) { this.set(1); }
+   |                           ^^^^ not found in this scope: in a method it is called self
+error[E0102]: undefined variable
+  --> tests/diagnostics/habit_this_alone.asmo:5:47
+   |
+ 5 |     process where(self) -> Ptr[Int] { return &this.value; }
+   |                                               ^^^^ not found in this scope: in a method it is called self
+error[E0102]: undefined variable
+  --> tests/diagnostics/habit_this_alone.asmo:6:26
+   |
+ 6 |     process more(self) { this++; }
+   |                          ^^^^ not found in this scope: in a method it is called self
+error[E0102]: undefined variable
+  --> tests/diagnostics/habit_this_alone.asmo:8:87
+   |
+ 8 | process main() { Seed s; s.set(1); s.again(); s.more(); io.println(s.where() == null, thin, those); }
+   |                                                                                       ^^^^ not found in this scope
+error[E0102]: undefined variable
+  --> tests/diagnostics/habit_this_alone.asmo:8:93
+   |
+ 8 | process main() { Seed s; s.set(1); s.again(); s.more(); io.println(s.where() == null, thin, those); }
+   |                                                                                             ^^^^^ not found in this scope
+error: could not compile 'tests/diagnostics/habit_this_alone.asmo' due to 6 previous errors

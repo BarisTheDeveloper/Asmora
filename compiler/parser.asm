@@ -64,13 +64,13 @@ t_empty_struct: db "a struct needs at least one field", 0
 t_expected_rbrace: db "expected '}'", 0
 t_expected_arrow: db "expected '->' and a return type", 0
 t_expected_name: db "expected a function name", 0
+t_expected_decl: db "expected a declaration, such as process or struct", 0
 t_two_vis: db "a declaration takes only one visibility modifier", 0
 t_vis_use: db "only a function, struct or global can have a visibility modifier", 0
 t_expected_cond: db "expected a condition expression", 0
 t_expected_param: db "expected a parameter list", 0
 t_assign_target: db "left side of assignment is not assignable", 0
-t_unimpl_class: db "classes are not implemented yet (planned: stage 4)", 0
-t_unimpl_struct: db "structs are not implemented yet (planned: stage 4)", 0
+t_unimpl_class: db "there are no classes: a struct can have methods too", 0
 t_empty_enum: db "an enum needs at least one value", 0
 t_expected_int: db "expected an integer", 0
 t_enum_end: db "expected ',' or '}'", 0
@@ -82,16 +82,14 @@ t_inside_fn:    db "a function, struct or enum cannot stand inside a function; i
 t_no_if:        db "there is no 'if' in front of this 'else'", 0
 t_no_switch:    db "a case can only stand in a switch", 0
 t_two_defaults: db "a switch has only one default", 0
-t_unimpl_generic: db "generic parameters are not implemented yet (planned: stage 3)", 0
-t_unimpl_ns: db "namespaces are not implemented yet (planned: stage 5)", 0
-t_unimpl_module: db "module blocks are not implemented yet (planned: stage 5)", 0
-t_unimpl_macro: db "macros are not implemented yet (planned: stage 5)", 0
-t_unimpl_unsafe: db "unsafe and asm are not implemented yet", 0
-t_unimpl_generic_t: db "generic types (List?Int) are not implemented yet (planned: stage 3)", 0
-t_unimpl_async: db "async functions are not implemented yet (planned: stage 6)", 0
-t_unimpl_types: db "function type declarations are not implemented yet", 0
-t_unimpl_operator: db "operator overloading is not implemented yet (planned: stage 5)", 0
-t_unimpl_module_use: db "this module is not available in this build", 0
+t_unimpl_generic: db "types are written in brackets behind the name: process f[T](T x)", 0
+t_unimpl_ns: db "there are no namespaces: every file is a module of its own", 0
+t_unimpl_module: db "there are no module blocks: every file is a module of its own", 0
+t_unimpl_macro: db "there are no macros", 0
+t_unimpl_unsafe: db "there are no unsafe and asm blocks", 0
+t_unimpl_async: db "there are no async functions", 0
+t_unimpl_types: db "there are no declarations of function types", 0
+t_unimpl_operator: db "a program cannot define operators", 0
 
 global ps_names
 global ps_name_id
@@ -1228,7 +1226,7 @@ parse_decl:
         ; anything else at top level. ps_sync stops in front of a '}': step over
         ; it here, as the caller only does so when no modifier was consumed
         mov     ecx, E_SYNTAX
-        lea     rdx, [rel t_expected_name]
+        lea     rdx, [rel t_expected_decl]
         call    ps_err
         mov     rax, [ps_i]
         mov     [rbp-32], rax

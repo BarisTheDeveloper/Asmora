@@ -1,0 +1,9 @@
+class Seed {
+    pub field value: Int;
+    pub process init(Int val) { this.value = val; }
+}
+namespace a { }
+macro b { }
+async process c() { }
+function d() { }
+process main() { }

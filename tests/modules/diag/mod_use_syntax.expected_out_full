@@ -2,7 +2,7 @@ error[E0100]: syntax error
   --> tests/modules/diag/mod_use_syntax.asmo:1:12
    |
  1 | #use std.io.print
-   |            ^ expected a function name
+   |            ^ expected a declaration, such as process or struct
 error[E0100]: syntax error
   --> tests/modules/diag/mod_use_syntax.asmo:3:5
    |

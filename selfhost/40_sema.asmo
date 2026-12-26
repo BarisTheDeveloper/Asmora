@@ -106,7 +106,7 @@ process frame_add(Int bytes, Int at) {
 // a type that parsed but cannot be used, reported at the declared name
 process bad_type(Int t, Int n) -> Bool {
     if (t == TY_UNK) { err_node(111, n, "unknown type name"); return true; }
-    if (t == TY_ANY) { err_node(300, n, "AnyType needs runtime type info (planned: stage 3)"); return true; }
+    if (t == TY_ANY) { err_node(300, n, "AnyType cannot be used yet"); return true; }
     if (t == TY_VOIDARR) { err_node(121, n, "Void is not a value type"); return true; }
     if (t == TY_BADPTR) { err_node(121, n, "a pointer cannot point to Void or AnyType"); return true; }
     if (ty_layout(t) > MAX_TYPE_BYTES) { err_node(203, n, "a type cannot be larger than 16 MiB"); return true; }
@@ -223,7 +223,7 @@ process check_method(Int n) -> Int {
         if (is_enum(STRUCTS[s].ty)) { err_tok(103, tok, "only a struct has methods"); return TY_ERR; }
     } else {
         if (nk(recv) == N_VAR && NAME_LC[na(recv)] == 0 && NAME_GL[na(recv)] == 0) {
-            if (na(recv) != BAD_NAME || NMODS == 1) { err_node(103, recv, "not found in this scope"); }
+            if (na(recv) != BAD_NAME || NMODS == 1) { err_node(103, recv, not_found(recv)); }
             return TY_ERR;
         }
         CALL_DEPTH += 1;
@@ -719,6 +719,13 @@ process enum_value(Int n) -> Int {
     return FIELDS[f].ty;
 }
 
+// the label for a variable that is not there
+process not_found(Int n) -> String {
+    Int t = ntk(n);
+    if (tk_kind(t) == T_IDENT && NAMES[tk_val(t)] == "this") { return "not found in this scope: in a method it is called self"; }
+    return "not found in this scope";
+}
+
 process check_expr(Int n) -> Int {
     Int t = check_expr_in(n);
     set_ty(n, t);
@@ -754,7 +761,7 @@ process check_expr_in(Int n) -> Int {
             return GLOBALS[g].ty;
         }
         if (name == BAD_NAME && NMODS > 1) { return TY_ERR; }
-        err_node(102, n, "not found in this scope");
+        err_node(102, n, not_found(n));
         return TY_ERR;
     }
     if (k == N_CALL) { return check_call(n); }
@@ -1621,7 +1628,7 @@ process check_struct(Int d) {
         if (t == TY_UNK) { err_tok(111, tok, unknown_text(FUNK[f])); }
         else if (!cycle && ty_layout(t) > MAX_TYPE_BYTES) { err_tok(203, tok, "a type cannot be larger than 16 MiB"); }
         if (t == TY_VOID || t == TY_VOIDARR) { err_tok(121, tok, "Void is not a value type"); }
-        if (t == TY_ANY) { err_tok(300, tok, "AnyType needs runtime type info (planned: stage 3)"); }
+        if (t == TY_ANY) { err_tok(300, tok, "AnyType cannot be used yet"); }
         if (t == TY_BADPTR) { err_tok(121, tok, "a pointer cannot point to Void or AnyType"); }
         check_exposed(t, SD_VIS[d], loc(tk_line(tok), tk_col(tok), tk_len(tok)));
     }

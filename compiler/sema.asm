@@ -233,13 +233,13 @@ tx_unknown_pre: db "unknown type name '", 0
 tx_quote:       db "'", 0
 
 t_undef: db "not found in this scope", 0
+t_undef_this: db "not found in this scope: in a method it is called self", 0
 t_unused:       db "prefix the name with '_' if it is intentional", 0
 t_noreturn:     db "a path reaches the end without a return and gives back zero", 0
 t_toomany: db "a function has at most 16 parameters", 0
-t_anytype: db "AnyType needs runtime type info (planned: stage 3)", 0
+t_anytype: db "AnyType cannot be used yet", 0
 t_assign_const: db "constants cannot be reassigned", 0
 t_redecl: db "a variable with this name already exists in this scope", 0
-t_member: db "field and method access needs classes/structs (planned: stage 4)", 0
 t_argcount: db "argument count does not match the declaration", 0
 t_call_deep:  db "calls are nested more than 64 deep", 0
 t_ret: db "returned value does not match the declared return type", 0
@@ -870,6 +870,28 @@ tail_str:
         mov     rcx, [rbp-8]
         call    diag_set_tail
         leave
+        ret
+
+; ---------------------------------------------------------------------------
+; undef_label(rcx = name, rdx = length) -> rcx = the label for a variable that is not
+;   there; changes nothing else
+; ---------------------------------------------------------------------------
+undef_label:
+        cmp     rdx, 4
+        jb      .plain
+        cmp     rdx, 5
+        ja      .plain
+        cmp     dword [rcx], 'this'
+        jne     .plain
+        cmp     rdx, 4
+        je      .this
+        cmp     byte [rcx+4], '@'         ; as set_name in module.asm leaves it
+        jne     .plain
+.this:
+        lea     rcx, [rel t_undef_this]
+        ret
+.plain:
+        lea     rcx, [rel t_undef]
         ret
 
 ; ---------------------------------------------------------------------------
@@ -5588,7 +5610,9 @@ check_expr:
         test    eax, eax
         mov     eax, TY_ERROR
         jnz     .fin
-        lea     rcx, [rel t_undef]
+        mov     rcx, [rbp-40]
+        mov     rdx, [rbp-48]
+        call    undef_label
         call    tail_str
         mov     rcx, r12
         mov     edx, E_UNDEF_VAR
@@ -6863,7 +6887,9 @@ sm_method:
         call    mod_bad_name              ; already reported
         test    eax, eax
         jnz     .no
-        lea     rcx, [rel t_undef]
+        mov     rcx, [rbp-48]
+        mov     rdx, [rbp-56]
+        call    undef_label
         mov     rdx, r13
         jmp     .report
 .check:
@@ -9266,7 +9292,9 @@ check_lvalue:
         mov     eax, TY_ERROR
         jmp     .out
 .bad:
-        lea     rcx, [rel t_undef]
+        mov     rcx, [rbp-32]
+        mov     rdx, [rbp-40]
+        call    undef_label
         call    tail_str
         mov     rcx, [rbp-24]
         mov     edx, E_UNDEF_VAR

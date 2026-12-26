@@ -7,5 +7,5 @@ error[E0100]: syntax error
   --> tests/diagnostics/fat_arrow.asmo:1:32
    |
  1 | process f() => Int { return 1; }
-   |                                ^ expected a function name
+   |                                ^ expected a declaration, such as process or struct
 error: could not compile 'tests/diagnostics/fat_arrow.asmo' due to 2 previous errors

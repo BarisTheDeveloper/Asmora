@@ -7,5 +7,5 @@ error[E0100]: syntax error
   --> tests/diagnostics/method_no_name.asmo:4:1
    |
  4 | }
-   | ^ expected a function name
+   | ^ expected a declaration, such as process or struct
 error: could not compile 'tests/diagnostics/method_no_name.asmo' due to 2 previous errors

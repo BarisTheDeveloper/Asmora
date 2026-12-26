@@ -1,0 +1,31 @@
+error[E0102]: undefined variable
+  --> tests/diagnostics/habit_this.asmo:4:32
+   |
+ 4 |     process set(self, Int v) { this.value = v; }
+   |                                ^^^^ not found in this scope: in a method it is called self
+error[E0103]: undefined function
+  --> tests/diagnostics/habit_this.asmo:5:27
+   |
+ 5 |     process again(self) { this.set(1); }
+   |                           ^^^^ not found in this scope: in a method it is called self
+error[E0102]: undefined variable
+  --> tests/diagnostics/habit_this.asmo:6:47
+   |
+ 6 |     process where(self) -> Ptr[Int] { return &this.value; }
+   |                                               ^^^^ not found in this scope: in a method it is called self
+error[E0102]: undefined variable
+  --> tests/diagnostics/habit_this.asmo:7:26
+   |
+ 7 |     process more(self) { this++; }
+   |                          ^^^^ not found in this scope: in a method it is called self
+error[E0102]: undefined variable
+  --> tests/diagnostics/habit_this.asmo:9:87
+   |
+ 9 | process main() { Seed s; s.set(1); s.again(); s.more(); io.println(s.where() == null, thin, those); }
+   |                                                                                       ^^^^ not found in this scope
+error[E0102]: undefined variable
+  --> tests/diagnostics/habit_this.asmo:9:93
+   |
+ 9 | process main() { Seed s; s.set(1); s.again(); s.more(); io.println(s.where() == null, thin, those); }
+   |                                                                                             ^^^^^ not found in this scope
+error: could not compile 'tests/diagnostics/habit_this.asmo' due to 6 previous errors

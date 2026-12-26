@@ -214,6 +214,7 @@ w_in:           db "in"
 w_io:           db "io"
 x_empty:        db 0
 x_bad:          db "@"
+x_this:         db "this@"
 x_stddot:       db "std.", 0
 x_stddir:       db "std/", 0
 x_modfile:      db "/mod.asmo", 0
@@ -2168,6 +2169,15 @@ mod_bad_name:
 set_name:
         cmp     rax, UNKNOWN
         jne     .known
+        mov     r8, [rcx+NA_B]
+        cmp     dword [rcx+NA_LEN], 4     ; `this`: the message says more (tail_undef)
+        jne     .unknown
+        cmp     dword [r8], 'this'
+        jne     .unknown
+        lea     rax, [x_this]
+        mov     edx, 5
+        jmp     .known
+.unknown:
         lea     rax, [x_empty]
         xor     edx, edx
 .known:

@@ -1046,9 +1046,9 @@ process parse_stmt_in() -> Int {
     }
     if (k == K_switch) { adv(); return parse_switch(t); }
     if (k == K_unsafe || k == K_asm) {
-        return unimplemented_stmt("unsafe and asm are not implemented yet");
+        return unimplemented_stmt("there are no unsafe and asm blocks");
     }
-    if (k == K_async) { return unimplemented_stmt("async functions are not implemented yet (planned: stage 6)"); }
+    if (k == K_async) { return unimplemented_stmt("there are no async functions"); }
     Int e = parse_expr();
     expect(T_SEMI, "expected ';'");
     if (e == 0) { return 0; }
@@ -1343,7 +1343,7 @@ process parse_fn_in(Int owner, Int owner_ty) -> Int {
         read_type_params();
     }
     if (cur() == K_type) {
-        perr(300, "generic parameters are not implemented yet (planned: stage 3)");
+        perr(300, "types are written in brackets behind the name: process f[T](T x)");
         adv();
         accept(T_LPAREN);
         while (cur() != T_EOF && cur() != T_RPAREN) { adv(); }
@@ -1408,12 +1408,12 @@ process parse_fn_in(Int owner, Int owner_ty) -> Int {
 
 
 process unimplemented_decl(Int k) -> String {
-    if (k == K_class) { return "classes are not implemented yet (planned: stage 4)"; }
-    if (k == K_namespace) { return "namespaces are not implemented yet (planned: stage 5)"; }
-    if (k == K_module) { return "module blocks are not implemented yet (planned: stage 5)"; }
-    if (k == K_macro) { return "macros are not implemented yet (planned: stage 5)"; }
-    if (k == K_types) { return "function type declarations are not implemented yet"; }
-    if (k == K_operator) { return "operator overloading is not implemented yet (planned: stage 5)"; }
+    if (k == K_class) { return "there are no classes: a struct can have methods too"; }
+    if (k == K_namespace) { return "there are no namespaces: every file is a module of its own"; }
+    if (k == K_module) { return "there are no module blocks: every file is a module of its own"; }
+    if (k == K_macro) { return "there are no macros"; }
+    if (k == K_types) { return "there are no declarations of function types"; }
+    if (k == K_operator) { return "a program cannot define operators"; }
     return "";
 }
 
@@ -1495,7 +1495,7 @@ process parse_module() {
                 expect(T_SEMI, "expected ';'");
             }
         } else {
-            perr(100, "expected a function name");
+            perr(100, "expected a declaration, such as process or struct");
             sync();
         }
         if (PPOS == before) { adv(); }

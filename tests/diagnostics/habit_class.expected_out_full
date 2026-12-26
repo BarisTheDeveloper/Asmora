@@ -1,0 +1,26 @@
+error[E0300]: not implemented in this build
+  --> tests/diagnostics/habit_class.asmo:1:1
+   |
+ 1 | class Seed {
+   | ^^^^^ there are no classes: a struct can have methods too
+error[E0300]: not implemented in this build
+  --> tests/diagnostics/habit_class.asmo:5:1
+   |
+ 5 | namespace a { }
+   | ^^^^^^^^^ there are no namespaces: every file is a module of its own
+error[E0300]: not implemented in this build
+  --> tests/diagnostics/habit_class.asmo:6:1
+   |
+ 6 | macro b { }
+   | ^^^^^ there are no macros
+error[E0100]: syntax error
+  --> tests/diagnostics/habit_class.asmo:8:1
+   |
+ 8 | function d() { }
+   | ^^^^^^^^ expected a declaration, such as process or struct
+error[E0100]: syntax error
+  --> tests/diagnostics/habit_class.asmo:8:16
+   |
+ 8 | function d() { }
+   |                ^ expected a declaration, such as process or struct
+error: could not compile 'tests/diagnostics/habit_class.asmo' due to 5 previous errors

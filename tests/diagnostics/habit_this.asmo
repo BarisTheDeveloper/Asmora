@@ -1,0 +1,9 @@
+#use std.io
+struct Seed {
+    Int value;
+    process set(self, Int v) { this.value = v; }
+    process again(self) { this.set(1); }
+    process where(self) -> Ptr[Int] { return &this.value; }
+    process more(self) { this++; }
+}
+process main() { Seed s; s.set(1); s.again(); s.more(); io.println(s.where() == null, thin, those); }

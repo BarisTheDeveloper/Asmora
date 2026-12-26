@@ -7,5 +7,5 @@ error[E0100]: syntax error
   --> tests/diagnostics/enum_no_comma.asmo:1:14
    |
  1 | enum E { A B }
-   |              ^ expected a function name
+   |              ^ expected a declaration, such as process or struct
 error: could not compile 'tests/diagnostics/enum_no_comma.asmo' due to 2 previous errors
