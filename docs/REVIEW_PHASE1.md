@@ -3,14 +3,14 @@
 **Reviewed:** HEAD `e60f3fb` ("fix(diagnostics): fail closed on unknown codes; enforce the
 4-parameter limit") on top of `aecf6fa`, branch `stage3-wip`.
 **Method:** read every diagnostic-emitting path, then built and ran the suite and ~12 ad-hoc
-programs against `build/astra.exe`. Nothing in the repo was edited except this file.
+programs against `build/asmora.exe`. Nothing in the repo was edited except this file.
 Line numbers are this commit's.
 
 **Baseline reproduced:**
 
 ```
 $ bash tools/build_compiler.sh
-built C:/Users/owner/Desktop/AstraLang/build/astra.exe          (exit 0)
+built C:/dev/Asmora/build/asmora.exe          (exit 0)
 
 $ bash tests/run_tests.sh --verbose
 ok arg_nesting / arithmetic / bools / div_neg / eprint / float_neg / floats /
@@ -31,7 +31,7 @@ passed: 24   failed: 0
 | 2 | E0200 reachable, `sm_paramcount` counted per function, cap widened to 8 | **Mostly true** (verified: 5..8 params now report exactly one E0200 and no call-site E0101). But the widened cap is **outside `F_PTYPES`'s field** (P1-3) and the cascade is only *moved* — at 9+ params it comes back as a bogus E0101 (P1-1). |
 | 3 | `.expected_err_full` "compares the whole first error block" | **False.** It compares 4 lines of a 5-line block, and no fixture uses it. P1-2. |
 | 3b | CRLF normalised; missing marker = FAIL; unexpected stderr = FAIL; build must fail and leave no exe | **True**, all four verified (stale-exe false-failure specifically disproved, see P2-3). |
-| 4 | `too_many_params.ast` expects E0200 | **True**, but the fixture pins only the first line, so the cascade the fix was supposed to remove is untested. P2-7. |
+| 4 | `too_many_params.asmo` expects E0200 | **True**, but the fixture pins only the first line, so the cascade the fix was supposed to remove is untested. P2-7. |
 
 The direction of the fix is right. The problem is that "fail closed" was implemented as
 "abort the compiler" *before* the table was brought up to date, so six codes the compiler
@@ -43,7 +43,7 @@ can still hang (P0-2).
 ## P0-1 — six codes the compiler emits are absent from `codetab`; every one is now a fatal ICE
 
 `codetab` (`diagnostics.asm:74-108`) registers **17** codes: `1,2,3,100,101,102,103,104,105,
-106,107,108,109,110,200,300,901` (`CODE_COUNT 17`, `diagnostics.asm:109`). `astra.inc:223-230`
+106,107,108,109,110,200,300,901` (`CODE_COUNT 17`, `diagnostics.asm:109`). `asmora.inc:223-230`
 defines eight more that sema/parser actually emit, and which are missing from the table:
 
 | code | name | emitted at |
@@ -59,18 +59,18 @@ defines eight more that sema/parser actually emit, and which are missing from th
 *dominated* in practice: a struct-typed local reports 111 at `sema.asm:1404` before any field
 lookup can reach `sema.asm:2041`, so 112 is latent rather than observed.)
 
-`main.asm:112` (`codes`, the `astra explain` list) agrees with `codetab` exactly, so the two
+`main.asm:112` (`codes`, the `asmora explain` list) agrees with `codetab` exactly, so the two
 lists are consistent with each other and inconsistent with the code that emits:
-`astra explain E0200` → `E0200: unsupported: too many parameters`, but
-`astra explain E0111` → `E0111: no such diagnostic code` (exit 2).
+`asmora explain E0200` → `E0200: unsupported: too many parameters`, but
+`asmora explain E0111` → `E0111: no such diagnostic code` (exit 2).
 
-**Observed** (`build/astra.exe`, exit codes read via `subprocess`, not bash):
+**Observed** (`build/asmora.exe`, exit codes read via `subprocess`, not bash):
 
 | source | output | exit |
 |---|---|---|
-| `Foo x = 1;` | `error[E0101] … expected unknown, found Int` then `astra: internal compiler error: unknown diagnostic code 111` | **3** |
-| `struct P{…} struct P{…} P p;` | `astra: internal compiler error: unknown diagnostic code 111` (**no context at all**) | **3** |
-| 600 local `Int`s | `astra: internal compiler error: unknown diagnostic code 201` (1 line) | **3** |
+| `Foo x = 1;` | `error[E0101] … expected unknown, found Int` then `asmora: internal compiler error: unknown diagnostic code 111` | **3** |
+| `struct P{…} struct P{…} P p;` | `asmora: internal compiler error: unknown diagnostic code 111` (**no context at all**) | **3** |
+| 600 local `Int`s | `asmora: internal compiler error: unknown diagnostic code 201` (1 line) | **3** |
 | `Int x = 1; x.foo` | `… code 113` | **3** |
 
 Two things make this a P0 rather than a cosmetic gap:
@@ -87,9 +87,9 @@ Two things make this a P0 rather than a cosmetic gap:
 The invariant "`dg_count` is incremented for every reported error" is therefore maintained
 only for codes that exist; for the other six the process dies before the counter is reached.
 
-**Smallest test that proves it:** `tests/diagnostics/unknown_type.ast` =
+**Smallest test that proves it:** `tests/diagnostics/unknown_type.asmo` =
 
-```astra
+```asmora
 process main() -> Void {
     Foo x = 1;
 }
@@ -101,7 +101,7 @@ with `.expected_err` = `error[E0111]: unknown type name`. Today `diag_one` fails
 **Fix direction (for the parent, not applied):** add the six codes to `codetab` **and** to
 `main.asm:112`, or (better, and what the baseline review already recommended) derive the table
 extent from `$` arithmetic so a missing entry is a build-time error, not a runtime ICE. An
-`E_*` added to `astra.inc` but not to `codetab` is exactly the failure mode that R5/L7
+`E_*` added to `asmora.inc` but not to `codetab` is exactly the failure mode that R5/L7
 described; the Phase 1 change turns it from silent to fatal but does not close it.
 
 ---
@@ -123,7 +123,7 @@ Chain:
 * (The `E_CHAR` path is *not* affected: it reports and jumps back to `.main`, `lexer.asm:878-884`,
   which is why `@` in the source produces a clean exit 1.)
 
-**Observed at HEAD** (each `astra check`, 20 s timeout):
+**Observed at HEAD** (each `asmora check`, 20 s timeout):
 
 | source | result |
 |---|---|
@@ -133,7 +133,7 @@ Chain:
 | `io.println("abc);` at EOF | exit **0xC00000FD** (STATUS_STACK_OVERFLOW) after printing E0002 |
 | `/* unterminated` | exit 1, full block + summary (this path returns through the normal skip) |
 
-`astra tokens` on the same files exits 0, so the fault is in `parse_program`, not the lexer.
+`asmora tokens` on the same files exits 0, so the fault is in `parse_program`, not the lexer.
 
 This is a direct counter-example to the phase-gating story the commit claims to have fixed:
 E0001/E0002/E0003 all increment `dg_count` via `diag_error_at`, and yet the compiler does not
@@ -143,7 +143,7 @@ sense: it never returns.
 
 There is also **no fixture for E0001/E0002/E0003 at all**, which is why this is invisible.
 
-**Smallest test:** `tests/diagnostics/unterminated_string.ast` = the 2-line program above with
+**Smallest test:** `tests/diagnostics/unterminated_string.asmo` = the 2-line program above with
 `.expected_err` = `error[E0002]: unterminated literal`. Today the fixture dies on the runner's
 `timeout 60` (exit 124) instead of producing a diagnostic.
 
@@ -244,7 +244,7 @@ explicit room and move `F_FLAGS` — a one-line `%if` would have caught the disc
 
 `diag_warn_at` increments `dg_warncount` (`diagnostics.asm:583`), `diag_warn_tok` likewise
 (`612`) — a **separate** counter from `dg_count`, so a warning cannot fail the build: claim (a)
-holds, verified (`check tests/warnings/unused_var.ast` → warning block, `ok:`, exit 0).
+holds, verified (`check tests/warnings/unused_var.asmo` → warning block, `ok:`, exit 0).
 
 But `diag_summary` is called only from `analyze`'s `.fail` (`main.asm:488`), which requires
 `dg_count > 0`. The `.warns` branch (`diagnostics.asm:649-671`, `msg_warn_sum` etc.) is
@@ -270,7 +270,7 @@ while asserting nothing. Guard: `[ -s "$exp" ] || FAIL`.
 
 ## P2-3 — the new build/no-exe assertion accepts any non-zero exit (but does not false-fail)
 
-`run_tests.sh:125`: `if timeout 60 "$ASTRA" build "$src" >/dev/null 2>&1; then FAIL`. Any
+`run_tests.sh:125`: `if timeout 60 "$ASMORA" build "$src" >/dev/null 2>&1; then FAIL`. Any
 non-zero "passes" the assertion, including the P0-1 ICE (exit 3), a crash, or `timeout` itself
 not running. The claimed invariant ("build FAILS") is only asserted negatively; nothing requires
 exit 1 or a diagnostic on stdout. To pin it: `rc=$?; [ "$rc" -eq 1 ] || FAIL "build exit $rc"`.
@@ -280,8 +280,8 @@ The two things the claim does get right, verified:
 * every diagnostics fixture does reach the build check (the block is inside the pass branch, so
   the fixtures that reach it are exactly the ones that already produced the expected code);
 * **a stale exe cannot cause a false failure**: `rm -f "$exe"` (`124`) runs first. I created a
-  dummy `build/type_mismatch.exe`, ran the suite → 24/24 and the dummy was gone. `astra build`
-  on `too_many_params.ast` exits 1 and writes no `build/too_many_params.exe`.
+  dummy `build/type_mismatch.exe`, ran the suite → 24/24 and the dummy was gone. `asmora build`
+  on `too_many_params.asmo` exits 1 and writes no `build/too_many_params.exe`.
 
 One residual: if the build *succeeds* (the regression this tests for), the runner returns
 before cleaning up and leaves `build/<name>.exe` behind — harmless because `rm -f` runs first
@@ -291,7 +291,7 @@ next time.
 
 ## P2-4 — a whole section can disappear without failing the suite
 
-Every loop is `for src in tests/<dir>/*.ast; do [ -e "$src" ] || continue`
+Every loop is `for src in tests/<dir>/*.asmo; do [ -e "$src" ] || continue`
 (`run_tests.sh:157-158, 168-169, 178-179, 189-190`). A renamed or empty directory skips the
 section entirely and the summary still says `passed: N failed: 0`. Nothing asserts a
 per-section minimum (or that `pass` covered the four sections), so an entire class of tests can
@@ -343,7 +343,7 @@ due to 2 previous errors
 
 The commit says the declaration "now reports E0200 once, at the parameter list"; it does, but
 the function is still registered with `F_NPARAM=5` (`sema.asm:577` is before `.p1_counted`), so
-pass 2 keeps checking calls to a function that was already rejected. `too_many_params.ast`
+pass 2 keeps checking calls to a function that was already rejected. `too_many_params.asmo`
 happens to call with five arguments, so the cascade is invisible, and `diag_one` checks only
 "output contains line 1" — nothing asserts 1 error rather than 3. A `.expected_err_full` (once
 P1-2 is fixed) plus an "exactly one `error[`" assertion would pin it.
@@ -357,7 +357,7 @@ P1-2 is fixed) plus an "exactly one `error[`" assertion would pin it.
    return non-zero directly, so codegen stays gated; the stated invariant is simply not the one
    the code relies on.
 2. **The ICE goes to stdout, not stderr.** `out` opens `GetStdHandle(-11)`
-   (`diagnostics.asm:175`), so `astra build x.ast >log` hides the ICE and `2>` captures nothing
+   (`diagnostics.asm:175`), so `asmora build x.asmo >log` hides the ICE and `2>` captures nothing
    (verified: stderr was empty for every diagnostic, including the ICE).
 3. **Exit 3 is overloaded**: NASM failure (`main.asm:856`), link failure (`862`) and
    `cmd_tokens`' no-file path (`1077`) all use 3 as well, so "exit 3 = ICE" is not assertable.
@@ -365,11 +365,11 @@ P1-2 is fixed) plus an "exactly one `error[`" assertion would pin it.
    declaration takes `.p1_fn` → `.p1_next` (`529-535`) leaving the previous function's value in
    the global. Harmless today only because the only read (`568`) is preceded by the reset.
 5. **The suite dirties tracked files.** `tools/build_compiler.sh` rewrites `runtime/runtime.obj`
-   (a committed binary — `git status` is dirty after any build), and every `astra build` appends
-   to `build/.astra-artifacts.txt` (`main.asm:104`). No CI can assert a clean tree.
+   (a committed binary — `git status` is dirty after any build), and every `asmora build` appends
+   to `build/.asmora-artifacts.txt` (`main.asm:104`). No CI can assert a clean tree.
    (Both were restored to HEAD after this review.)
 6. **`run_one` drops the first stdout line** (`tail -n +2`, `run_tests.sh:41`) because
-   `astra run` prints `built build\x.exe` first. Every `.expected` file silently depends on that
+   `asmora run` prints `built build\x.exe` first. Every `.expected` file silently depends on that
    build line existing; nothing tests the convention.
 7. **`pass` is incremented before the build/no-exe assertion** (`run_tests.sh:118`), so a
    failure there reports `passed: 24 failed: 1` for 8 diagnostics fixtures.
@@ -418,8 +418,8 @@ cascade is live today). `.expected_err_full` cannot be bypassed because it canno
 All probes live outside the tree; the four worth turning into fixtures are:
 
 ```
-tests/diagnostics/unknown_type.ast        process main() -> Void { Foo x = 1; }        -> P0-1 (rc 3)
-tests/diagnostics/unterminated_string.ast process main() -> Void { io.println("abc); }  -> P0-2 (hang)
-nine_params.ast                           9 params, called with 9 args                 -> P1-1 (bogus E0101)
+tests/diagnostics/unknown_type.asmo        process main() -> Void { Foo x = 1; }        -> P0-1 (rc 3)
+tests/diagnostics/unterminated_string.asmo process main() -> Void { io.println("abc); }  -> P0-2 (hang)
+nine_params.asmo                           9 params, called with 9 args                 -> P1-1 (bogus E0101)
 too_many_params.expected_err_full         5-line block                                 -> P1-2 (always fails)
 ```

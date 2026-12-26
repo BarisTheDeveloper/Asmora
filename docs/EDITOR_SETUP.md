@@ -1,17 +1,17 @@
 # Setting up an editor
 
-## VS Code with an installed Astra
+## VS Code with an installed Asmora
 
-You need VS Code 1.75 or newer and Astra installed as in `INSTALLATION.md`, so that its
-`bin` is in `PATH`. The extension is in the folder `editors` of Astra:
+You need VS Code 1.75 or newer and Asmora installed as in `INSTALLATION.md`, so that its
+`bin` is in `PATH`. The extension is in the folder `editors` of Asmora:
 
 ```powershell
-code --install-extension "$env:LOCALAPPDATA\Programs\Astra\editors\astra-language-1.0.0.vsix"
+code --install-extension "$env:LOCALAPPDATA\Programs\Asmora\editors\asmora-language-1.1.0.vsix"
 ```
 
 If `code` is not found, in VS Code: Extensions, `...`, *Install from VSIX...*. Start VS Code
-again if it was open while Astra was installed. With a portable Astra set
-`astra.server.path` in the settings to its folder `bin`. Go on with step 4 below.
+again if it was open while Asmora was installed. With a portable Asmora set
+`asmora.server.path` in the settings to its folder `bin`. Go on with step 4 below.
 
 ## VS Code with the repository
 
@@ -22,9 +22,9 @@ npm packages.
 
 ```bash
 python tools/setup_toolchain.py     # once
-bash tools/build_compiler.sh        # build/astra.exe
-bash tools/bootstrap.sh             # build/self/astrac.exe
-bash tools/build_lsp.sh             # build/self/astra-lsp.exe
+bash tools/build_compiler.sh        # build/asmora.exe
+bash tools/bootstrap.sh             # build/self/asmorac.exe
+bash tools/build_lsp.sh             # build/self/asmora-lsp.exe
 ```
 
 **2. Make and install the extension:**
@@ -33,7 +33,7 @@ bash tools/build_lsp.sh             # build/self/astra-lsp.exe
 node tools/package_vscode.js
 ```
 ```powershell
-code --install-extension build\astra-language-1.0.0.vsix
+code --install-extension build\asmora-language-1.1.0.vsix
 ```
 
 If `code` is not found, in VS Code: Extensions, `...`, *Install from VSIX...*.
@@ -41,59 +41,59 @@ If `code` is not found, in VS Code: Extensions, `...`, *Install from VSIX...*.
 **3. Tell it where the server is.** One of:
 
 * Work in the repository itself: nothing to do, `build\self` of the workspace is searched.
-* Put the folder `build` of the repository into `PATH` (then `astra` works in every
+* Put the folder `build` of the repository into `PATH` (then `asmora` works in every
   terminal, too) and start VS Code again.
-* Set `astra.server.path` in the settings to that folder, to `astra.exe` or to
-  `astra-lsp.exe`.
+* Set `asmora.server.path` in the settings to that folder, to `asmora.exe` or to
+  `asmora-lsp.exe`.
 
-**4. Try it.** Open a folder with `astra.toml` (`astra new hello` makes one) and a `.ast`
-file. At the right of the status bar is `✓ Astra`. Type `io.`: four names are offered.
+**4. Try it.** Open a folder with `asmora.toml` (`asmora new hello` makes one) and a `.asmo`
+file. At the right of the status bar is `✓ Asmora`. Type `io.`: four names are offered.
 
 ### Format on save
 
 ```json
-"[astra]": { "editor.formatOnSave": true }
+"[asmora]": { "editor.formatOnSave": true }
 ```
 
-Indentation comes from `[format]` in `astra.toml` when it is there, else from
+Indentation comes from `[format]` in `asmora.toml` when it is there, else from
 `editor.tabSize`.
 
 ### Several projects
 
 One server serves the whole window. Every folder of the workspace, and every project
-directly in one, is found by its `astra.toml`.
+directly in one, is found by its `asmora.toml`.
 
 ### Packages
 
-The editor never installs anything. When `astra.toml` shows "the dependencies are not
-installed", run `astra install` in that project; the editor notices.
+The editor never installs anything. When `asmora.toml` shows "the dependencies are not
+installed", run `asmora install` in that project; the editor notices.
 
 ## When something is wrong
 
 | | |
 |---|---|
-| "The Astra language server was not found" | step 3; *Astra: Show Language Server Log* lists the places that were searched |
+| "The Asmora language server was not found" | step 3; *Asmora: Show Language Server Log* lists the places that were searched |
 | The folder is not trusted | the server is not started from it; trust the folder, or use `PATH` |
-| "ended 4 times in a short time" | the log has the exit codes; *Astra: Restart Language Server* tries again. A bug report needs the file that was open |
-| `build_lsp.sh` says the old server is still running | restart it with *Astra: Restart Language Server* |
-| No highlighting | the file has to end in `.ast`; check the language at the right of the status bar |
+| "ended 4 times in a short time" | the log has the exit codes; *Asmora: Restart Language Server* tries again. A bug report needs the file that was open |
+| `build_lsp.sh` says the old server is still running | restart it with *Asmora: Restart Language Server* |
+| No highlighting | the file has to end in `.asmo`; check the language at the right of the status bar |
 | "cannot rename safely ..." | the message says what is in the way (`docs/LSP.md`, "Rename") |
-| What is sent and how long it takes | set `astra.trace.server` to `messages` or `verbose` |
+| What is sent and how long it takes | set `asmora.trace.server` to `messages` or `verbose` |
 
 ## Other editors
 
-Any editor with a language client: the command is `astra-lsp.exe` (or `astra lsp`), no
-arguments, for files `*.ast`; the root is the folder with `astra.toml`.
+Any editor with a language client: the command is `asmora-lsp.exe` (or `asmora lsp`), no
+arguments, for files `*.asmo`; the root is the folder with `asmora.toml`.
 
 Neovim 0.11:
 
 ```lua
-vim.filetype.add({ extension = { ast = 'astra' } })
-vim.lsp.config('astra', { cmd = { 'C:/path/to/build/self/astra-lsp.exe' }, filetypes = { 'astra' }, root_markers = { 'astra.toml', '.git' } })
-vim.lsp.enable('astra')
+vim.filetype.add({ extension = { ast = 'asmora' } })
+vim.lsp.config('asmora', { cmd = { 'C:/path/to/build/self/asmora-lsp.exe' }, filetypes = { 'asmora' }, root_markers = { 'asmora.toml', '.git' } })
+vim.lsp.enable('asmora')
 ```
 
-Only VS Code is tested. The TextMate grammar `editors/vscode/syntaxes/astra.tmLanguage.json`
+Only VS Code is tested. The TextMate grammar `editors/vscode/syntaxes/asmora.tmLanguage.json`
 works by itself where such grammars are used.
 
 ## Working on the extension

@@ -1,0 +1,3 @@
+// A package: a folder with asmora.toml and src\lib.asmo. Others can use what is `pub`.
+pub process hello(String name) -> String { return "Hello, ${name}!"; }
+pub process goodbye(String name) -> String { return "Goodbye, ${name}!"; }

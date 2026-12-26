@@ -12,12 +12,12 @@
 ;  nothing uses it. No code is made of it (FL_GENERIC). An error that only some
 ;  types have carries the instance: "(in max[Point])", see dg_ctx.
 ;
-;  Rules: docs/LANGUAGE_SPEC.md. The same in Astra: selfhost/32_generics.ast.
+;  Rules: docs/LANGUAGE_SPEC.md. The same in Asmora: selfhost/32_generics.asmo.
 ; ============================================================================
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 
 extern ps_tok
 extern ps_ntok

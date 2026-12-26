@@ -17,7 +17,7 @@
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 %include "ir.inc"
 %include "irlower.inc"
 

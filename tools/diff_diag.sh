@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Differential test of diagnostics: damage fixture programs in deterministic
-# ways and require the seed and the compiler written in Astra to say the same,
+# ways and require the seed and the compiler written in Asmora to say the same,
 # byte for byte, with the same exit code.
 #   bash tools/diff_diag.sh [FIRST_SEED] [COUNT] [compiler]
-# A mismatching program is kept in build/diffdiag/fail_<seed>.ast.
+# A mismatching program is kept in build/diffdiag/fail_<seed>.asmo.
 # MODULES=1 damages one file of the programs in tests/modules and tests/std
 # instead: the main file or one that it may import (kept with its folder).
 cd "$(dirname "$0")/.."
-FIRST=${1:-1}; COUNT=${2:-200}; C=${3:-build/self/astrac.exe}
+FIRST=${1:-1}; COUNT=${2:-200}; C=${3:-build/self/asmorac.exe}
 [ -x "$C" ] || { echo "no compiler at $C (run tools/bootstrap.sh)"; exit 2; }
 W=build/diffdiag${MODULES:+_mod}; mkdir -p $W; rm -rf $W/fail_*
-files=(tests/run/*.ast tests/lifetime/pos/*.ast tests/lifetime/neg/*.ast tests/irrun/*.ast tests/warnings/*.ast)
+files=(tests/run/*.asmo tests/lifetime/pos/*.asmo tests/lifetime/neg/*.asmo tests/irrun/*.asmo tests/warnings/*.asmo)
 words=
 if [ -n "$MODULES" ]; then
     T=$W/tree; rm -rf $T; mkdir -p $T; cp -r tests/modules/{run,diag,lib} $T/
-    mains=($T/run/*.ast $T/diag/*.ast); libs=($T/lib/*.ast $T/lib/sub/*.ast)
-    words="pub priv geo.point geo.Point geo.made count.next() count . value value1 Thing same_a state std.io.print #use \"../lib/geo.ast\" \"../lib/value1.ast\" \"count.ast\" std.io"
+    mains=($T/run/*.asmo $T/diag/*.asmo); libs=($T/lib/*.asmo $T/lib/sub/*.asmo)
+    words="pub priv geo.point geo.Point geo.made count.next() count . value value1 Thing same_a state std.io.print #use \"../lib/geo.asmo\" \"../lib/value1.asmo\" \"count.asmo\" std.io"
 fi
 
 mutate() { # seed, source file
@@ -49,23 +49,23 @@ for ((seed = FIRST; seed < FIRST + COUNT; seed++)); do
         m=${mains[$((RANDOM % ${#mains[@]}))]}; src=$m
         [ $((RANDOM % 2)) = 0 ] && src=${libs[$((RANDOM % ${#libs[@]}))]}
         # a library that the main file imports, when it imports any
-        l=$(sed -n 's/^#use "..\/\(lib\/.*ast\)".*/\1/p' $m | tr -d '\r' | head -1)
+        l=$(sed -n 's/^#use "..\/\(lib\/.*asmo\)".*/\1/p' $m | tr -d '\r' | head -1)
         [ $src != $m ] && [ $((RANDOM % 4)) != 0 ] && [ -f "$T/$l" ] && src=$T/$l
         cp "$src" $W/saved; mutate $seed $W/saved > "$src"
     else
-        src=${files[$((RANDOM % ${#files[@]}))]}; m=$W/m.ast
+        src=${files[$((RANDOM % ${#files[@]}))]}; m=$W/m.asmo
         mutate $seed "$src" > $m
     fi
-    a=$(timeout 60 build/astra.exe check $m 2>&1; echo "rc=$?")
+    a=$(timeout 60 build/asmora.exe check $m 2>&1; echo "rc=$?")
     b=$(timeout 60 $C check $m 2>&1; echo "rc=$?")
     if [ -n "$MODULES" ]; then
         [ "$a" = "$b" ] || { mkdir $W/fail_$seed; cp -r $T/* $W/fail_$seed/; echo "$m" > $W/fail_$seed/main; }
-        cp "$src" $W/m.ast; cp $W/saved "$src"
+        cp "$src" $W/m.asmo; cp $W/saved "$src"
     fi
     # a crash or a hang is a failure even when both do it
-    case ${a##*rc=}${b##*rc=} in 00|01|10|11) ;; *) bad=$((bad+1)); cp $W/m.ast $W/fail_$seed.ast; echo "CRASH seed $seed (from $src): seed rc=${a##*rc=}, self rc=${b##*rc=}"; continue ;; esac
+    case ${a##*rc=}${b##*rc=} in 00|01|10|11) ;; *) bad=$((bad+1)); cp $W/m.asmo $W/fail_$seed.asmo; echo "CRASH seed $seed (from $src): seed rc=${a##*rc=}, self rc=${b##*rc=}"; continue ;; esac
     if [ "$a" = "$b" ]; then same=$((same+1)); [ "${a##*rc=}" != 0 ] && errors=$((errors+1))
-    else bad=$((bad+1)); cp $W/m.ast $W/fail_$seed.ast; echo "DIFF seed $seed (from $src)"; fi
+    else bad=$((bad+1)); cp $W/m.asmo $W/fail_$seed.asmo; echo "DIFF seed $seed (from $src)"; fi
 done
 echo "same: $same   different: $bad   of the same, rejected: $errors"
 [ $bad = 0 ]

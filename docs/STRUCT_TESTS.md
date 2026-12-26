@@ -21,46 +21,46 @@ tests/stage3_struct/
   diag/     10 fixtures: .expected_err = first line the diagnostic must emit
 ```
 
-Every `.ast` is a complete, self-contained program: `#use std.io` plus a
+Every `.asmo` is a complete, self-contained program: `#use std.io` plus a
 `process main() -> Void`, no includes, no external state.
 
 Marker files follow the existing conventions (`tests/run_tests.sh`):
 
 | Directory | Marker | Meaning |
 |---|---|---|
-| `run/` | `.expected` | stdout of `astra run`, after the `built …` line |
+| `run/` | `.expected` | stdout of `asmora run`, after the `built …` line |
 | `pending/` | `.expected` | stdout once the feature exists (**not verified by a run** — see §4) |
-| `diag/` | `.expected_err` | first line of the diagnostic; `astra check` must exit 1 |
+| `diag/` | `.expected_err` | first line of the diagnostic; `asmora check` must exit 1 |
 
-Each `diag/*.ast` also carries an `// EXPECT: error[…]: …` line as its first
+Each `diag/*.asmo` also carries an `// EXPECT: error[…]: …` line as its first
 comment, so the intent survives even if the marker file is lost.
 
 ---
 
 ## 2. Running them manually
 
-**Run every command from the repository root.** `astra build`/`run` writes its
+**Run every command from the repository root.** `asmora build`/`run` writes its
 intermediates to `build/<base>.asm` using a path relative to the *current*
 directory, so running from anywhere else fails with `error: NASM failed`
 (exit 3) even for a fixture that is perfectly valid. This is a compiler
 driver limitation, not a test failure.
 
 ```bash
-cd /c/Users/owner/Desktop/AstraLang          # repo root, always
-bash tools/build_compiler.sh                 # -> build/astra.exe
+cd /c/dev/Asmora          # repo root, always
+bash tools/build_compiler.sh                 # -> build/asmora.exe
 ```
 
-`astra run <file>` prints `built build\<base>.exe` as its first stdout line.
+`asmora run <file>` prints `built build\<base>.exe` as its first stdout line.
 The runner strips that line (`tail -n +2`) and so must you; it is not part of
 any `.expected`.
 
 ### 2.1 The `run/` group
 
 ```bash
-for f in tests/stage3_struct/run/*.ast; do
-  name=$(basename "$f" .ast)
-  got=$(./build/astra.exe run "$f" 2>&1 | tail -n +2 | tr -d '\r')
-  exp=$(tr -d '\r' < "${f%.ast}.expected")
+for f in tests/stage3_struct/run/*.asmo; do
+  name=$(basename "$f" .asmo)
+  got=$(./build/asmora.exe run "$f" 2>&1 | tail -n +2 | tr -d '\r')
+  exp=$(tr -d '\r' < "${f%.asmo}.expected")
   if [ "$got" = "$exp" ]; then
     echo "PASS $name"
   else
@@ -75,13 +75,13 @@ Same three assertions the real `diag_one` makes: `check` exits 1 and prints the
 recorded first line, `build` fails, and no executable is left behind.
 
 ```bash
-for f in tests/stage3_struct/diag/*.ast; do
-  name=$(basename "$f" .ast)
-  want=$(head -1 "${f%.ast}.expected_err" | tr -d '\r')
-  out=$(./build/astra.exe check "$f" 2>&1); rc=$?
+for f in tests/stage3_struct/diag/*.asmo; do
+  name=$(basename "$f" .asmo)
+  want=$(head -1 "${f%.asmo}.expected_err" | tr -d '\r')
+  out=$(./build/asmora.exe check "$f" 2>&1); rc=$?
   rm -f "build/$name.exe"
   if [ $rc -eq 1 ] && printf '%s\n' "$out" | grep -qF "$want" \
-     && ! ./build/astra.exe build "$f" >/dev/null 2>&1 \
+     && ! ./build/asmora.exe build "$f" >/dev/null 2>&1 \
      && [ ! -f "build/$name.exe" ]; then
     echo "PASS $name"
   else
@@ -97,11 +97,11 @@ started compiling, which is the signal to check the hand-written expectation
 against real output and move the file to `run/`.
 
 ```bash
-for f in tests/stage3_struct/pending/*.ast; do
-  name=$(basename "$f" .ast)
-  if ./build/astra.exe run "$f" >/dev/null 2>&1; then
+for f in tests/stage3_struct/pending/*.asmo; do
+  name=$(basename "$f" .asmo)
+  if ./build/asmora.exe run "$f" >/dev/null 2>&1; then
     echo "FEATURE LANDED $name — compare, then move to run/"
-    ./build/astra.exe run "$f" | tail -n +2 | diff - "${f%.ast}.expected"
+    ./build/asmora.exe run "$f" | tail -n +2 | diff - "${f%.asmo}.expected"
   else
     echo "still blocked  $name"
   fi
@@ -111,8 +111,8 @@ done
 ### 2.4 Single fixture
 
 ```bash
-./build/astra.exe run tests/stage3_struct/run/struct_nested_depth3.ast
-./build/astra.exe check tests/stage3_struct/diag/unknown_field.ast
+./build/asmora.exe run tests/stage3_struct/run/struct_nested_depth3.asmo
+./build/asmora.exe check tests/stage3_struct/diag/unknown_field.asmo
 ```
 
 ---
@@ -205,7 +205,7 @@ the old values to make it green.
 
 ## 5. What moves where, once the feature lands
 
-`tests/run_tests.sh` auto-discovers by directory, so moving a `.ast` together
+`tests/run_tests.sh` auto-discovers by directory, so moving a `.asmo` together
 with its marker file is the whole wiring step. No runner change is needed for
 any fixture below.
 
@@ -213,22 +213,22 @@ any fixture below.
 
 | From | To | Notes |
 |---|---|---|
-| `pending/struct_copy_init.ast` + `.expected` | `tests/run/struct_copy_init.*` | also proves the source is unchanged |
-| `pending/struct_copy_assign.ast` + `.expected` | `tests/run/struct_copy_assign.*` | separate code path from initialisation |
-| `pending/struct_copy_independence.ast` + `.expected` | `tests/run/struct_copy_independence.*` | **the** value-semantics test: fails if copy aliases |
-| `pending/struct_copy_nested_depth2.ast` + `.expected` | `tests/run/struct_copy_nested_depth2.*` | |
-| `pending/struct_copy_nested_depth3.ast` + `.expected` | `tests/run/struct_copy_nested_depth3.*` | |
+| `pending/struct_copy_init.asmo` + `.expected` | `tests/run/struct_copy_init.*` | also proves the source is unchanged |
+| `pending/struct_copy_assign.asmo` + `.expected` | `tests/run/struct_copy_assign.*` | separate code path from initialisation |
+| `pending/struct_copy_independence.asmo` + `.expected` | `tests/run/struct_copy_independence.*` | **the** value-semantics test: fails if copy aliases |
+| `pending/struct_copy_nested_depth2.asmo` + `.expected` | `tests/run/struct_copy_nested_depth2.*` | |
+| `pending/struct_copy_nested_depth3.asmo` + `.expected` | `tests/run/struct_copy_nested_depth3.*` | |
 
 ### 5.2 Struct parameters / returns
 
 Two outcomes, pick one per feature — do not leave them in `pending/`:
 
 * **Contract decision stands** (`docs/STAGE3_CONTRACTS.md` §3.4: aggregate by
-  value is unsupported, `E0202`): move `pending/struct_param.ast` and
-  `pending/struct_return.ast` to `tests/diagnostics/` and replace their
+  value is unsupported, `E0202`): move `pending/struct_param.asmo` and
+  `pending/struct_return.asmo` to `tests/diagnostics/` and replace their
   `.expected` with an `.expected_err` whose first line is
   `error[E0202]: unsupported: aggregate by value`. `E0202` is **not
-  registered yet** — `%define E_AGGVAL 202` in `compiler/astra.inc`, a
+  registered yet** — `%define E_AGGVAL 202` in `compiler/asmora.inc`, a
   `codetab` entry + `CODE_COUNT` bump in `compiler/diagnostics.asm`, and the
   `codes:` list in `compiler/main.asm` all have to exist first, or emitting it
   calls `dg_ice`.
@@ -239,10 +239,10 @@ Two outcomes, pick one per feature — do not leave them in `pending/`:
 
 | From | To | Expected line |
 |---|---|---|
-| `diag/dup_field.ast` + `.expected_err` | `tests/diagnostics/struct_dup_field.*` | `error[E0117]: duplicate struct or field name` |
-| `diag/dup_field_mixed.ast` + `.expected_err` | `tests/diagnostics/struct_dup_field_mixed.*` | `error[E0117]: duplicate struct or field name` |
-| `diag/self_referential.ast` + `.expected_err` | `tests/diagnostics/struct_self_referential.*` | `error[E0111]: unknown type name` |
-| `diag/mutual_recursive.ast` + `.expected_err` | `tests/diagnostics/struct_mutual_recursive.*` | `error[E0111]: unknown type name` |
+| `diag/dup_field.asmo` + `.expected_err` | `tests/diagnostics/struct_dup_field.*` | `error[E0117]: duplicate struct or field name` |
+| `diag/dup_field_mixed.asmo` + `.expected_err` | `tests/diagnostics/struct_dup_field_mixed.*` | `error[E0117]: duplicate struct or field name` |
+| `diag/self_referential.asmo` + `.expected_err` | `tests/diagnostics/struct_self_referential.*` | `error[E0111]: unknown type name` |
+| `diag/mutual_recursive.asmo` + `.expected_err` | `tests/diagnostics/struct_mutual_recursive.*` | `error[E0111]: unknown type name` |
 
 If the implementation introduces a dedicated recursion code instead of `E0111`,
 update the first line of those two `.expected_err` files in the same commit.
@@ -255,16 +255,16 @@ is ready to touch `tests/run` / `tests/diagnostics`:
 
 | From | To |
 |---|---|
-| all 12 files in `run/` | `tests/run/` (same basenames; no clash with the existing `tests/run/struct_fields.ast`) |
-| `diag/unknown_field.ast` | `tests/diagnostics/struct_unknown_field.*` (the name `docs/STAGE3_CONTRACTS.md` §11 already reserves) |
-| `diag/unknown_struct_type.ast` | `tests/diagnostics/struct_unknown_type.*` (§11 already reserves it) |
-| `diag/scalar_field_access.ast` | `tests/diagnostics/struct_scalar_field.*` |
-| `diag/scalar_to_struct.ast` | `tests/diagnostics/struct_scalar_to_struct.*` |
-| `diag/copy_mismatched_structs.ast` | `tests/diagnostics/struct_copy_mismatch.*` |
-| `diag/struct_decl_in_function.ast` | `tests/diagnostics/struct_decl_in_function.*` (tighten to a single dedicated message then) |
+| all 12 files in `run/` | `tests/run/` (same basenames; no clash with the existing `tests/run/struct_fields.asmo`) |
+| `diag/unknown_field.asmo` | `tests/diagnostics/struct_unknown_field.*` (the name `docs/STAGE3_CONTRACTS.md` §11 already reserves) |
+| `diag/unknown_struct_type.asmo` | `tests/diagnostics/struct_unknown_type.*` (§11 already reserves it) |
+| `diag/scalar_field_access.asmo` | `tests/diagnostics/struct_scalar_field.*` |
+| `diag/scalar_to_struct.asmo` | `tests/diagnostics/struct_scalar_to_struct.*` |
+| `diag/copy_mismatched_structs.asmo` | `tests/diagnostics/struct_copy_mismatch.*` |
+| `diag/struct_decl_in_function.asmo` | `tests/diagnostics/struct_decl_in_function.*` (tighten to a single dedicated message then) |
 
-`docs/STAGE3_CONTRACTS.md` §11 also asks for `tests/run/struct_nested.ast`;
-`run/struct_nested_depth2.ast` and `run/struct_nested_depth3.ast` supersede it.
+`docs/STAGE3_CONTRACTS.md` §11 also asks for `tests/run/struct_nested.asmo`;
+`run/struct_nested_depth2.asmo` and `run/struct_nested_depth3.asmo` supersede it.
 
 After moving anything, update §3 of this file, delete the emptied `pending/`
 entries, and run `bash tests/run_tests.sh` from the repo root.
@@ -276,7 +276,7 @@ entries, and run `bash tests/run_tests.sh` from the repo root.
 * **`io.println(p)` on a whole struct is accepted today** and would print the
   struct's address; the contract wants `E0119` (operation not defined for
   aggregates), which is not registered. No fixture is shipped for it because
-  it needs a code that does not exist yet — add `diag/struct_print.ast`
+  it needs a code that does not exist yet — add `diag/struct_print.asmo`
   together with `E0119` registration.
 * **`==` / `!=` on structs reports `E0101`** today, not `E0119`; same blocker.
 * **Declare-before-use is not enforced**: `struct Outer { Inner i; }` with

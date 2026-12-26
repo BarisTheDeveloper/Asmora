@@ -1,14 +1,14 @@
 ; ============================================================================
 ;  tests/irlower/lower_test.asm -- driver of the AST-to-IR lowering tests
 ;
-;  lower_test.exe <file.ast>... runs the real lexer, parser and sema, lowers the
+;  lower_test.exe <file.asmo>... runs the real lexer, parser and sema, lowers the
 ;  result and prints the IR. Exit 0 = lowered or cleanly rejected, 2 = the
 ;  front end refused the source, 3 = a contract of the lowering was broken.
 ; ============================================================================
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 %include "ir.inc"
 %include "irlower.inc"
 
@@ -26,7 +26,7 @@ extern QueryPerformanceCounter, QueryPerformanceFrequency
 global lower_test_entry
 
 section .rdata
-s_usage:    db "usage: lower_test [--as-if | --bench] <file.ast>...", 10, 0
+s_usage:    db "usage: lower_test [--as-if | --bench] <file.asmo>...", 10, 0
 s_unstable: db "BROKEN two-lowerings-differ", 10, 0
 s_blocks:   db " blocks=", 0
 s_insts:    db " insts=", 0
@@ -887,7 +887,7 @@ bench:
         leave
         ret
 
-; lower_test.exe [--as-if | --bench] <file.ast>...
+; lower_test.exe [--as-if | --bench] <file.asmo>...
 ; Every file goes through the front end first; then each is lowered in turn, so
 ; one lowering can be seen not to disturb the next.
 lower_test_entry:

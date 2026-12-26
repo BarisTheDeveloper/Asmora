@@ -1,4 +1,4 @@
 error[E0118]: recursive struct type
-  --> tests/diagnostics/recursive_struct.ast:1:8
+  --> tests/diagnostics/recursive_struct.asmo:1:8
    |
  1 | struct N {

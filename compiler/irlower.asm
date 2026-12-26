@@ -6,7 +6,7 @@
 ;  place in irl_err_line / irl_err_col. The tree must have passed sema_run
 ;  without errors; it is only read. A failure unwinds from any depth to
 ;  irl_lower, which leaves the module empty with ir_status set, so ir_verify
-;  can never accept it. Not part of astra.exe.
+;  can never accept it. Not part of asmora.exe.
 ;
 ;  Internal routines use volatile registers and their own frames only, so
 ;  unwinding by restoring rsp loses nothing.
@@ -14,7 +14,7 @@
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 %include "ir.inc"
 %include "irlower.inc"
 

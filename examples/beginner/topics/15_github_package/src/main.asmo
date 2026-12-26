@@ -1,0 +1,8 @@
+// A project that uses a package from GitHub. README.md in this folder has the steps; this
+// program can only be compiled after `asmora add OWNER/greetings`.
+#use std.io
+#use greetings
+
+process main() {
+    io.println(greetings.hello("GitHub"));
+}

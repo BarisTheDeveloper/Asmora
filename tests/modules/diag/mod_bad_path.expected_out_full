@@ -1,26 +1,26 @@
 error[E0127]: cannot load module
-  --> tests/modules/diag/mod_bad_path.ast:1:6
+  --> tests/modules/diag/mod_bad_path.asmo:1:6
    |
  1 | #use "../lib/geo"
-   |      ^^^^^^^^^^^^ a module path names an .ast file
+   |      ^^^^^^^^^^^^ a module path names an .asmo file
 error[E0127]: cannot load module
-  --> tests/modules/diag/mod_bad_path.ast:2:6
+  --> tests/modules/diag/mod_bad_path.asmo:2:6
    |
  2 | #use ""
-   |      ^^ a module path names an .ast file
+   |      ^^ a module path names an .asmo file
 error[E0127]: cannot load module
-  --> tests/modules/diag/mod_bad_path.ast:3:6
+  --> tests/modules/diag/mod_bad_path.asmo:3:6
    |
  3 | #use "a.b"
-   |      ^^^^^ a module path names an .ast file
+   |      ^^^^^ a module path names an .asmo file
 error[E0127]: cannot load module
-  --> tests/modules/diag/mod_bad_path.ast:4:6
+  --> tests/modules/diag/mod_bad_path.asmo:4:6
    |
- 4 | #use ".ast"
-   |      ^^^^^^ a module path names an .ast file
+ 4 | #use ".asmo"
+   |      ^^^^^^^ a module path names an .asmo file
 error[E0127]: cannot load module
-  --> tests/modules/diag/mod_bad_path.ast:5:6
+  --> tests/modules/diag/mod_bad_path.asmo:5:6
    |
  5 | #use "../lib"
-   |      ^^^^^^^^ a module path names an .ast file
-error: could not compile 'tests/modules/diag/mod_bad_path.ast' due to 5 previous errors
+   |      ^^^^^^^^ a module path names an .asmo file
+error: could not compile 'tests/modules/diag/mod_bad_path.asmo' due to 5 previous errors

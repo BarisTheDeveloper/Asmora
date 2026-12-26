@@ -3,7 +3,7 @@ Command: bash tools/bench_packages.sh 11
 Machine: Intel Core i5-13400F, 16 GB, NVMe SSD, Windows 11 Pro 26300, Git 2.56.1, Defender
 on. Whole commands, started from Git Bash; "process_start" is what an empty command costs.
 Files in the disk cache. The packages come from local repositories, so "downloading" is
-the cost of Git and of Astra without a network. The two github_ cases ask github.com about
+the cost of Git and of Asmora without a network. The two github_ cases ask github.com about
 octocat/Hello-World (one small file), which is then refused because it is no package.
 
 Which case answers which question:

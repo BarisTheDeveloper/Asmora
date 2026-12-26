@@ -1,11 +1,11 @@
 Stage 15 times and sizes of the standalone download, 2026-12-26. See docs/STAGE15.md, part 10.
-Commands: build/astra.exe build tools/bench_toolchain.ast
+Commands: build/asmora.exe build tools/bench_toolchain.asmo
           build/bench_toolchain.exe
           node tools/bench_lsp.js 15
 Machine: Intel Core i5-13400F, 16 threads, 16 GB, NVMe SSD, Windows 11 Pro 26300, Defender
 on, nothing else running (2 % load before and after).
 
-The same folder of a download twice, once with Astra's linker as it comes and once with a
+The same folder of a download twice, once with Asmora's linker as it comes and once with a
 toolchain.conf that names Microsoft's (14.52). NASM 3.02 is the same in both.
   milliseconds       of one start of the program, everything included. The clock moves in
                      steps of about 16 ms, so things are done many times in a row and the time
@@ -13,56 +13,56 @@ toolchain.conf that names Microsoft's (14.52). NASM 3.02 is the same in both.
                      itself is one build a row: differences below about 30 ms say nothing.
   everything new     the folder build of the project was deleted before; the disk cache not.
   hello.exe          its start, one line of output and its end; 64 MiB of stack are only reserved.
-  Microsoft's        makes a .pdb with line numbers in the builds, Astra's does not. "alone"
+  Microsoft's        makes a .pdb with line numbers in the builds, Asmora's does not. "alone"
   linker             neither does.
   the download       of the checkout measured here, whose compilers Microsoft's linker had
-                     linked; in a release Astra's linker did, and some files are 512 bytes
+                     linked; in a release Asmora's linker did, and some files are 512 bytes
                      smaller. Sizes and checksums of a release: its manifest and
                      SHA256SUMS.txt.
 
 milliseconds each                                               middle     fastest
-astra --version                                                    6.2         5.9
-astrac --version                                                   9.0         8.7
-astra-lsp --version                                                8.4         7.5
+asmora --version                                                    6.2         5.9
+asmorac --version                                                   9.0         8.7
+asmora-lsp --version                                                8.4         7.5
 hello.exe, start to end                                            8.1         7.8
 cmd.exe /c exit, for comparison                                   10.3        10.0
 
-with Astra's linker                                             middle     fastest
-  hello.ast, whole build (astra)                                  32.8        32.0
-  hello.ast, whole build (astrac)                                 33.6        31.2
+with Asmora's linker                                             middle     fastest
+  hello.asmo, whole build (asmora)                                  32.8        32.0
+  hello.asmo, whole build (asmorac)                                 33.6        31.2
   project of 2 files, everything new                              89.1        87.5
   project, one file changed                                       49.8        46.8
   project, nothing changed                                        24.2        23.4
   project, release, everything new                                98.4        96.8
-  the compiler itself (astrac builds astrac.ast)                1391.0      1390.0
+  the compiler itself (asmorac builds asmorac.asmo)                1391.0      1390.0
 
 with Microsoft's linker                                         middle     fastest
-  hello.ast, whole build (astra)                                  46.1        45.3
-  hello.ast, whole build (astrac)                                 46.9        45.3
+  hello.asmo, whole build (asmora)                                  46.1        45.3
+  hello.asmo, whole build (asmorac)                                 46.9        45.3
   project of 2 files, everything new                             129.8       129.6
   project, one file changed                                       96.9        93.8
   project, nothing changed                                        23.4        22.6
   project, release, everything new                               119.0       113.8
-  the compiler itself (astrac builds astrac.ast)                1359.0      1344.0
+  the compiler itself (asmorac builds asmorac.asmo)                1359.0      1344.0
 
 alone                                                           middle     fastest
   NASM, bench_hello.asm                                            8.6         8.5
-  Astra's linker, bench_hello.obj                                 14.8        14.8
+  Asmora's linker, bench_hello.obj                                 14.8        14.8
   Microsoft's linker, bench_hello.obj                             23.4        23.4
-  bytes of bench_hello.exe, Astra's linker                       19456
+  bytes of bench_hello.exe, Asmora's linker                       19456
   bytes of bench_hello.exe, Microsoft's linker                   19968
   NASM, bench_compiler.asm                                      1062.6      1026.0
-  Astra's linker, bench_compiler.obj                              20.6        15.6
+  Asmora's linker, bench_compiler.obj                              20.6        15.6
   Microsoft's linker, bench_compiler.obj                          31.3        26.0
-  bytes of bench_compiler.exe, Astra's linker                   702464
+  bytes of bench_compiler.exe, Asmora's linker                   702464
   bytes of bench_compiler.exe, Microsoft's linker               702976
 
 the download                                                     bytes
   ZIP file                                                     1170010
-  bin\astra.exe                                                 152064
-  bin\astrac.exe                                                702976
-  bin\astra-lsp.exe                                             520192
-  tools\astra-link.exe                                           71168
+  bin\asmora.exe                                                 152064
+  bin\asmorac.exe                                                702976
+  bin\asmora-lsp.exe                                             520192
+  tools\asmora-link.exe                                           71168
   tools\nasm\nasm.exe                                          1969664
 
 
@@ -109,7 +109,7 @@ project: 61 modules, 10,000 lines
   memory:    18.5 MiB working set,    80.7 MiB private
   after 1000 more edits:    18.1 MiB working set,    79.7 MiB private
 
-one file: the compiler written in Astra, 16100 lines
+one file: the compiler written in Asmora, 16100 lines
   first diagnostics after opening                   44.87    43.45    55.00
   diagnostics after typing                          41.02    30.68    51.68
   completion after a dot                             1.99     1.53     2.09

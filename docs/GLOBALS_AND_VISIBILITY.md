@@ -23,7 +23,7 @@ literal     = [ "-" ] number | char | string | "true" | "false" | "null"
 ```
 
 * The type comes first: `pub global Int version = 1;`. The form
-  `global version: Int = 1` is not Astra.
+  `global version: Int = 1` is not Asmora.
 * A visibility modifier comes before `global`, `const`, `process` or `struct`.
   `global pub Int x` is a syntax error (`E0100`).
 * A top-level declaration that starts with one of the five type keywords (arrays
@@ -87,7 +87,7 @@ accident, and making a name public later breaks no one, while the reverse would.
 
 1. Lookup inside a file finds all of its declarations; lookup through an import
    finds only `pub` ones. A private name gives `E0128`, "'counter' is declared
-   without 'pub' at lib/a.ast:3", also when it is written without the module.
+   without 'pub' at lib/a.asmo:3", also when it is written without the module.
 2. The check is in semantic analysis, never left to the linker.
 3. Two modules may use the same name for anything: inside the compiler and in
    the assembly a declaration of an imported module is `name@number`.
@@ -113,7 +113,7 @@ Every program below is a fixture that is compiled and, where valid, run by both
 backends of the seed and by the self-hosted compiler, with and without the
 optimiser.
 
-```astra
+```asmora
 pub global Int version = 3;
 priv global Int counter = 10;
 pub const Int MAX = 4;
@@ -121,16 +121,16 @@ priv struct Closed { Int a; }
 pub process get() -> Int { return counter + version; }
 ```
 
-(from `tests/run/visibility_modifiers.ast`)
+(from `tests/run/visibility_modifiers.asmo`)
 
-```astra
+```asmora
 process same() -> Int { return 100; }
 global Int same = 5;                // `same` is the variable, `same()` the function
 ...
 same = same() + same;               // 105
 ```
 
-(from `tests/run/globals_access.ast`)
+(from `tests/run/globals_access.asmo`)
 
 | Fixture | Covers |
 |---|---|

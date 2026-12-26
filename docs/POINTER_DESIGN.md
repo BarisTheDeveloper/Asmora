@@ -24,7 +24,7 @@ and there are no conversions between pointers and `Int`.
 
 ## Syntax
 
-```astra
+```asmora
 Ptr[Int] p = null;
 p = &value;
 *p = 100;
@@ -64,8 +64,8 @@ In an assignment the right-hand side is evaluated first, then the target. In
 `Ptr[T]` that is never null. `T` is a primitive (not `Void`/`AnyType`), a
 pointer or a struct.
 
-**Allocation failure is a runtime error**: `astra: out of memory` on stderr,
-exit 101. There is no limit but the memory of the computer; `ASTRA_HEAP_MAX` sets one
+**Allocation failure is a runtime error**: `asmora: out of memory` on stderr,
+exit 101. There is no limit but the memory of the computer; `ASMORA_HEAP_MAX` sets one
 (`MEMORY_MODEL.md`).
 
 `delete p;`:
@@ -74,8 +74,8 @@ exit 101. There is no limit but the memory of the computer; `ASTRA_HEAP_MAX` set
 |---|---|
 | `null` | nothing happens |
 | the address returned by `new`, not deleted | the object ends |
-| already deleted | `astra: double delete`, exit 101 |
-| a stack, global or garbage address, or an interior one at a non-zero offset | `astra: invalid delete`, exit 101 |
+| already deleted | `asmora: double delete`, exit 101 |
+| a stack, global or garbage address, or an interior one at a non-zero offset | `asmora: invalid delete`, exit 101 |
 | the address of a first field or element (offset 0) | the whole object ends |
 
 `delete` leaves `p` unchanged.

@@ -4,7 +4,7 @@
 # Fail if a diagnostic code is not registered in EVERY table that must list it.
 #
 # The compiler keeps four hand-maintained lists of the same set of codes:
-#   1. compiler/astra.inc        %define E_xxx <number>
+#   1. compiler/asmora.inc        %define E_xxx <number>
 #   2. compiler/diagnostics.asm  codetab: (dd code, dd severity, dq cs_, dq ct_)
 #   3. compiler/diagnostics.asm  %define CODE_COUNT N
 #   4. compiler/main.asm         codes: dd <numbers>, 0
@@ -20,7 +20,7 @@
 set -uo pipefail
 
 ROOT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
-INC="$ROOT/compiler/astra.inc"
+INC="$ROOT/compiler/asmora.inc"
 DIAG="$ROOT/compiler/diagnostics.asm"
 MAIN="$ROOT/compiler/main.asm"
 
@@ -37,13 +37,13 @@ function hard(msg)     { printf "diag-registration: %s\n", msg > "/dev/stderr"; 
 { sub(/\r$/, "") }
 
 FNR == 1 {
-  if      (FILENAME ~ /astra\.inc$/)       mode = "inc"
+  if      (FILENAME ~ /asmora\.inc$/)       mode = "inc"
   else if (FILENAME ~ /diagnostics\.asm$/) mode = "diag"
   else if (FILENAME ~ /main\.asm$/)        mode = "main"
   else                                     mode = "other"
 }
 
-# ---- compiler/astra.inc: %define E_/W_ <number> ---------------------------
+# ---- compiler/asmora.inc: %define E_/W_ <number> ---------------------------
 mode == "inc" && $1 == "%define" && $2 ~ /^[EW]_[A-Za-z0-9_]+$/ && $3 ~ /^[0-9]+$/ {
   name = $2; val = $3 + 0
   if (name in defs)    fail("C3", "duplicate %define " name)
@@ -109,7 +109,7 @@ mode == "main" && /^codes:[ \t]*dd[ \t]+/ {
 
 END {
   # ---- did we actually see each table? (a renamed label must not pass) ---
-  if (ndef  == 0) hard("no %define E_/W_ found in astra.inc")
+  if (ndef  == 0) hard("no %define E_/W_ found in asmora.inc")
   if (ntab  == 0) hard("no codetab entries found in diagnostics.asm")
   if (!have_cc)   hard("no %define CODE_COUNT found in diagnostics.asm")
   if (ncode == 0) hard("no `codes: dd ...` list found in main.asm")
@@ -125,7 +125,7 @@ END {
     if (nm in seen_entry) fail("C3", "duplicate codetab entry " nm)
     seen_entry[nm] = 1
 
-    if (!(nm in defs)) { fail("C2", "codetab lists " nm " but astra.inc does not %define it"); continue }
+    if (!(nm in defs)) { fail("C2", "codetab lists " nm " but asmora.inc does not %define it"); continue }
     v = defs[nm]
 
     if (v in seen_val) fail("C3", "codetab registers value " v " twice (" seen_val[v] ", " nm ")")
@@ -166,7 +166,7 @@ END {
   for (s in csstr) if (!(s in usedcs)) fail("C8", "code string " s " (\"" csstr[s] "\") is not referenced by codetab")
   for (s in ctstr) if (!(s in usedct)) fail("C8", "title " s " is not referenced by codetab")
 
-  # ---- C9: the list astra explain walks ---------------------------------
+  # ---- C9: the list asmora explain walks ---------------------------------
   if (codelist[ncode] != 0)
     fail("C9", "the codes list is not terminated by 0 (last value is " codelist[ncode] ")")
   for (i = 1; i < ncode; i++) {
@@ -182,7 +182,7 @@ END {
     if (!(tabname[i] in defs)) continue
     v = defs[tabname[i]]
     if (!(v in seen_code))
-      fail("C9", "codetab registers " tabname[i] " (" v ") but the codes list omits it -- astra explain " disp(v) " says [no such diagnostic code] and exits 2")
+      fail("C9", "codetab registers " tabname[i] " (" v ") but the codes list omits it -- asmora explain " disp(v) " says [no such diagnostic code] and exits 2")
   }
 
   if (errs) { printf "diag-registration: %d problem(s) -- build refused\n", errs > "/dev/stderr"; exit 1 }

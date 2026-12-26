@@ -1,4 +1,0 @@
-#use "../lib/closed.ast"
-process hidden_default() -> Int { return 1000; }
-process main() -> Int { io.println(priv_door()); io.println(hidden_default()); return 0; }
-process priv_door() -> Int { return open_door(); }

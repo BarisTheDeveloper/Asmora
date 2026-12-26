@@ -1,17 +1,17 @@
-# The linker of Astra
+# The linker of Asmora
 
-`linker/astra-link.ast` is a linker for Windows x86-64, written in Astra. It makes the
-executable out of the objects that NASM writes, so that nobody who uses Astra needs
+`linker/asmora-link.asmo` is a linker for Windows x86-64, written in Asmora. It makes the
+executable out of the objects that NASM writes, so that nobody who uses Asmora needs
 Microsoft's linker or the Windows SDK. `bash tools/build_linker.sh` makes
-`build/self/astra-link.exe`.
+`build/self/asmora-link.exe`.
 
 ## Use
 
-`toolchain.conf` says which linker the compilers start. An Astra download names this one;
+`toolchain.conf` says which linker the compilers start. An Asmora download names this one;
 a checkout names Microsoft's if `tools/setup_toolchain.py` finds it, or this one with
 
 ```bash
-python tools/setup_toolchain.py --link build/self/astra-link.exe
+python tools/setup_toolchain.py --link build/self/asmora-link.exe
 ```
 
 It takes the options that the compilers and `tools/build_compiler.sh` give to Microsoft's
@@ -27,7 +27,7 @@ linker, on the command line or in a file (`@FILE`):
 | `/NOLOGO /BREPRO /NODEFAULTLIB /LIBPATH /INCREMENTAL /PDBALTPATH` | no effect |
 | `/DEBUG /PDB` | a warning: no `.pdb` is made |
 
-Any other option or library is an error. Exit code: 0, or 1 with `astra-link: error: ...`
+Any other option or library is an error. Exit code: 0, or 1 with `asmora-link: error: ...`
 and no output file.
 
 ## What it does
@@ -56,7 +56,7 @@ with `.data`; and the resource section with the manifest that makes UTF-8 the co
 
 COMDAT sections, common and weak symbols, 32-bit addresses, resources in more than one
 object, other libraries and DLLs, debug information. The first ones are errors with a
-message; NASM writes none of them for Astra. Without a `.pdb` a debugger shows no source
+message; NASM writes none of them for Asmora. Without a `.pdb` a debugger shows no source
 lines: for that, name Microsoft's linker in `toolchain.conf`. With this linker the
 compiler does not make line tables either.
 

@@ -1,5 +1,5 @@
 ; ============================================================================
-;  Astra Runtime  --  runtime/runtime.asm
+;  Asmora Runtime  --  runtime/runtime.asm
 ;  Target: x86-64 Windows (PE/COFF), NASM syntax.
 ;
 ;  Freestanding: no CRT, no CRT initialisers, no hidden allocations.
@@ -21,29 +21,29 @@ bits 64
 
 %include "unicode.asm"
 
-global astra_entry
-global astra_print_str
-global astra_print_int
-global astra_print_bool
-global astra_print_char
-global astra_print_float
-global astra_print_nl
-global astra_flush
-global astra_alloc
-global astra_free
-global astra_rt_init
-global astra_str_eq
-global astra_panic
-global astra_set_target
-global astra_div_zero
-global astra_overflow
-global astra_fn___wadd
-global astra_fn___wsub
-global astra_fn___wmul
-global astra_shift_range
-global astra_bounds_fail
-global astra_null_deref
-global astra_chkstk
+global asmora_entry
+global asmora_print_str
+global asmora_print_int
+global asmora_print_bool
+global asmora_print_char
+global asmora_print_float
+global asmora_print_nl
+global asmora_flush
+global asmora_alloc
+global asmora_free
+global asmora_rt_init
+global asmora_str_eq
+global asmora_panic
+global asmora_set_target
+global asmora_div_zero
+global asmora_overflow
+global asmora_fn___wadd
+global asmora_fn___wsub
+global asmora_fn___wmul
+global asmora_shift_range
+global asmora_bounds_fail
+global asmora_null_deref
+global asmora_chkstk
 
 %define HS_NSB      24                  ; string builders: 0..15 programs, 16..23 std and runtime
 %define HS_FMT      23                  ; the one print_float writes into for __fmt_float
@@ -64,7 +64,7 @@ extern HeapFree
 extern AddVectoredExceptionHandler
 extern SetThreadStackGuarantee
 
-extern astra_main
+extern asmora_main
 
 section .rdata
 rt_nl:        db 10
@@ -78,17 +78,17 @@ rt_inf:       db "inf"
 rt_plus:      db "+"
 rt_minus:     db "-"
 rt_e:         db "e"
-rt_panic:     db "astra: runtime panic", 10
-rt_divzero:   db "astra: division by zero", 10, 0
-rt_overflow:  db "astra: integer overflow", 10, 0
-rt_shiftrange: db "astra: shift count out of range", 10, 0
-rt_bounds:    db "astra: index out of bounds", 10, 0
+rt_panic:     db "asmora: runtime panic", 10
+rt_divzero:   db "asmora: division by zero", 10, 0
+rt_overflow:  db "asmora: integer overflow", 10, 0
+rt_shiftrange: db "asmora: shift count out of range", 10, 0
+rt_bounds:    db "asmora: index out of bounds", 10, 0
 hs_nul:       db "NUL", 0
-rt_oom:       db "astra: out of memory", 10, 0
-rt_dfree:     db "astra: double delete", 10, 0
-rt_ifree:     db "astra: invalid delete", 10, 0
-rt_nullptr:   db "astra: null pointer dereference", 10, 0
-rt_stackovf:  db "astra: stack overflow", 10
+rt_oom:       db "asmora: out of memory", 10, 0
+rt_dfree:     db "asmora: double delete", 10, 0
+rt_ifree:     db "asmora: invalid delete", 10, 0
+rt_nullptr:   db "asmora: null pointer dereference", 10, 0
+rt_stackovf:  db "asmora: stack overflow", 10
 RT_STACKOVF_LEN equ $ - rt_stackovf
 
 align 8
@@ -107,9 +107,9 @@ rt_guarantee: resd 1
 section .text
 
 ; ---------------------------------------------------------------------------
-; astra_rt_init -- cache the stderr handle, for the overflow handler.
+; asmora_rt_init -- cache the stderr handle, for the overflow handler.
 ; ---------------------------------------------------------------------------
-astra_rt_init:
+asmora_rt_init:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -121,32 +121,32 @@ astra_rt_init:
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_entry -- PE entry point.  Calls astra_main, exits with its code.
+; asmora_entry -- PE entry point.  Calls asmora_main, exits with its code.
 ; ---------------------------------------------------------------------------
-astra_entry:
+asmora_entry:
         cld                               ; DF must be clear for every rep movs/stos
         mov     rbp, rsp
         and     rsp, -16
         sub     rsp, 32
-        call    astra_rt_init
+        call    asmora_rt_init
         call    hp_init
         lea     rcx, [rel rt_guarantee]   ; reserve stack for the overflow handler
         mov     dword [rcx], 32768
         call    SetThreadStackGuarantee
         mov     ecx, 1                    ; first handler
-        lea     rdx, [rel astra_veh]
+        lea     rdx, [rel asmora_veh]
         call    AddVectoredExceptionHandler
-        call    astra_main
+        call    asmora_main
         mov     ecx, eax
         call    ExitProcess
 
 ; ---------------------------------------------------------------------------
-; astra_veh(rcx = EXCEPTION_POINTERS*) -- vectored exception handler.
+; asmora_veh(rcx = EXCEPTION_POINTERS*) -- vectored exception handler.
 ; EXCEPTION_STACK_OVERFLOW: message on stderr, exit 101, using almost no
 ; stack (two direct kernel32 calls).  A first look at a part of the shadow of the
 ; heap: hp_fault provides it.  Anything else: continue the search.
 ; ---------------------------------------------------------------------------
-astra_veh:
+asmora_veh:
         mov     rax, [rcx]                ; EXCEPTION_RECORD*
         cmp     dword [rax], 0xC00000FD
         jne     .other
@@ -186,11 +186,11 @@ astra_veh:
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_chkstk(eax = frame bytes) -- probe every 4 KiB page below rsp, in
+; asmora_chkstk(eax = frame bytes) -- probe every 4 KiB page below rsp, in
 ; order, so the guard page is hit one page at a time.  Clobbers only rax,
 ; r11 and flags; rsp is unchanged.
 ; ---------------------------------------------------------------------------
-astra_chkstk:
+asmora_chkstk:
         mov     eax, eax
         mov     r11, rsp
 .page:
@@ -206,9 +206,9 @@ astra_chkstk:
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_print_str(rcx = ptr, rdx = len)
+; asmora_print_str(rcx = ptr, rdx = len)
 ; ---------------------------------------------------------------------------
-astra_print_str:
+asmora_print_str:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 96
@@ -245,9 +245,9 @@ astra_print_str:
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_print_int(rcx = signed 64-bit)
+; asmora_print_int(rcx = signed 64-bit)
 ; ---------------------------------------------------------------------------
-astra_print_int:
+asmora_print_int:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 64
@@ -279,15 +279,15 @@ astra_print_int:
         lea     rdx, [rel rt_itoa_buf+31]
         sub     rdx, rdi
         mov     rcx, rdi
-        call    astra_print_str
+        call    asmora_print_str
         mov     rdi, [rbp-8]
         leave
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_print_bool(rcx = 0/1)
+; asmora_print_bool(rcx = 0/1)
 ; ---------------------------------------------------------------------------
-astra_print_bool:
+asmora_print_bool:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -295,50 +295,50 @@ astra_print_bool:
         jz      .false
         lea     rcx, [rel rt_true]
         mov     rdx, 4
-        call    astra_print_str
+        call    asmora_print_str
         leave
         ret
 .false:
         lea     rcx, [rel rt_false]
         mov     rdx, 5
-        call    astra_print_str
+        call    asmora_print_str
         leave
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_print_char(rcx = byte)
+; asmora_print_char(rcx = byte)
 ; ---------------------------------------------------------------------------
-astra_print_char:
+asmora_print_char:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
         mov     [rbp-8], cl
         lea     rcx, [rbp-8]
         mov     rdx, 1
-        call    astra_print_str
+        call    asmora_print_str
         leave
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_print_nl()
+; asmora_print_nl()
 ; ---------------------------------------------------------------------------
-astra_print_nl:
+asmora_print_nl:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 32
         lea     rcx, [rel rt_nl]
         mov     rdx, 1
-        call    astra_print_str
+        call    asmora_print_str
         leave
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_print_float(xmm0 = double)
+; asmora_print_float(xmm0 = double)
 ;
 ;   |x| in [1e-4, 1e15) -> fixed notation, 6 fractional digits, zeros trimmed
 ;   otherwise           -> <mantissa>e<+/-exp>
 ; ---------------------------------------------------------------------------
-astra_print_float:
+asmora_print_float:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 192
@@ -363,7 +363,7 @@ astra_print_float:
         mov     [rbp-64], rax             ; WriteFile may clobber xmm0
         lea     rcx, [rel rt_minus]
         mov     rdx, 1
-        call    astra_print_str
+        call    asmora_print_str
         mov     rax, [rbp-64]
         btc     rax, 63
         movq    xmm0, rax
@@ -381,11 +381,11 @@ astra_print_float:
         jns     .zero_pos
         lea     rcx, [rel rt_minus]
         mov     rdx, 1
-        call    astra_print_str
+        call    asmora_print_str
 .zero_pos:
         lea     rcx, [rel rt_zero]
         mov     rdx, 3
-        call    astra_print_str
+        call    asmora_print_str
         jmp     .done
 .special:
         mov     [rbp-64], rax
@@ -395,7 +395,7 @@ astra_print_float:
         jz      .sp_inf_check
         lea     rcx, [rel rt_nan]
         mov     rdx, 3
-        call    astra_print_str
+        call    asmora_print_str
         jmp     .done
 .sp_inf_check:
         mov     rax, [rbp-64]
@@ -403,11 +403,11 @@ astra_print_float:
         jns     .sp_inf
         lea     rcx, [rel rt_minus]
         mov     rdx, 1
-        call    astra_print_str
+        call    asmora_print_str
 .sp_inf:
         lea     rcx, [rel rt_inf]
         mov     rdx, 3
-        call    astra_print_str
+        call    asmora_print_str
         jmp     .done
 .sci:
         xor     ebx, ebx
@@ -436,24 +436,24 @@ astra_print_float:
         call    .fixed
         lea     rcx, [rel rt_e]
         mov     rdx, 1
-        call    astra_print_str
+        call    asmora_print_str
         mov     ebx, [rbp-72]
         test    ebx, ebx
         js      .sci_neg
         lea     rcx, [rel rt_plus]
         mov     rdx, 1
-        call    astra_print_str
+        call    asmora_print_str
         mov     ebx, [rbp-72]
         jmp     .sci_exp
 .sci_neg:
         lea     rcx, [rel rt_minus]
         mov     rdx, 1
-        call    astra_print_str
+        call    asmora_print_str
         mov     ebx, [rbp-72]
         neg     ebx
 .sci_exp:
         movsxd  rcx, ebx
-        call    astra_print_int
+        call    asmora_print_int
         jmp     .done
 ; ---- internal: print xmm0 (non-negative) in fixed notation ---------------
 .fixed:
@@ -465,7 +465,7 @@ astra_print_float:
         subsd   xmm0, xmm1
         movsd   [rbp-40], xmm0
         mov     rcx, [rbp-32]
-        call    astra_print_int
+        call    asmora_print_int
         lea     rdi, [rbp-128]
         mov     ebx, 6
         movsd   xmm0, [rbp-40]
@@ -498,17 +498,17 @@ astra_print_float:
         mov     [rbp-48], rsi
         mov     [rbp-56], rdx
         mov     rdx, 1
-        call    astra_print_str
+        call    asmora_print_str
         mov     rsi, [rbp-48]
         mov     rdx, [rbp-56]
         mov     rcx, rsi
-        call    astra_print_str
+        call    asmora_print_str
         add     rsp, 8
         ret
 .fixed_dotzero:
         lea     rcx, [rel rt_zero_dot]
         mov     rdx, 2
-        call    astra_print_str
+        call    asmora_print_str
 .fixed_ret:
         add     rsp, 8
         ret
@@ -521,15 +521,15 @@ astra_print_float:
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_flush() -- stdout is unbuffered.
+; asmora_flush() -- stdout is unbuffered.
 ; ---------------------------------------------------------------------------
-astra_flush:
+asmora_flush:
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_str_eq(rcx = a, rdx = alen, r8 = b, r9 = blen) -> rax = 1/0
+; asmora_str_eq(rcx = a, rdx = alen, r8 = b, r9 = blen) -> rax = 1/0
 ; ---------------------------------------------------------------------------
-astra_str_eq:
+asmora_str_eq:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -559,9 +559,9 @@ astra_str_eq:
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_alloc(rcx = bytes) -> rax (16-byte aligned, zeroed, or 0)
+; asmora_alloc(rcx = bytes) -> rax (16-byte aligned, zeroed, or 0)
 ; ---------------------------------------------------------------------------
-astra_alloc:
+asmora_alloc:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 64
@@ -581,9 +581,9 @@ astra_alloc:
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_free(rcx = pointer)
+; asmora_free(rcx = pointer)
 ; ---------------------------------------------------------------------------
-astra_free:
+asmora_free:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 64
@@ -600,17 +600,17 @@ astra_free:
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_set_target(rcx = 1 stdout / 2 stderr)
+; asmora_set_target(rcx = 1 stdout / 2 stderr)
 ; ---------------------------------------------------------------------------
-astra_set_target:
+asmora_set_target:
         mov     [rt_target], rcx
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_div_zero() -- integer division by zero: message on stderr, exit 101.
+; asmora_div_zero() -- integer division by zero: message on stderr, exit 101.
 ; Never returns.
 ; ---------------------------------------------------------------------------
-astra_bounds_fail:
+asmora_bounds_fail:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -618,7 +618,7 @@ astra_bounds_fail:
         lea     rsi, [rel rt_bounds]
         jmp     rt_fatal
 
-astra_shift_range:
+asmora_shift_range:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -627,7 +627,7 @@ astra_shift_range:
         jmp     rt_fatal
 
 ; generated code comes here with `jo`, not with a call
-astra_overflow:
+asmora_overflow:
         and     rsp, -16
         sub     rsp, 8
         push    rbp
@@ -637,7 +637,7 @@ astra_overflow:
         lea     rsi, [rel rt_overflow]
         jmp     rt_fatal
 
-astra_div_zero:
+asmora_div_zero:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -652,30 +652,30 @@ rt_fatal:
         jmp     .len
 .emit:
         mov     rcx, rsi
-        call    astra_print_str
+        call    asmora_print_str
         mov     ecx, 101
         jmp     hs_leave
 
 ; ---------------------------------------------------------------------------
-; astra_panic() -- unrecoverable runtime error (no unwinding in stage 1).
+; asmora_panic() -- unrecoverable runtime error (no unwinding in stage 1).
 ; ---------------------------------------------------------------------------
-astra_panic:
+asmora_panic:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
         mov     qword [rt_target], 2
         lea     rcx, [rel rt_panic]
         mov     rdx, 23
-        call    astra_print_str
+        call    asmora_print_str
         mov     ecx, 101
         jmp     hs_leave
 
 %include "heap.asm"
 
 ; ---------------------------------------------------------------------------
-; astra_null_deref() -- never returns.
+; asmora_null_deref() -- never returns.
 ; ---------------------------------------------------------------------------
-astra_null_deref:
+asmora_null_deref:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -755,84 +755,84 @@ extern ReadConsoleW
 extern GetACP
 extern GetLocaleInfoW
 
-global astra_fn___argc
-global astra_fn___argv
-global astra_fn___ok
-global astra_fn___read
-global astra_fn___write
-global astra_fn___len
-global astra_fn___at
-global astra_fn___sub
-global astra_fn___sb_reset
-global astra_fn___sb_putc
-global astra_fn___sb_puts
-global astra_fn___sb_puti
-global astra_fn___sb_len
-global astra_fn___sb_str
-global astra_fn___run
-global astra_fn___exit
-global astra_fn___self
-global astra_fn___mkdir
-global astra_fn___remove
-global astra_fn___exists
-global astra_fn___sleep
-global astra_fn___canon
-global astra_fn___fmt_float
-global astra_fn___concat
-global astra_fn___append
-global astra_fn___append_to
-global astra_fn___spaced
-global astra_fn___text_int
-global astra_fn___text_bool
-global astra_fn___text_char
-global astra_fn___read_line
-global astra_fn___open
-global astra_fn___fread
-global astra_fn___fwrite
-global astra_fn___close
-global astra_fn___is_dir
-global astra_fn___rmdir
-global astra_fn___trunc
-global astra_fn___sqrt
-global astra_fn___chr
-global astra_fn___ord
-global astra_fn___mem_new
-global astra_fn___mem_at
-global astra_fn___mem_new_s
-global astra_fn___mem_at_s
-global astra_fn___rename
-global astra_fn___lock
-global astra_fn___unlock
-global astra_fn___list
-global astra_fn___run_to
-global astra_fn___ticks
-global astra_fn___getenv
-global astra_fn___setenv
-global astra_fn___attributes
-global astra_fn___unprotect
-global astra_fn___write_limit
-global astra_fn___args_after
-global astra_fn___catch
-global astra_fn___uncatch
-global astra_fn___capture
-global astra_fn___arena
-global astra_fn___arena_size
-global astra_fn___arena_reset
-global astra_fn___stdin_wait
-global astra_fn___stdin_read
-global astra_fn___send
-global astra_fn___stamp
-global astra_fn___recode
-global astra_fn___ansi_page
-global astra_fn___prog_start
-global astra_fn___prog_wait
-global astra_fn___prog_code
-global astra_fn___prog_id
-global astra_fn___prog_stop
-global astra_fn___my_id
-global astra_fn___cpus
-global astra_fn___cwd
-global astra_fn___chdir
+global asmora_fn___argc
+global asmora_fn___argv
+global asmora_fn___ok
+global asmora_fn___read
+global asmora_fn___write
+global asmora_fn___len
+global asmora_fn___at
+global asmora_fn___sub
+global asmora_fn___sb_reset
+global asmora_fn___sb_putc
+global asmora_fn___sb_puts
+global asmora_fn___sb_puti
+global asmora_fn___sb_len
+global asmora_fn___sb_str
+global asmora_fn___run
+global asmora_fn___exit
+global asmora_fn___self
+global asmora_fn___mkdir
+global asmora_fn___remove
+global asmora_fn___exists
+global asmora_fn___sleep
+global asmora_fn___canon
+global asmora_fn___fmt_float
+global asmora_fn___concat
+global asmora_fn___append
+global asmora_fn___append_to
+global asmora_fn___spaced
+global asmora_fn___text_int
+global asmora_fn___text_bool
+global asmora_fn___text_char
+global asmora_fn___read_line
+global asmora_fn___open
+global asmora_fn___fread
+global asmora_fn___fwrite
+global asmora_fn___close
+global asmora_fn___is_dir
+global asmora_fn___rmdir
+global asmora_fn___trunc
+global asmora_fn___sqrt
+global asmora_fn___chr
+global asmora_fn___ord
+global asmora_fn___mem_new
+global asmora_fn___mem_at
+global asmora_fn___mem_new_s
+global asmora_fn___mem_at_s
+global asmora_fn___rename
+global asmora_fn___lock
+global asmora_fn___unlock
+global asmora_fn___list
+global asmora_fn___run_to
+global asmora_fn___ticks
+global asmora_fn___getenv
+global asmora_fn___setenv
+global asmora_fn___attributes
+global asmora_fn___unprotect
+global asmora_fn___write_limit
+global asmora_fn___args_after
+global asmora_fn___catch
+global asmora_fn___uncatch
+global asmora_fn___capture
+global asmora_fn___arena
+global asmora_fn___arena_size
+global asmora_fn___arena_reset
+global asmora_fn___stdin_wait
+global asmora_fn___stdin_read
+global asmora_fn___send
+global asmora_fn___stamp
+global asmora_fn___recode
+global asmora_fn___ansi_page
+global asmora_fn___prog_start
+global asmora_fn___prog_wait
+global asmora_fn___prog_code
+global asmora_fn___prog_id
+global asmora_fn___prog_stop
+global asmora_fn___my_id
+global asmora_fn___cpus
+global asmora_fn___cwd
+global asmora_fn___chdir
 
 section .bss
 hs_ok:          resq 1
@@ -1130,14 +1130,14 @@ hs_parse:
         pop     rbp
         ret
 
-astra_fn___argc:
+asmora_fn___argc:
         sub     rsp, 40
         call    hs_parse
         mov     rax, [hs_argc]
         add     rsp, 40
         ret
 
-astra_fn___argv:                        ; (i) -> String
+asmora_fn___argv:                        ; (i) -> String
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -1153,7 +1153,7 @@ astra_fn___argv:                        ; (i) -> String
         leave
         ret
 
-astra_fn___args_after:                  ; (i) -> the command line after argument i, as typed
+asmora_fn___args_after:                  ; (i) -> the command line after argument i, as typed
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -1177,11 +1177,11 @@ astra_fn___args_after:                  ; (i) -> the command line after argument
         leave
         ret
 
-astra_fn___ok:                          ; () -> Bool: did the last file call work
+asmora_fn___ok:                          ; () -> Bool: did the last file call work
         mov     rax, [hs_ok]
         ret
 
-astra_fn___read:                        ; (path) -> String
+asmora_fn___read:                        ; (path) -> String
         push    rbp
         mov     rbp, rsp
         sub     rsp, 112
@@ -1238,7 +1238,7 @@ astra_fn___read:                        ; (path) -> String
         leave
         ret
 
-astra_fn___write:                       ; (path, data) -> Bool
+asmora_fn___write:                       ; (path, data) -> Bool
         push    rbp
         mov     rbp, rsp
         sub     rsp, 112
@@ -1285,7 +1285,7 @@ astra_fn___write:                       ; (path, data) -> Bool
         leave
         ret
 
-astra_fn___len:                         ; (s) -> Int
+asmora_fn___len:                         ; (s) -> Int
         xor     eax, eax
         test    rcx, rcx
         jz      .done
@@ -1293,7 +1293,7 @@ astra_fn___len:                         ; (s) -> Int
 .done:
         ret
 
-astra_fn___at:                          ; (s, i) -> byte, or -1 outside s
+asmora_fn___at:                          ; (s, i) -> byte, or -1 outside s
         mov     rax, -1
         test    rcx, rcx
         jz      .done
@@ -1303,7 +1303,7 @@ astra_fn___at:                          ; (s, i) -> byte, or -1 outside s
 .done:
         ret
 
-astra_fn___sub:                         ; (s, start, n) -> String, clamped to s
+asmora_fn___sub:                         ; (s, start, n) -> String, clamped to s
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -1336,7 +1336,7 @@ astra_fn___sub:                         ; (s, start, n) -> String, clamped to s
         ret
 
 ; ---- string builders: handles 0 .. HS_NSB-1; a bad handle ends the program
-astra_fn___sb_reset:                    ; (h)
+asmora_fn___sb_reset:                    ; (h)
         cmp     rcx, HS_NSB
         jae     hs_bad_sb
         lea     rax, [hs_sb_len]
@@ -1346,7 +1346,7 @@ astra_fn___sb_reset:                    ; (h)
 
 hs_bad_sb:
         sub     rsp, 40
-        jmp     astra_bounds_fail
+        jmp     asmora_bounds_fail
 
 ; hs_reserve(rcx = handle, rdx = bytes to add) -> rax = where they go
 hs_reserve:
@@ -1420,7 +1420,7 @@ hs_reserve:
         pop     rbp
         ret
 
-astra_fn___sb_putc:                     ; (h, byte)
+asmora_fn___sb_putc:                     ; (h, byte)
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -1456,7 +1456,7 @@ hs_append:
         leave
         ret
 
-astra_fn___sb_puts:                     ; (h, s)
+asmora_fn___sb_puts:                     ; (h, s)
         test    rdx, rdx
         jz      .empty
         mov     r8, [rdx]
@@ -1466,7 +1466,7 @@ astra_fn___sb_puts:                     ; (h, s)
         xor     r8d, r8d
         jmp     hs_append
 
-astra_fn___sb_puti:                     ; (h, v) in decimal
+asmora_fn___sb_puti:                     ; (h, v) in decimal
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -1501,14 +1501,14 @@ astra_fn___sb_puti:                     ; (h, v) in decimal
         leave
         ret
 
-astra_fn___sb_len:                      ; (h) -> Int
+asmora_fn___sb_len:                      ; (h) -> Int
         cmp     rcx, HS_NSB
         jae     hs_bad_sb
         lea     rax, [hs_sb_len]
         mov     rax, [rax+rcx*8]
         ret
 
-astra_fn___sb_str:                      ; (h) -> String copy of the contents
+asmora_fn___sb_str:                      ; (h) -> String copy of the contents
         cmp     rcx, HS_NSB
         jae     hs_bad_sb
         lea     rax, [hs_sb_len]
@@ -1517,7 +1517,7 @@ astra_fn___sb_str:                      ; (h) -> String copy of the contents
         mov     rcx, [rax+rcx*8]
         jmp     hs_make
 
-astra_fn___run:                         ; (command line) -> exit code, -1: not started
+asmora_fn___run:                         ; (command line) -> exit code, -1: not started
         push    rbp
         mov     rbp, rsp
         sub     rsp, 320
@@ -1572,7 +1572,7 @@ astra_fn___run:                         ; (command line) -> exit code, -1: not s
         leave
         ret
 
-astra_fn___exit:                        ; (code)
+asmora_fn___exit:                        ; (code)
 ; end with exit code ecx, or go back to __catch when there is one
 hs_leave:
         cmp     qword [hs_catch], 0
@@ -1613,7 +1613,7 @@ hs_leave:
 ; message, comes back to this place instead, once, with the result n + 1. The
 ; function that called __catch must still be running then: __uncatch before it ends.
 ; They nest, up to HS_NCATCH deep; an error goes to the innermost.
-astra_fn___catch:
+asmora_fn___catch:
         cmp     qword [hs_catch], HS_NCATCH
         jae     hs_bad_sb
         imul    rdx, [hs_catch], 240
@@ -1645,7 +1645,7 @@ astra_fn___catch:
         xor     eax, eax
         ret
 
-astra_fn___uncatch:                     ; ()
+asmora_fn___uncatch:                     ; ()
         cmp     qword [hs_catch], 0
         je      .none
         dec     qword [hs_catch]
@@ -1655,7 +1655,7 @@ astra_fn___uncatch:                     ; ()
 
 ; (h) what io.print and its kin write, to either stream, goes to string builder h
 ; from now on; -1: to the streams again
-astra_fn___capture:
+asmora_fn___capture:
         inc     rcx
         mov     [hs_capture], rcx
         xor     eax, eax
@@ -1663,20 +1663,20 @@ astra_fn___capture:
 
 ; (n) new Strings are made in arena n (1 to 7) from now on; 0: each by itself, for
 ; as long as the program runs
-astra_fn___arena:
+asmora_fn___arena:
         and     ecx, HS_NARENA-1
         mov     [hs_arena], rcx
         xor     eax, eax
         ret
 
-astra_fn___arena_size:                  ; (n) -> bytes of the Strings in it
+asmora_fn___arena_size:                  ; (n) -> bytes of the Strings in it
         and     ecx, HS_NARENA-1
         lea     rax, [hs_ar_used]
         mov     rax, [rax+rcx*8]
         ret
 
 ; (n) all Strings of arena n are gone; the first block of memory is kept
-astra_fn___arena_reset:
+asmora_fn___arena_reset:
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -1694,7 +1694,7 @@ astra_fn___arena_reset:
         mov     rsi, [rcx]              ; the one before
         test    rsi, rsi
         jz      .first
-        call    astra_free
+        call    asmora_free
         mov     rcx, rsi
         jmp     .free
 .first:
@@ -1770,7 +1770,7 @@ hs_arena_new:
         ret
 
 ; (milliseconds) -> Bool: is there standard input, or its end? Waits that long.
-astra_fn___stdin_wait:
+asmora_fn___stdin_wait:
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -1818,7 +1818,7 @@ astra_fn___stdin_wait:
 
 ; (n) -> the next n bytes of standard input, after what __read_line took; fewer, and
 ; __ok is false, at its end
-astra_fn___stdin_read:
+asmora_fn___stdin_read:
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -1898,7 +1898,7 @@ astra_fn___stdin_read:
         pop     rbp
         ret
 
-astra_fn___send:                        ; (s) -> Bool: written to standard output, also under __capture
+asmora_fn___send:                        ; (s) -> Bool: written to standard output, also under __capture
         mov     eax, 1
         test    rcx, rcx
         jz      .out
@@ -1911,7 +1911,7 @@ astra_fn___send:                        ; (s) -> Bool: written to standard outpu
 
 ; (path) -> a number that changes when the file is written (from its time and size),
 ; 0: there is no such file
-astra_fn___stamp:
+asmora_fn___stamp:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -1932,7 +1932,7 @@ astra_fn___stamp:
         ret
 
 ; () -> the ANSI code page of Windows: what a program without a manifest opens files with
-astra_fn___ansi_page:
+asmora_fn___ansi_page:
         sub     rsp, 56
         mov     dword [rsp+40], 0
         mov     ecx, 0x800              ; LOCALE_SYSTEM_DEFAULT
@@ -1946,7 +1946,7 @@ astra_fn___ansi_page:
 
 ; (s, code page, code page) -> s in the second one (0: that of file names here,
 ; 65001: UTF-8); __ok is false when it has something the other lacks
-astra_fn___recode:
+asmora_fn___recode:
         push    rbp
         mov     rbp, rsp
         push    rbx
@@ -2033,7 +2033,7 @@ astra_fn___recode:
         pop     rbp
         ret
 
-astra_fn___self:                        ; () -> path of this executable
+asmora_fn___self:                        ; () -> path of this executable
         push    rbp
         mov     rbp, rsp
         sub     rsp, 32
@@ -2056,7 +2056,7 @@ astra_fn___self:                        ; () -> path of this executable
         leave
         ret
 
-astra_fn___mkdir:                       ; (path) -> Bool: the directory is there
+asmora_fn___mkdir:                       ; (path) -> Bool: the directory is there
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -2078,7 +2078,7 @@ astra_fn___mkdir:                       ; (path) -> Bool: the directory is there
         leave
         ret
 
-astra_fn___remove:                      ; (path) -> Bool: no such file remains
+asmora_fn___remove:                      ; (path) -> Bool: no such file remains
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -2211,7 +2211,7 @@ hs_spawn:
 ; the programs it started wrote more than __write_limit allowed. Standard input is
 ; empty. "Stopped" includes the programs it started. All of them also end when this
 ; program is killed meanwhile: Windows ends what is in the job with its last handle.
-astra_fn___run_to:
+asmora_fn___run_to:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 400
@@ -2376,7 +2376,7 @@ hs_nul_open:                            ; an inheritable handle that reads nothi
 ; (command line, stdout file, stderr file) -> number, or -1: not started. Without the
 ; names it has the input and output of this program; with them its input is empty. An
 ; empty second name: stderr goes to the first file as well.
-astra_fn___prog_start:
+asmora_fn___prog_start:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 304
@@ -2513,7 +2513,7 @@ hs_prog_of:
 .r:
         ret
 
-astra_fn___prog_wait:                   ; (number, milliseconds, -1: for ever) -> Bool: it has ended
+asmora_fn___prog_wait:                   ; (number, milliseconds, -1: for ever) -> Bool: it has ended
         push    rbp
         mov     rbp, rsp
         sub     rsp, 64
@@ -2558,7 +2558,7 @@ astra_fn___prog_wait:                   ; (number, milliseconds, -1: for ever) -
         leave
         ret
 
-astra_fn___prog_code:                   ; (number) -> exit code, or -1: runs, or not known
+asmora_fn___prog_code:                   ; (number) -> exit code, or -1: runs, or not known
         call    hs_prog_of
         test    rax, rax
         js      .r
@@ -2573,7 +2573,7 @@ astra_fn___prog_code:                   ; (number) -> exit code, or -1: runs, or
         mov     rax, -1
         ret
 
-astra_fn___prog_id:                     ; (number) -> the number Windows has for it, or -1
+asmora_fn___prog_id:                     ; (number) -> the number Windows has for it, or -1
         call    hs_prog_of
         test    rax, rax
         js      .r
@@ -2582,7 +2582,7 @@ astra_fn___prog_id:                     ; (number) -> the number Windows has for
 .r:
         ret
 
-astra_fn___prog_stop:                   ; (number) ends it and what it started, with exit code 1
+asmora_fn___prog_stop:                   ; (number) ends it and what it started, with exit code 1
         sub     rsp, 40
         call    hs_prog_of
         test    rax, rax
@@ -2606,20 +2606,20 @@ astra_fn___prog_stop:                   ; (number) ends it and what it started, 
         add     rsp, 40
         ret
 
-astra_fn___my_id:                       ; () -> the number Windows has for this program
+asmora_fn___my_id:                       ; () -> the number Windows has for this program
         sub     rsp, 40
         call    GetCurrentProcessId
         add     rsp, 40
         ret
 
-astra_fn___cpus:                        ; () -> threads that can run at the same time
+asmora_fn___cpus:                        ; () -> threads that can run at the same time
         sub     rsp, 40
         mov     ecx, 0xFFFF             ; ALL_PROCESSOR_GROUPS
         call    GetActiveProcessorCount
         add     rsp, 40
         ret
 
-astra_fn___cwd:                         ; () -> the current folder
+asmora_fn___cwd:                         ; () -> the current folder
         push    rbp
         mov     rbp, rsp
         sub     rsp, 32
@@ -2632,7 +2632,7 @@ astra_fn___cwd:                         ; () -> the current folder
         leave
         ret
 
-astra_fn___chdir:                       ; (path) -> Bool
+asmora_fn___chdir:                       ; (path) -> Bool
         sub     rsp, 40
         call    hs_cstr
         mov     rcx, rax
@@ -2643,7 +2643,7 @@ astra_fn___chdir:                       ; (path) -> Bool
         add     rsp, 40
         ret
 
-astra_fn___rename:                      ; (from, to) -> Bool: replaces `to` in one step
+asmora_fn___rename:                      ; (from, to) -> Bool: replaces `to` in one step
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -2664,7 +2664,7 @@ astra_fn___rename:                      ; (from, to) -> Bool: replaces `to` in o
 
 ; (path, milliseconds) -> Bool: this process alone holds the lock file, which
 ; goes away with it. Up to four at a time; __unlock gives back the last one.
-astra_fn___lock:
+asmora_fn___lock:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -2705,7 +2705,7 @@ astra_fn___lock:
         leave
         ret
 
-astra_fn___unlock:
+asmora_fn___unlock:
         sub     rsp, 40
         mov     rcx, [hs_lock]
         test    rcx, rcx
@@ -2726,7 +2726,7 @@ astra_fn___unlock:
 
 ; (directory) -> the names in it, a line feed after each; a directory's name ends
 ; in a backslash. In the order Windows gives. "" when it cannot be read.
-astra_fn___list:
+asmora_fn___list:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 704
@@ -2735,23 +2735,23 @@ astra_fn___list:
         mov     rdx, rcx
         mov     [rbp-24], rcx
         mov     ecx, HS_FMT
-        call    astra_fn___sb_reset
+        call    asmora_fn___sb_reset
         mov     ecx, HS_FMT
         mov     rdx, [rbp-24]
-        call    astra_fn___sb_puts
+        call    asmora_fn___sb_puts
         mov     ecx, HS_FMT
         mov     edx, 92
-        call    astra_fn___sb_putc
+        call    asmora_fn___sb_putc
         mov     ecx, HS_FMT
         mov     edx, '*'
-        call    astra_fn___sb_putc
+        call    asmora_fn___sb_putc
         mov     ecx, HS_FMT
-        call    astra_fn___sb_str
+        call    asmora_fn___sb_str
         mov     rcx, rax
         call    hs_path
         mov     rsi, rax
         mov     ecx, HS_FMT
-        call    astra_fn___sb_reset
+        call    asmora_fn___sb_reset
         ; the W functions, because the A ones have room for 259 bytes of a name only
         xor     ecx, ecx
         xor     edx, edx
@@ -2793,7 +2793,7 @@ astra_fn___list:
         test    edx, edx
         jz      .ended
         mov     ecx, HS_FMT
-        call    astra_fn___sb_putc
+        call    asmora_fn___sb_putc
         inc     rsi
         jmp     .name
 .ended:
@@ -2801,11 +2801,11 @@ astra_fn___list:
         jz      .file
         mov     ecx, HS_FMT
         mov     edx, 92
-        call    astra_fn___sb_putc
+        call    asmora_fn___sb_putc
 .file:
         mov     ecx, HS_FMT
         mov     edx, 10
-        call    astra_fn___sb_putc
+        call    asmora_fn___sb_putc
 .next:
         mov     rcx, rbx
         lea     rdx, [rbp-624]
@@ -2816,13 +2816,13 @@ astra_fn___list:
         call    FindClose
 .end:
         mov     ecx, HS_FMT
-        call    astra_fn___sb_str
+        call    asmora_fn___sb_str
         mov     rbx, [rbp-8]
         mov     rsi, [rbp-16]
         leave
         ret
 
-astra_fn___getenv:                      ; (name) -> its value; __ok is false without one
+asmora_fn___getenv:                      ; (name) -> its value; __ok is false without one
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -2858,7 +2858,7 @@ astra_fn___getenv:                      ; (name) -> its value; __ok is false wit
         leave
         ret
 
-astra_fn___setenv:                      ; (name, value) for the programs started from here;
+asmora_fn___setenv:                      ; (name, value) for the programs started from here;
         push    rbp                     ; "" removes the variable
         mov     rbp, rsp
         sub     rsp, 48
@@ -2876,7 +2876,7 @@ astra_fn___setenv:                      ; (name, value) for the programs started
         leave
         ret
 
-astra_fn___attributes:                  ; (path) -> the Windows file attributes or -1
+asmora_fn___attributes:                  ; (path) -> the Windows file attributes or -1
         sub     rsp, 40
         call    hs_path
         mov     rcx, rax
@@ -2885,7 +2885,7 @@ astra_fn___attributes:                  ; (path) -> the Windows file attributes 
         add     rsp, 40
         ret
 
-astra_fn___unprotect:                   ; (path) a read-only file can be deleted after this
+asmora_fn___unprotect:                   ; (path) a read-only file can be deleted after this
         sub     rsp, 40
         call    hs_path
         mov     rcx, rax
@@ -2895,25 +2895,25 @@ astra_fn___unprotect:                   ; (path) a read-only file can be deleted
         add     rsp, 40
         ret
 
-astra_fn___write_limit:                 ; (bytes) that the next __run_to may write
+asmora_fn___write_limit:                 ; (bytes) that the next __run_to may write
         mov     [hs_wlimit], rcx
         xor     eax, eax
         ret
 
-astra_fn___ticks:                       ; () -> milliseconds since Windows started
+asmora_fn___ticks:                       ; () -> milliseconds since Windows started
         sub     rsp, 40
         call    GetTickCount64
         add     rsp, 40
         ret
 
-astra_fn___sleep:                       ; (milliseconds)
+asmora_fn___sleep:                       ; (milliseconds)
         sub     rsp, 40
         call    Sleep
         add     rsp, 40
         xor     eax, eax
         ret
 
-astra_fn___exists:                      ; (path) -> Bool
+asmora_fn___exists:                      ; (path) -> Bool
         sub     rsp, 40
         call    hs_path
         mov     rcx, rax
@@ -2929,7 +2929,7 @@ astra_fn___exists:                      ; (path) -> Bool
 ;  docs/STDLIB.md lists who uses what.
 ; ---------------------------------------------------------------------------
 ; (path) -> the one full path of a file; of a folder when the path ends in a backslash
-astra_fn___canon:
+asmora_fn___canon:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -2981,7 +2981,7 @@ astra_fn___canon:
         leave
         ret
 
-astra_fn___fmt_float:                   ; (x) -> String, the text io.print writes
+asmora_fn___fmt_float:                   ; (x) -> String, the text io.print writes
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -2990,34 +2990,34 @@ astra_fn___fmt_float:                   ; (x) -> String, the text io.print write
         mov     qword [rt_target], 3
         lea     rax, [hs_sb_len]
         mov     qword [rax+HS_FMT*8], 0
-        call    astra_print_float
+        call    asmora_print_float
         mov     rax, [rbp-8]
         mov     [rt_target], rax
         mov     ecx, HS_FMT
-        call    astra_fn___sb_str
+        call    asmora_fn___sb_str
         leave
         ret
 
 ; what `+` and `+=` with text on one side call (sema puts the calls in)
-astra_fn___append:                      ; (b, a) -> a + b: `a += b` evaluates b first
+asmora_fn___append:                      ; (b, a) -> a + b: `a += b` evaluates b first
         xchg    rcx, rdx
-        jmp     astra_fn___concat
+        jmp     asmora_fn___concat
 
-astra_fn___append_to:                   ; (b, p) -> *p = *p + b
+asmora_fn___append_to:                   ; (b, p) -> *p = *p + b
         push    rbx
         sub     rsp, 32
         test    rdx, rdx
-        jz      astra_null_deref
+        jz      asmora_null_deref
         mov     rbx, rdx
         mov     rdx, rcx
         mov     rcx, [rbx]
-        call    astra_fn___concat
+        call    asmora_fn___concat
         mov     [rbx], rax
         add     rsp, 32
         pop     rbx
         ret
 
-astra_fn___text_bool:                   ; (Bool) -> what io.print writes, also below
+asmora_fn___text_bool:                   ; (Bool) -> what io.print writes, also below
         test    cl, cl
         lea     rcx, [rt_true]
         mov     edx, 4
@@ -3026,7 +3026,7 @@ astra_fn___text_bool:                   ; (Bool) -> what io.print writes, also b
         mov     edx, 5
         jmp     hs_make
 
-astra_fn___text_char:                   ; (Char) -> String of one byte
+asmora_fn___text_char:                   ; (Char) -> String of one byte
         sub     rsp, 40
         mov     [rsp+32], cl
         lea     rcx, [rsp+32]
@@ -3035,7 +3035,7 @@ astra_fn___text_char:                   ; (Char) -> String of one byte
         add     rsp, 40
         ret
 
-astra_fn___text_int:                    ; (Int) -> String
+asmora_fn___text_int:                    ; (Int) -> String
         sub     rsp, 72
         lea     r8, [rsp+64]            ; the digits go down from here
         mov     r9, r8
@@ -3063,7 +3063,7 @@ astra_fn___text_int:                    ; (Int) -> String
         add     rsp, 72
         ret
 
-astra_fn___concat:                      ; (a, b) -> String
+asmora_fn___concat:                      ; (a, b) -> String
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -3115,7 +3115,7 @@ astra_fn___concat:                      ; (a, b) -> String
 .copied:
         ret
 
-astra_fn___spaced:                      ; (a, b) -> a, a space, b: for io.println(a, b)
+asmora_fn___spaced:                      ; (a, b) -> a, a space, b: for io.println(a, b)
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -3134,11 +3134,11 @@ astra_fn___spaced:                      ; (a, b) -> a, a space, b: for io.printl
         call    hs_new_full
         lea     r8, [rax+8]
         mov     rcx, [rbp-8]
-        call    astra_fn___concat.copy
+        call    asmora_fn___concat.copy
         mov     byte [r8], ' '
         inc     r8
         mov     rcx, [rbp-16]
-        call    astra_fn___concat.copy
+        call    asmora_fn___concat.copy
         leave
         ret
 
@@ -3235,7 +3235,7 @@ hs_fill:
         pop     rbp
         ret
 
-astra_fn___read_line:                   ; () -> String
+asmora_fn___read_line:                   ; () -> String
         push    rbp
         mov     rbp, rsp
         sub     rsp, 64
@@ -3260,7 +3260,7 @@ astra_fn___read_line:                   ; () -> String
         je      .end
         mov     ecx, HS_FMT
         mov     edx, ebx
-        call    astra_fn___sb_putc
+        call    asmora_fn___sb_putc
         jmp     .next
 .end:
         lea     rax, [hs_sb_len]        ; CR LF is one line end
@@ -3276,7 +3276,7 @@ astra_fn___read_line:                   ; () -> String
         dec     qword [rax+HS_FMT*8]
 .make:
         mov     ecx, HS_FMT
-        call    astra_fn___sb_str
+        call    asmora_fn___sb_str
         mov     rbx, [rbp-8]
         leave
         ret
@@ -3284,7 +3284,7 @@ astra_fn___read_line:                   ; () -> String
 ; ---- open files. A program holds a number, never a Win32 handle. The number is
 ; count * HS_NFILE + table entry and is given out once, so a wrong or closed one
 ; is an error and nothing else, also when the entry is in use again.
-astra_fn___open:                        ; (path, 0 read | 1 replace | 2 append) -> number or -1
+asmora_fn___open:                        ; (path, 0 read | 1 replace | 2 append) -> number or -1
         push    rbp
         mov     rbp, rsp
         sub     rsp, 96
@@ -3366,7 +3366,7 @@ hs_file:
 .r:
         ret
 
-astra_fn___fread:                       ; (number, at most n bytes) -> String, "" at the end
+asmora_fn___fread:                       ; (number, at most n bytes) -> String, "" at the end
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -3404,7 +3404,7 @@ astra_fn___fread:                       ; (number, at most n bytes) -> String, "
         leave
         ret
 
-astra_fn___fwrite:                      ; (number, s) -> Bool: all of it was written
+asmora_fn___fwrite:                      ; (number, s) -> Bool: all of it was written
         push    rbp
         mov     rbp, rsp
         sub     rsp, 80
@@ -3440,7 +3440,7 @@ astra_fn___fwrite:                      ; (number, s) -> Bool: all of it was wri
         leave
         ret
 
-astra_fn___close:                       ; (number) -> Bool: it was open
+asmora_fn___close:                       ; (number) -> Bool: it was open
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
@@ -3457,7 +3457,7 @@ astra_fn___close:                       ; (number) -> Bool: it was open
         leave
         ret
 
-astra_fn___is_dir:                      ; (path) -> Bool
+asmora_fn___is_dir:                      ; (path) -> Bool
         sub     rsp, 40
         call    hs_path
         mov     rcx, rax
@@ -3470,7 +3470,7 @@ astra_fn___is_dir:                      ; (path) -> Bool
         add     rsp, 40
         ret
 
-astra_fn___rmdir:                       ; (path) -> Bool: an empty directory was removed
+asmora_fn___rmdir:                       ; (path) -> Bool: an empty directory was removed
         sub     rsp, 40
         call    hs_path
         mov     rcx, rax
@@ -3481,35 +3481,35 @@ astra_fn___rmdir:                       ; (path) -> Bool: an empty directory was
         add     rsp, 40
         ret
 
-astra_fn___trunc:                       ; (Float) -> Int toward zero; min when it does not fit
+asmora_fn___trunc:                       ; (Float) -> Int toward zero; min when it does not fit
         cvttsd2si rax, xmm0
         ret
 
-astra_fn___sqrt:                        ; (Float) -> Float
+asmora_fn___sqrt:                        ; (Float) -> Float
         sqrtsd  xmm0, xmm0
         ret
 
 ; arithmetic without a check for overflow (std.math.wrapping_add ...)
-astra_fn___wadd:                        ; (Int, Int) -> Int
+asmora_fn___wadd:                        ; (Int, Int) -> Int
         lea     rax, [rcx+rdx]
         ret
-astra_fn___wsub:
+asmora_fn___wsub:
         mov     rax, rcx
         sub     rax, rdx
         ret
-astra_fn___wmul:
+asmora_fn___wmul:
         mov     rax, rcx
         imul    rax, rdx
         ret
 
-astra_fn___chr:                         ; (Int) -> Char, the low byte
-astra_fn___ord:                         ; (Char) -> Int
+asmora_fn___chr:                         ; (Int) -> Char, the low byte
+asmora_fn___ord:                         ; (Char) -> Int
         movzx   eax, cl
         ret
 
 ; blocks of 8-byte elements, for std.memory. `delete` frees them.
-astra_fn___mem_new:                     ; (elements) -> Ptr[Int], zeroed
-astra_fn___mem_new_s:                   ; (elements) -> Ptr[String]
+asmora_fn___mem_new:                     ; (elements) -> Ptr[Int], zeroed
+asmora_fn___mem_new_s:                   ; (elements) -> Ptr[String]
         mov     rax, HP_SPAN/8
         cmp     rcx, rax
         jbe     .fits
@@ -3517,9 +3517,9 @@ astra_fn___mem_new_s:                   ; (elements) -> Ptr[String]
         inc     rcx
 .fits:
         shl     rcx, 3
-        jmp     astra_halloc
+        jmp     asmora_halloc
 
-astra_fn___mem_at:                      ; (Ptr[Int], i) -> address of element i, unchecked
-astra_fn___mem_at_s:                    ; (Ptr[String], i)
+asmora_fn___mem_at:                      ; (Ptr[Int], i) -> address of element i, unchecked
+asmora_fn___mem_at_s:                    ; (Ptr[String], i)
         lea     rax, [rcx+rdx*8]
         ret

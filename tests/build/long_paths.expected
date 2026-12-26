@@ -1,37 +1,37 @@
 == 0
-check D\deep_main.ast -> 0 
-ok: D\deep_main.ast
-run D\deep_main.ast -> 0 
+check D\deep_main.asmo -> 0 
+ok: D\deep_main.asmo
+run D\deep_main.asmo -> 0 
 5
-run D\deep_bad.ast -> 1 
+run D\deep_bad.asmo -> 1 
 error[E0102]: undefined variable
-  --> D\deep_bad.ast:1:29
+  --> D\deep_bad.asmo:1:29
    |
  1 | process main() { io.println(x); }
    |                             ^ not found in this scope
-error: could not compile 'D\deep_bad.ast' due to 1 previous error
+error: could not compile 'D\deep_bad.asmo' due to 1 previous error
 200 letters 0 true true
 == 1
-check D\deep_main.ast -> 0 
-ok: D\deep_main.ast
-run D\deep_main.ast -> 0 
+check D\deep_main.asmo -> 0 
+ok: D\deep_main.asmo
+run D\deep_main.asmo -> 0 
 5
-run D\deep_bad.ast -> 1 
+run D\deep_bad.asmo -> 1 
 error[E0102]: undefined variable
-  --> D\deep_bad.ast:1:29
+  --> D\deep_bad.asmo:1:29
    |
  1 | process main() { io.println(x); }
    |                             ^ not found in this scope
-error: could not compile 'D\deep_bad.ast' due to 1 previous error
+error: could not compile 'D\deep_bad.asmo' due to 1 previous error
 200 letters 0 true true
 new D\app -> 0 
 created D\app
-try: astra run D\app
+try: asmora run D\app
 build D\app -> 0 
 app 0.1.0, debug
 Built
 run D\app -> 0 
-Hello, Astra!
+Hello, Asmora!
 build D\app -> 0 
 app 0.1.0, debug
 Up to date: D\app\build\debug\app.exe

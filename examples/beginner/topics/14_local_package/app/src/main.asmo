@@ -1,0 +1,11 @@
+// A project that uses a package in another folder: see [dependencies] in asmora.toml.
+//     cd 14_local_package\app
+//     asmora install
+//     asmora run
+#use std.io
+#use greetings
+
+process main() {
+    io.println(greetings.hello("Ada"));
+    io.println(greetings.goodbye("Ada"));
+}

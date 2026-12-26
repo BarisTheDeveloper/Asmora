@@ -21,15 +21,15 @@ async function run() {
     throw new Error(`waited too long for ${what}`);
   };
   try {
-    const main = vscode.Uri.file(path.join(W, 'a b', 'src', 'main.ast'));
+    const main = vscode.Uri.file(path.join(W, 'a b', 'src', 'main.asmo'));
     const doc = await vscode.workspace.openTextDocument(main);
     const editor = await vscode.window.showTextDocument(doc);
-    ok('language', doc.languageId === 'astra', doc.languageId);
-    const ext = vscode.extensions.all.find((e) => e.id === 'astra-lang.astra-language');
+    ok('language', doc.languageId === 'asmora', doc.languageId);
+    const ext = vscode.extensions.all.find((e) => e.id === 'asmora-lang.asmora-language');
     await until('activation', () => ext && ext.isActive);
     const problems = () => vscode.languages.getDiagnostics(main);
     const bad = await until('diagnostics', () => (problems().length ? problems() : undefined));
-    ok('diagnostics', bad[0].code === 'E0102' && bad[0].source === 'Astra', bad);
+    ok('diagnostics', bad[0].code === 'E0102' && bad[0].source === 'Asmora', bad);
     const at = (text, more = 0) => doc.positionAt(doc.getText().indexOf(text) + more);
     await editor.edit((b) => b.replace(new vscode.Range(at('nothing'), at('nothing', 7)), 'twice(2)'));
     await until('no diagnostics', () => problems().length === 0);
@@ -40,7 +40,7 @@ async function run() {
     const h = await call('vscode.executeHoverProvider', at('twice(', 1));
     ok('hover', h.length === 1 && h[0].contents.map((m) => m.value).join('').includes('Doubles.'), h);
     const d = await call('vscode.executeDefinitionProvider', at('twice(', 1));
-    ok('definition', d.length === 1 && d[0].uri.fsPath.endsWith('lib.ast') && d[0].range.start.line === 1, d);
+    ok('definition', d.length === 1 && d[0].uri.fsPath.endsWith('lib.asmo') && d[0].range.start.line === 1, d);
     ok('references', (await call('vscode.executeReferenceProvider', at('twice(', 1))).length === 2);
     const s = await call('vscode.executeSignatureHelpProvider', at('twice(', 6));
     ok('signature', s.signatures[0].label.includes('twice(Int n)'), s);
@@ -56,7 +56,7 @@ async function run() {
     e.set(main, f);
     await vscode.workspace.applyEdit(e);
     ok('formatted', doc.getText().includes('process main() {\n    P p;') && (await call('vscode.executeFormatDocumentProvider', { tabSize: 4, insertSpaces: true }) || []).length === 0, doc.getText());
-    await vscode.commands.executeCommand('astra.restartServer');
+    await vscode.commands.executeCommand('asmora.restartServer');
     const again = await until('the server after a restart', async () => { const x = await call('vscode.executeHoverProvider', at('twice(', 1)); return x.length ? x : undefined; });
     ok('restart', again.length === 1);
   } catch (e) { ok('completed', false, e.stack); }
@@ -88,17 +88,17 @@ async function grammar(code, ok) {
     const tm = load('vscode-textmate');
     const onig = load('vscode-oniguruma');
     await onig.loadWASM({ data: fs.readFileSync(path.join(`${found[0]}.unpacked`, 'vscode-oniguruma', 'release', 'onig.wasm')) });
-    const file = path.join(EXT, 'syntaxes', 'astra.tmLanguage.json');
+    const file = path.join(EXT, 'syntaxes', 'asmora.tmLanguage.json');
     const registry = new tm.Registry({
       onigLib: Promise.resolve({ createOnigScanner: (p) => new onig.OnigScanner(p), createOnigString: (x) => new onig.OnigString(x) }),
       loadGrammar: async () => tm.parseRawGrammar(fs.readFileSync(file, 'utf8'), file),
     });
-    const grammar = await registry.loadGrammar('source.astra');
+    const grammar = await registry.loadGrammar('source.asmora');
     const mine = require('./textmate').load(JSON.parse(fs.readFileSync(file, 'utf8')));
     let tokens = 0;
     const wrong = [];
     const all = [];
-    const walk = (d) => { for (const n of fs.readdirSync(d)) { const p = path.join(d, n); if (fs.statSync(p).isDirectory()) { walk(p); } else if (n.endsWith('.ast')) { all.push(p); } } };
+    const walk = (d) => { for (const n of fs.readdirSync(d)) { const p = path.join(d, n); if (fs.statSync(p).isDirectory()) { walk(p); } else if (n.endsWith('.asmo')) { all.push(p); } } };
     for (const n of ['selfhost', 'lsp', 'std', 'tests/run', 'tests/diagnostics', 'tests/std']) { walk(path.join(ROOT, n)); }
     for (const p of all) {
       const text = fs.readFileSync(p, 'utf8');
@@ -124,10 +124,10 @@ async function launch() {
   if (!code) { console.log('no VS Code found: give the path of Code.exe'); process.exit(2); }
   fs.rmSync(W, { recursive: true, force: true });
   const write = (n, t) => { const f = path.join(W, n); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
-  write('a b/astra.toml', '[package]\nname = "app"\n');
-  write('a b/src/lib.ast', '// Doubles.\npub process twice(Int n) -> Int { return 2 * n; }\n');
-  write('a b/src/main.ast', '#use "lib.ast"\nstruct P { Int x; }\nprocess main( ) {\nP p;\np.x = nothing;\nio.println(p.x);\n}\n');
-  write('profile/User/settings.json', JSON.stringify({ 'astra.server.path': process.env.ASTRA_LSP || path.join(ROOT, 'build', 'self', 'astra-lsp.exe'), 'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'workbench.startupEditor': 'none', 'extensions.autoUpdate': false }));
+  write('a b/asmora.toml', '[package]\nname = "app"\n');
+  write('a b/src/lib.asmo', '// Doubles.\npub process twice(Int n) -> Int { return 2 * n; }\n');
+  write('a b/src/main.asmo', '#use "lib.asmo"\nstruct P { Int x; }\nprocess main( ) {\nP p;\np.x = nothing;\nio.println(p.x);\n}\n');
+  write('profile/User/settings.json', JSON.stringify({ 'asmora.server.path': process.env.ASMORA_LSP || path.join(ROOT, 'build', 'self', 'asmora-lsp.exe'), 'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'workbench.startupEditor': 'none', 'extensions.autoUpdate': false }));
   const env = Object.assign({}, process.env);
   for (const k of Object.keys(env)) { if (/^(ELECTRON_|VSCODE_)/.test(k)) { delete env[k]; } }
   const child = spawn(code, [path.join(W, 'a b'), `--extensionDevelopmentPath=${EXT}`, `--extensionTestsPath=${__filename}`, `--user-data-dir=${path.join(W, 'profile')}`,
@@ -140,14 +140,14 @@ async function launch() {
   ok('ended', status === 0, status);
   await grammar(code, ok);
   // the package installs, into a folder of this test
-  const vsix = path.join(W, 'astra.vsix');
+  const vsix = path.join(W, 'asmora.vsix');
   spawnSync(process.execPath, [path.join(ROOT, 'tools', 'package_vscode.js'), vsix]);
   const cli = path.join(path.dirname(code), 'bin', 'code.cmd');
   const own = `--user-data-dir "${path.join(W, 'profile2')}" --extensions-dir "${path.join(W, 'installed')}"`;
   const sh = (line) => { const r = spawnSync(`"${cli}" ${own} ${line}`, { shell: true, encoding: 'utf8', env, timeout: 60000 }); return r.stdout + r.stderr; };
   const said = sh(`--install-extension "${vsix}"`);
   const list = sh('--list-extensions --show-versions');
-  ok('installs', list.includes(`astra-lang.astra-language@${JSON.parse(fs.readFileSync(path.join(EXT, 'package.json'), 'utf8')).version}`), said + list);
+  ok('installs', list.includes(`asmora-lang.asmora-language@${JSON.parse(fs.readFileSync(path.join(EXT, 'package.json'), 'utf8')).version}`), said + list);
   process.stdout.write(text);
   const bad = (text.match(/^FAIL/gm) || []).length;
   console.log(`passed: ${(text.match(/^ok /gm) || []).length}   failed: ${bad}`);

@@ -6,7 +6,7 @@ const path = require('path');
 const fs = require('fs');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const SERVER = process.env.ASTRA_LSP || path.join(ROOT, 'build', 'self', 'astra-lsp.exe');
+const SERVER = process.env.ASMORA_LSP || path.join(ROOT, 'build', 'self', 'asmora-lsp.exe');
 
 function uriOf(file) {
   const p = path.resolve(file).replace(/\\/g, '/');
@@ -108,7 +108,7 @@ class Client {
   }
   open(file, text, version = 1) {
     if (text === undefined) { text = fs.readFileSync(file, 'utf8'); }
-    this.notify('textDocument/didOpen', { textDocument: { uri: uriOf(file), languageId: 'astra', version, text } });
+    this.notify('textDocument/didOpen', { textDocument: { uri: uriOf(file), languageId: 'asmora', version, text } });
     return uriOf(file);
   }
   change(file, version, changes) {
@@ -135,7 +135,7 @@ class Client {
     while (n !== this.published) {
       n = this.published;
       await new Promise((d) => setTimeout(d, 60));
-      await this.request('astra/status', {});
+      await this.request('asmora/status', {});
     }
   }
   of(file) {

@@ -1,4 +1,4 @@
 error[E0126]: invalid escape sequence
-  --> tests/diagnostics/sem_esc_str_path.ast:2:19
+  --> tests/diagnostics/sem_esc_str_path.asmo:2:19
    |
  2 |     io.println("C:\users");

@@ -13,9 +13,9 @@ lowering or generation fails, the command reports why, exits 1 and leaves no
 executable. Output names, the build lock, the owner record, the manifest,
 `nasm.exe`, `link.exe` and the runtime object are shared with the AST backend.
 
-`astra build --ir` prints `built build\x.exe (ir backend)`, the assembly file
+`asmora build --ir` prints `built build\x.exe (ir backend)`, the assembly file
 starts with a comment naming the backend, and the executable contains the
-string `astra-backend: ir`.
+string `asmora-backend: ir`.
 
 ## Modules
 
@@ -79,7 +79,7 @@ short-circuiting come from lowering. All returns jump to one epilogue.
 
 | What | Where |
 |---|---|
-| globals with an initialiser or not | `.data`, one `astra_gN` per global, 8-byte aligned |
+| globals with an initialiser or not | `.data`, one `asmora_gN` per global, 8-byte aligned |
 | String constants | `.rdata`, `{qword length, bytes, 0}` |
 | Float and integer constants | immediates |
 

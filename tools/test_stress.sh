@@ -2,7 +2,7 @@
 # Stress test: generated programs that are large, deep or malformed, given to
 # both compilers.
 #   bash tools/test_stress.sh [self-compiler]
-# Default compilers: build/astra.exe (seed) and build/self/astrac.exe.
+# Default compilers: build/asmora.exe (seed) and build/self/asmorac.exe.
 #
 #   runs NAME EXPECTED   both build the program, and it prints EXPECTED
 #   traps NAME TEXT      both build it; it exits 101 and TEXT is on stderr
@@ -12,8 +12,8 @@
 # Limits differ in places between the two compilers, so `refused` does not
 # require the same message. Sources are kept in build/stress/.
 cd "$(dirname "$0")/.."
-SEED=build/astra.exe
-SELF=${1:-build/self/astrac.exe}
+SEED=build/asmora.exe
+SELF=${1:-build/self/asmorac.exe}
 W=build/stress
 rm -rf $W; mkdir -p $W
 pass=0; fail=0
@@ -23,9 +23,9 @@ text() { tr -d '\r'; }
 
 # build_both NAME: 0 when both compilers produced an executable
 build_one() {   # build_one COMPILER NAME TAG
-    cp $W/$2.ast $W/$2_$3.ast
+    cp $W/$2.asmo $W/$2_$3.asmo
     rm -f build/$2_$3.exe build/$2_$3.owner
-    timeout 300 $1 build $W/$2_$3.ast > $W/$2_$3.log 2>&1
+    timeout 300 $1 build $W/$2_$3.asmo > $W/$2_$3.log 2>&1
 }
 runs() {
     local t
@@ -50,7 +50,7 @@ refused() {
     local t
     for t in seed self; do
         local c=$SEED; [ $t = self ] && c=$SELF
-        timeout 120 $c check $W/$1.ast > $W/$1_$t.log 2>&1; local rc=$?
+        timeout 120 $c check $W/$1.asmo > $W/$1_$t.log 2>&1; local rc=$?
         if [ $rc = 1 ] && grep -q "error" $W/$1_$t.log; then ok; else bad "$1 ($t: exit $rc)"; fi
     done
 }
@@ -58,7 +58,7 @@ survives() {
     local t
     for t in seed self; do
         local c=$SEED; [ $t = self ] && c=$SELF
-        timeout 120 $c check $W/$1.ast > $W/$1_$t.log 2>&1; local rc=$?
+        timeout 120 $c check $W/$1.asmo > $W/$1_$t.log 2>&1; local rc=$?
         if [ $rc = 0 ] || [ $rc = 1 ]; then ok; else bad "$1 ($t: exit $rc)"; fi
     done
 }
@@ -68,25 +68,25 @@ rep() { local i; for ((i = 0; i < $2; i++)); do printf '%s' "$1"; done; }
 { for ((i = 0; i < 1000; i++)); do echo "process f$i(Int x) -> Int { return x + 1; }"; done
   echo 'process main() {'; echo '    Int s = 0;'
   for ((i = 0; i < 1000; i++)); do echo "    s = f$i(s);"; done
-  echo '    io.println(s);'; echo '}'; } > $W/many_functions.ast
+  echo '    io.println(s);'; echo '}'; } > $W/many_functions.asmo
 runs many_functions 1000
 
 { for ((i = 0; i < 1000; i++)); do echo "global Int g$i = $i;"; done
   echo 'process main() {'; echo '    Int s = 0;'
   for ((i = 0; i < 1000; i++)); do echo "    s += g$i;"; done
-  echo '    io.println(s);'; echo '}'; } > $W/many_globals.ast
+  echo '    io.println(s);'; echo '}'; } > $W/many_globals.asmo
 runs many_globals 499500
 
 { echo 'process main() {'; echo '    Int s = 0;'
   for ((i = 0; i < 6000; i++)); do echo "    s += $((i % 7));"; done
-  echo '    io.println(s);'; echo '}'; } > $W/long_function.ast
+  echo '    io.println(s);'; echo '}'; } > $W/long_function.asmo
 runs long_function 17997
 
 { echo 'process main() {'
   for ((i = 0; i < 3000; i++)); do echo "    Int v$i = $i;"; done
   printf '    Int s = 0;\n'
   for ((i = 0; i < 3000; i++)); do echo "    s += v$i;"; done
-  echo '    io.println(s);'; echo '}'; } > $W/many_locals.ast
+  echo '    io.println(s);'; echo '}'; } > $W/many_locals.asmo
 runs many_locals 4498500
 
 # 1024 structs is the documented limit of both compilers
@@ -96,9 +96,9 @@ structs() {     # structs COUNT
     for ((i = 0; i < $1; i++)); do echo "    S$i x$i; x$i.a = $i; x$i.b[$((i % 5))] = 1; s += x$i.a + x$i.b[$((i % 5))];"; done
     echo '    io.println(s);'; echo '}'
 }
-structs 1024 > $W/many_structs.ast
+structs 1024 > $W/many_structs.asmo
 runs many_structs 524800
-structs 1025 > $W/structs_1025.ast
+structs 1025 > $W/structs_1025.asmo
 refused structs_1025
 
 { echo 'global Int[65536] g;'
@@ -107,25 +107,25 @@ refused structs_1025
   echo '    for (Int i = 0; i < 65536; i++) { g[i] = i; a[i / 256][i % 256] = 1; }'
   echo '    Int s = 0;'
   echo '    for (Int i = 0; i < 65536; i++) { s += g[i] + a[i / 256][i % 256]; }'
-  echo '    io.println(s);'; echo '}'; } > $W/large_arrays.ast
+  echo '    io.println(s);'; echo '}'; } > $W/large_arrays.asmo
 runs large_arrays 2147516416
 
 { printf 'process main() {\n    String s = "'; rep x 20000; printf '";\n'
   for ((i = 0; i < 2000; i++)); do echo "    String t$i = \"literal number $i\";"; done
   printf '    String last = t1999;\n    for (Int i = 0; i < 1; i++) { '
   for ((i = 0; i < 1999; i++)); do printf '_u(t%d); ' $i; done
-  printf '}\n    io.println(last);\n}\nprocess _u(String x) { }\n'; } > $W/many_strings.ast
+  printf '}\n    io.println(last);\n}\nprocess _u(String x) { }\n'; } > $W/many_strings.asmo
 runs many_strings 'literal number 1999'
 
 # --- depth ------------------------------------------------------------------
-{ printf 'process main() {\n    Int x = 1;\n    io.println('; rep '(x + ' 120; printf 'x'; rep ')' 120; printf ');\n}\n'; } > $W/deep_expression.ast
+{ printf 'process main() {\n    Int x = 1;\n    io.println('; rep '(x + ' 120; printf 'x'; rep ')' 120; printf ');\n}\n'; } > $W/deep_expression.asmo
 runs deep_expression 121
 
 { echo 'process main() {'; echo '    Int x = 0;'
   for ((i = 0; i < 80; i++)); do echo "    if (x >= 0) { x += 1;"; done
   rep '    }
 ' 80
-  echo '    io.println(x);'; echo '}'; } > $W/deep_blocks.ast
+  echo '    io.println(x);'; echo '}'; } > $W/deep_blocks.asmo
 runs deep_blocks 80
 
 # many values live at once, inside loops
@@ -135,23 +135,23 @@ runs deep_blocks 80
   for ((i = 0; i < 40; i++)); do echo "        r$i += r$(((i + 1) % 40)) % 3;"; done
   echo '    }'
   printf '    io.println(r0'; for ((i = 1; i < 40; i++)); do printf ' + r%d' $i; done
-  printf ');\n}\n'; } > $W/register_pressure.ast
+  printf ');\n}\n'; } > $W/register_pressure.asmo
 # the expected value comes from the seed's AST backend
-cp $W/register_pressure.ast $W/register_pressure_ref.ast
+cp $W/register_pressure.asmo $W/register_pressure_ref.asmo
 rm -f build/register_pressure_ref.exe build/register_pressure_ref.owner
-$SEED build $W/register_pressure_ref.ast --ast > $W/ref.log 2>&1
+$SEED build $W/register_pressure_ref.asmo --ast > $W/ref.log 2>&1
 runs register_pressure "$(build/register_pressure_ref.exe | text)"
 
 # --- run time ---------------------------------------------------------------
-cat > $W/recursion_100k.ast <<'EOF'
+cat > $W/recursion_100k.asmo <<'EOF'
 process down(Int n) -> Int { if (n == 0) { return 0; } return 1 + down(n - 1); }
 process main() { io.println(down(100000)); }
 EOF
 runs recursion_100k 100000
-sed 's/down(100000)/down(100000000)/; s/process down/process down/' $W/recursion_100k.ast > $W/recursion_overflow.ast
+sed 's/down(100000)/down(100000000)/; s/process down/process down/' $W/recursion_100k.asmo > $W/recursion_overflow.asmo
 traps recursion_overflow 'stack overflow'
 
-cat > $W/many_allocations.ast <<'EOF'
+cat > $W/many_allocations.asmo <<'EOF'
 struct Cell { Int v; Int[8] pad; }
 process main() {
     Int s = 0;
@@ -167,23 +167,23 @@ EOF
 runs many_allocations 4500000
 
 # --- past a limit, and malformed input --------------------------------------
-{ printf 'process main() {\n    Int x = '; rep '(' 5000; printf '1'; rep ')' 5000; printf ';\n}\n'; } > $W/paren_5000.ast
+{ printf 'process main() {\n    Int x = '; rep '(' 5000; printf '1'; rep ')' 5000; printf ';\n}\n'; } > $W/paren_5000.asmo
 refused paren_5000
-{ echo 'process main() {'; rep '{' 5000; rep '}' 5000; echo; echo '}'; } > $W/blocks_5000.ast
+{ echo 'process main() {'; rep '{' 5000; rep '}' 5000; echo; echo '}'; } > $W/blocks_5000.asmo
 refused blocks_5000
-{ printf 'process main() {\n    Int x = 1'; rep ' + 1' 100000; printf ';\n}\n'; } > $W/chain_100000.ast
+{ printf 'process main() {\n    Int x = 1'; rep ' + 1' 100000; printf ';\n}\n'; } > $W/chain_100000.asmo
 survives chain_100000
-{ printf 'process main() {\n'; for ((i = 0; i < 9000; i++)); do echo "    Int _v$i = 0;"; done; echo '}'; } > $W/locals_9000.ast
+{ printf 'process main() {\n'; for ((i = 0; i < 9000; i++)); do echo "    Int _v$i = 0;"; done; echo '}'; } > $W/locals_9000.asmo
 refused locals_9000
-printf 'process main() { /* never closed\n' > $W/open_comment.ast
+printf 'process main() { /* never closed\n' > $W/open_comment.asmo
 refused open_comment
-printf 'process main() { io.println("never closed); }\n' > $W/open_string.ast
+printf 'process main() { io.println("never closed); }\n' > $W/open_string.asmo
 refused open_string
-: > $W/empty.ast
+: > $W/empty.asmo
 refused empty
-{ printf 'process main() {\n'; rep '}' 3000; } > $W/closers.ast
+{ printf 'process main() {\n'; rep '}' 3000; } > $W/closers.asmo
 refused closers
-{ printf 'struct A { '; for ((i = 0; i < 5000; i++)); do printf 'Int f%d; ' $i; done; printf '}\nprocess main() { }\n'; } > $W/fields_5000.ast
+{ printf 'struct A { '; for ((i = 0; i < 5000; i++)); do printf 'Int f%d; ' $i; done; printf '}\nprocess main() { }\n'; } > $W/fields_5000.asmo
 survives fields_5000
 # fixed pseudo-random printable bytes and token soup
 for seed in 1 2 3 4 5 6 7 8; do
@@ -192,7 +192,7 @@ for seed in 1 2 3 4 5 6 7 8; do
     { for ((i = 0; i < 1500; i++)); do
           printf '%s ' "${words[$((RANDOM % ${#words[@]}))]}"
           [ $((RANDOM % 9)) = 0 ] && echo
-      done; } > $W/soup_$seed.ast
+      done; } > $W/soup_$seed.asmo
     survives soup_$seed
 done
 

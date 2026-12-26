@@ -7,7 +7,7 @@ A variable is on the stack, and its memory is used again when its block or its f
 One whose address may still be in use after that gets memory of its own from the heap instead,
 which the collector takes back once nothing points to it any more (`MEMORY_MODEL.md`). Which
 of the two it is, the compiler decides. A program cannot see the difference: `delete &x` is
-`astra: invalid delete` for both.
+`asmora: invalid delete` for both.
 
 Until December 2026 the compiler rejected such programs (`E0120`), and with them many that
 were right. `E0120` is left for an `&` in front of something that has no address: a literal, the
@@ -52,17 +52,17 @@ It runs after the type checker and only when there are no errors.
 
 | | Seed | Self-hosted |
 |---|---|---|
-| analysis | `sm_escape_all`, `sm_flows`, `sm_esc_walk` in `compiler/sema.asm` | `selfhost/45_escape.ast` |
+| analysis | `sm_escape_all`, `sm_flows`, `sm_esc_walk` in `compiler/sema.asm` | `selfhost/45_escape.asmo` |
 | what a function keeps | `F_KEEP`, bit i is parameter i | `FN_KEEP` |
-| a variable on the heap | `sm_heap_fn` rewrites the tree: `T x = e` becomes `Ptr[T] x = new T; *x = e`, every other `x` becomes `*x`. Both code generators see only that | `F_HEAP` on the declaration; `load_place`, `store_place` and `addr_of` in `50_lower.ast` go through the pointer |
-| its memory | `astra_hvar` (`runtime/heap.asm`) | the same |
+| a variable on the heap | `sm_heap_fn` rewrites the tree: `T x = e` becomes `Ptr[T] x = new T; *x = e`, every other `x` becomes `*x`. Both code generators see only that | `F_HEAP` on the declaration; `load_place`, `store_place` and `addr_of` in `50_lower.asmo` go through the pointer |
+| its memory | `asmora_hvar` (`runtime/heap.asm`) | the same |
 
-`astra_hvar` is `new` with 16 bytes in front of what it returns, which makes the address one
+`asmora_hvar` is `new` with 16 bytes in front of what it returns, which makes the address one
 inside of an object: it keeps the object alive and cannot be deleted.
 
 An object of an incremental build depends on where the variables of its functions are, which can
 change with the body of a function in another module. That is part of its key
-(`FN_BOXES` in `unit_key`, `selfhost/75_units.ast`).
+(`FN_BOXES` in `unit_key`, `selfhost/75_units.asmo`).
 
 ## Tests
 

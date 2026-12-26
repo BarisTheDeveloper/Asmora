@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Discover the local Windows toolchain and write toolchain.conf for astra.exe.
+"""Discover the local Windows toolchain and write toolchain.conf for asmora.exe.
 
 Keys written (absolute paths, no trailing slash on libs):
   nasm=<path to nasm.exe>
@@ -12,8 +12,8 @@ relocatable as long as the toolchain paths stay valid. A nasm or link that is no
 path starts at the folder of toolchain.conf.
 
   python tools/setup_toolchain.py                 Microsoft's linker, if there is one
-  python tools/setup_toolchain.py --link PATH     another one: astra-link.exe of an Astra
-                                                  download (tools\\astra-link.exe) or of
+  python tools/setup_toolchain.py --link PATH     another one: asmora-link.exe of an Asmora
+                                                  download (tools\\asmora-link.exe) or of
                                                   tools/build_linker.sh; needs no libraries
 """
 import glob
@@ -86,8 +86,8 @@ def main():
         um, ucrt = find_sdk_libs()
         if not (link and msvc_lib and um and ucrt):
             sys.exit("Microsoft's linker and libraries were not found. Install the Visual Studio\n"
-                     "C++ build tools, or name the linker of an Astra download:\n"
-                     "  python tools/setup_toolchain.py --link PATH\\tools\\astra-link.exe")
+                     "C++ build tools, or name the linker of an Asmora download:\n"
+                     "  python tools/setup_toolchain.py --link PATH\\tools\\asmora-link.exe")
         libs = "%s;%s;%s" % (um, ucrt, msvc_lib)
 
     conf = os.path.join(ROOT, "toolchain.conf")

@@ -1,0 +1,1089 @@
+// --------------------------------------------------------- NASM backend -----
+// Every local and every value has a stack slot; an instruction loads its
+// operands into rax / rcx, computes, and stores. The optimized build also
+// hands a value straight to the next instruction and fuses a comparison with
+// the branch that reads it. Output goes to string builder 2.
+global Int[4][65536] VSLOT;         // value -> slot within its block
+global Int VBASE = 0;               // distance of value slot 0
+global Int LABEL = 0;
+global Int HIDDEN = 0;              // offset of the saved result address
+global Bool[65536] REACH;
+global Int[65536] WORK;
+
+// The optimized build keeps the most used scalar locals in callee-saved
+// registers (rsi and rdi are taken by the block moves).
+global Int[65536] REGOF;            // local -> register number 1..5, 0: memory
+global Int[65536] WEIGHT;           // uses, weighted by loop depth
+global Int[65536] DEPTH;            // loop depth of a block
+global Int NSAVED = 0;              // registers in use
+global Int SAVEBASE = 0;            // their save slots follow this offset
+
+// Float locals go to xmm6..xmm15 (see 72_float.asmo)
+global Int[65536] XREGOF;           // local -> xmm register number, 0: none
+global Int NXSAVED = 0;             // xmm registers in use: xmm6 .. xmm(5+NXSAVED)
+global Int XSAVEBASE = 0;           // their 16-byte save slots follow this offset
+global Bool[65536] FCUSED;          // Float constants this function reads from memory
+global Int XIN = -1;                // the value held in xmm0 when this instruction starts
+global Int XNEXT = -1;              // the value this instruction leaves there
+global Int[4][65536] XLOC;          // Float value -> xmm2..xmm5 it lives in, 0: its frame slot
+global Int[8] XTLAST;               // xmm2..xmm5 -> last instruction that reads what they hold
+
+process reg_name(Int r) -> String {
+    if (r == 1) { return "rbx"; }
+    if (r == 2) { return "r12"; }
+    if (r == 3) { return "r13"; }
+    if (r == 4) { return "r14"; }
+    if (r == 5) { return "r15"; }
+    // the rest a call may change (74_regalloc.asmo)
+    if (r == 6) { return "rsi"; }
+    if (r == 7) { return "rdi"; }
+    if (r == 8) { return "r8"; }
+    if (r == 9) { return "r9"; }
+    if (r == 10) { return "r10"; }
+    return "r11";
+}
+
+process weigh(Int v, Int by) {
+    if (okind(v) == OK_LOCAL) { WEIGHT[oidx(v)] += by; }
+}
+
+process choose_registers() {
+    NSAVED = 0;
+    NXSAVED = 0;
+    for (Int l = 0; l < NLOCAL; l++) { REGOF[l] = 0; XREGOF[l] = 0; WEIGHT[l] = 0; }
+    if (!OPTIMIZE) { return; }
+    // a branch backwards closes a loop over the blocks in between
+    for (Int b = 0; b < NBLOCK; b++) { DEPTH[b] = 0; }
+    for (Int b = 0; b < NBLOCK; b++) {
+        if (!REACH[b] || BCOUNT[b] == 0) { continue; }
+        Int last = BFIRST[b] + BCOUNT[b] - 1;
+        Int t = b + 1;
+        if (iop(last) == OP_BR) { t = ia(last); }
+        if (iop(last) == OP_CBR) {
+            t = ia(last);
+            if (ib(last) < t) { t = ib(last); }
+        }
+        for (Int j = t; j <= b; j++) {
+            if (DEPTH[j] < 4) { DEPTH[j] += 1; }
+        }
+    }
+    for (Int b = 0; b < NBLOCK; b++) {
+        if (!REACH[b]) { continue; }
+        Int by = 1 << 3 * DEPTH[b];
+        for (Int i = BFIRST[b]; i < BFIRST[b] + BCOUNT[b]; i++) {
+            Int op = iop(i);
+            if (op == OP_NOP || op == OP_BR) { continue; }
+            if (op == OP_CBR) { weigh(iargs(i), by); continue; }
+            if (op == OP_CALL) {
+                for (Int k = 0; k < inargs(i); k++) { weigh(OPNDS[iargs(i) + k], by); }
+                continue;
+            }
+            weigh(ia(i), by);
+            weigh(ib(i), by);
+        }
+    }
+    allocate_registers();           // 74_regalloc.asmo
+}
+
+// a loaded value that is read straight from its local: the local is not
+// stored to between the load and the value's last use
+global Int[4][65536] SRC_OF;        // value -> local + 1, or 0
+
+process uses_value(Int j, Int v) -> Int {
+    Int op = iop(j);
+    if (op == OP_NOP || op == OP_BR) { return 0; }
+    if (op == OP_CBR) {
+        if (iargs(j) == v) { return 1; }
+        return 0;
+    }
+    Int n = 0;
+    if (op == OP_CALL) {
+        for (Int k = 0; k < inargs(j); k++) {
+            if (OPNDS[iargs(j) + k] == v) { n += 1; }
+        }
+        return n;
+    }
+    if (ia(j) == v) { n += 1; }
+    if (ib(j) == v) { n += 1; }
+    return n;
+}
+
+process propagate_copies(Int b) {
+    Int end = BFIRST[b] + BCOUNT[b];
+    for (Int i = BFIRST[b]; i < end; i++) {
+        SRC_OF[i >> 16][i & 65535] = 0;
+        if (!OPTIMIZE || iop(i) != OP_LOAD || okind(ia(i)) != OK_LOCAL) { continue; }
+        Int l = oidx(ia(i));
+        if (TAKEN[l]) { continue; }
+        Int left = uses_of(i);
+        Int me = operand(OK_VALUE, i);
+        // a long way to the last use is not worth the scan
+        for (Int j = i + 1; j < end && j < i + 64 && left > 0; j++) {
+            left -= uses_value(j, me);
+            if (left > 0 && iop(j) == OP_STORE && ia(j) == ia(i)) { break; }
+        }
+        if (left == 0) { SRC_OF[i >> 16][i & 65535] = l + 1; }
+    }
+}
+
+process out(String s) { __sb_puts(2, s); }
+process out_i(Int v) { __sb_puti(2, v); }
+process line(String s) { __sb_puts(2, s); __sb_putc(2, 10); }
+process num_line(String a, Int v, String b) { out(a); out_i(v); line(b); }
+process gline(String a, Int g, String b) { out(a); out_g(g); line(b); }      // names a global
+
+process val_off(Int i) -> Int { return VBASE + 8 * VSLOT[i >> 16][i & 65535]; }
+
+// the text of a token in the source it came from
+process token_text(Int t) -> String {
+    return __sub(MODS[tk_line(t) >> 32].src, TK[t >> 16][t & 65535].start, tk_len(t));
+}
+
+process emit_float(Int tok, String reg) {
+    out("    mov ");
+    out(reg);
+    out(", __float64__(");
+    out(token_text(tok));
+    line(")");
+}
+
+// load an operand into a 64-bit register
+process load(String reg, Int v) {
+    Int k = okind(v);
+    if (k == OK_VALUE && oidx(v) == CUR_MEM) { v = ia(oidx(v)); k = OK_GLOBAL; }
+    if (k == OK_VALUE && oidx(v) == CUR_RAX) {
+        if (reg != "rax") { out("    mov "); out(reg); line(", rax"); }
+        return;
+    }
+    if (k == OK_VALUE) {
+        Int i = oidx(v);
+        Int l = SRC_OF[i >> 16][i & 65535];
+        if (l != 0) {
+            v = operand(OK_LOCAL, l - 1);
+            k = OK_LOCAL;
+        }
+    }
+    if (k == OK_CONST) {
+        Int c = oidx(v);
+        Int ty = CTYPE[c];
+        if (ty == TY_STRING) {
+            out("    lea ");
+            out(reg);
+            if (CVAL[c] < 0) { line(", [rel asmora_str_empty]"); }
+            else { num_line(", [rel asmora_s", str_no(CVAL[c]), "]"); }
+        } else if (ty == TY_FLOAT) {
+            if (CVAL[c] < 0) {
+                out("    mov ");
+                out(reg);
+                if (CVAL[c] == -1) { line(", __float64__(1.0)"); }
+                else { line(", 0"); }
+            } else {
+                emit_float(CVAL[c], reg);
+            }
+        } else if (OPTIMIZE && CVAL[c] == 0) {
+            out("    xor "); out(reg); out(", "); line(reg);
+        } else {
+            out("    mov ");
+            out(reg);
+            num_line(", ", CVAL[c], "");
+        }
+        return;
+    }
+    if (k == OK_VALUE && XLOC[oidx(v) >> 16][oidx(v) & 65535] != 0) {
+        out("    movq ");
+        out(reg);
+        out(", xmm");
+        out_i(XLOC[oidx(v) >> 16][oidx(v) & 65535]);
+        line("");
+        return;
+    }
+    if (k == OK_LOCAL && XREGOF[oidx(v)] != 0) {
+        out("    movq ");
+        out(reg);
+        out(", xmm");
+        out_i(XREGOF[oidx(v)]);
+        line("");
+        return;
+    }
+    out("    mov ");
+    out(reg);
+    if (k == OK_VALUE) { num_line(", [rbp-", val_off(oidx(v)), "]"); }
+    else if (k == OK_LOCAL) {
+        if (REGOF[oidx(v)] != 0) { out(", "); line(reg_name(REGOF[oidx(v)])); }
+        else { num_line(", [rbp-", LOFF[oidx(v)], "]"); }
+    }
+    else { gline(", [rel ", oidx(v), "]"); }
+}
+
+process address_of_place(String reg, Int v) {
+    out("    lea ");
+    out(reg);
+    if (okind(v) == OK_GLOBAL) { gline(", [rel ", oidx(v), "]"); }
+    else { num_line(", [rbp-", LOFF[oidx(v)], "]"); }
+}
+
+process new_label() -> Int {
+    LABEL += 1;
+    return LABEL;
+}
+process label_def(Int l) { num_line(".t", l, ":"); }
+process jump_to(String op, Int l) { out(op); num_line(" .t", l, ""); }
+
+// what the pointer in the register shows into: above 0 (jg) unless it is null or
+// deleted (runtime/heap.asm). rcx is changed, and is what asmora_dead takes
+process check_alive(String reg) {
+    out("    mov rcx, "); line(reg);
+    line("    shr rcx, 4");
+    line("    add rcx, [rel asmora_shadow]");
+    line("    cmp byte [rcx], 0");
+}
+
+// the next instruction that is still there, or -1
+process next_inst(Int i, Int end) -> Int {
+    for (Int j = i + 1; j < end; j++) {
+        if (iop(j) != OP_NOP && !(OPTIMIZE && is_frame_load(j))) { return j; }
+    }
+    return -1;
+}
+
+// the result is in rax
+process result(Int i, Int forwarded) {
+    if (forwarded == i) { return; }
+    num_line("    mov [rbp-", val_off(i), "], rax");
+}
+
+// load operand v into rax unless it is the value already there
+process load_rax(Int v, Int in_rax) {
+    if (okind(v) == OK_VALUE && oidx(v) == in_rax) { return; }
+    load("rax", v);
+}
+
+process compare_flags(Int op, Int ty, Int i) {
+    // leaves the answer in al
+    if (ty == TY_STRING) {
+        // null reads as ""
+        line("    lea r10, [rel asmora_str_empty]");
+        line("    test rax, rax");
+        line("    cmovz rax, r10");
+        line("    test rcx, rcx");
+        line("    cmovz rcx, r10");
+        line("    lea r8, [rcx+8]");
+        line("    mov r9, [rcx]");
+        line("    lea rcx, [rax+8]");
+        line("    mov rdx, [rax]");
+        line("    call asmora_str_eq");
+        line("    test eax, eax");
+        line("    setne al");
+    } else if (ty == TY_FLOAT) {
+        line("    movq xmm0, rax");
+        line("    movq xmm1, rcx");
+        if (op == OP_CMPEQ) {
+            line("    comisd xmm0, xmm1");
+            line("    sete al");
+            line("    setnp cl");
+            line("    and al, cl");
+        } else {
+            line("    comisd xmm1, xmm0");
+            if (op == OP_CMPLT) { line("    seta al"); }
+            else { line("    setae al"); }
+        }
+    } else {
+        line("    cmp rax, rcx");
+        if (op == OP_CMPEQ) { line("    sete al"); }
+        else if (op == OP_CMPLT) { line("    setl al"); }
+        else { line("    setle al"); }
+    }
+}
+
+process arith(Int i, Int op, Int ty) {
+    if (ty == TY_FLOAT) {
+        line("    movq xmm0, rax");
+        line("    movq xmm1, rcx");
+        if (op == OP_ADD) { line("    addsd xmm0, xmm1"); }
+        else if (op == OP_SUB) { line("    subsd xmm0, xmm1"); }
+        else if (op == OP_MUL) { line("    mulsd xmm0, xmm1"); }
+        else { line("    divsd xmm0, xmm1"); }
+        line("    movq rax, xmm0");
+        return;
+    }
+    if (op == OP_ADD) { line("    add rax, rcx"); }
+    else if (op == OP_SUB) { line("    sub rax, rcx"); }
+    else if (op == OP_MUL) { line("    imul rax, rcx"); }
+    if (overflows(i)) { line("    jo asmora_overflow"); }
+    if (op <= OP_MUL) { return; }
+    if (op == OP_AND) { line("    and rax, rcx"); }
+    else if (op == OP_OR) { line("    or rax, rcx"); }
+    else if (op == OP_XOR) { line("    xor rax, rcx"); }
+    else if (op == OP_SHL || op == OP_SHR) {
+        Int ok = new_label();
+        line("    cmp rcx, 63");
+        jump_to("    jbe", ok);
+        line("    call asmora_shift_range");
+        label_def(ok);
+        if (op == OP_SHL) { line("    shl rax, cl"); }
+        else { line("    sar rax, cl"); }
+    } else {
+        // zero traps; -1 negates (idiv would fault on the minimum Int)
+        Int nonzero = new_label();
+        Int general = new_label();
+        Int done = new_label();
+        line("    test rcx, rcx");
+        jump_to("    jnz", nonzero);
+        line("    call asmora_div_zero");
+        label_def(nonzero);
+        line("    cmp rcx, -1");
+        jump_to("    jne", general);
+        line("    neg rax");
+        if (op == OP_DIV) { line("    jo asmora_overflow"); }        // the minimum / -1; its % is 0
+        line("    xor edx, edx");
+        jump_to("    jmp", done);
+        label_def(general);
+        line("    cqo");
+        line("    idiv rcx");
+        label_def(done);
+        if (op == OP_MOD) { line("    mov rax, rdx"); }
+    }
+}
+
+// a constant that fits the 32-bit immediate of an instruction
+process immediate(Int v) -> Bool {
+    if (!OPTIMIZE || okind(v) != OK_CONST) { return false; }
+    Int ty = CTYPE[oidx(v)];
+    if (ty == TY_STRING || ty == TY_FLOAT) { return false; }
+    Int x = CVAL[oidx(v)];
+    return x >= -2147483647 && x <= 2147483647;
+}
+
+process power_of_two(Int x) -> Int {
+    for (Int n = 1; n < 31; n++) {
+        if (x == 1 << n) { return n; }
+    }
+    return 0;
+}
+
+process print_inst(Int i) {
+    Int mode = CVAL[oidx(ia(i))];
+    Int v = ib(i);
+    if (mode >= 3) {
+        line("    mov ecx, 2");
+        line("    call asmora_set_target");
+    }
+    if (v != 0) {
+        Int ty = operand_type(v);
+        load("rax", v);
+        if (ty == TY_STRING) {
+            line("    lea rcx, [rel asmora_str_empty]");
+            line("    test rax, rax");
+            line("    cmovz rax, rcx");
+            line("    mov rdx, [rax]");
+            line("    lea rcx, [rax+8]");
+            line("    call asmora_print_str");
+        } else if (ty == TY_FLOAT) {
+            line("    movq xmm0, rax");
+            line("    call asmora_print_float");
+        } else {
+            line("    mov rcx, rax");
+            if (ty == TY_BOOL) { line("    call asmora_print_bool"); }
+            else if (ty == TY_CHAR) { line("    call asmora_print_char"); }
+            else { line("    call asmora_print_int"); }
+        }
+    }
+    if ((mode & 1) == 0) { line("    call asmora_print_nl"); }
+    if (mode >= 3) {
+        line("    mov ecx, 1");
+        line("    call asmora_set_target");
+    }
+}
+
+// argument k goes to a register, one past the fourth to [rsp + 8 * k]: above the
+// shadow space, where the function called finds it at [rbp + 16 + 8 * k]
+process stack_argument(Int k, Int v) {
+    String reg = "rax";
+    if (okind(v) == OK_LOCAL && is_agg(LOCTY[oidx(v)])) { address_of_place(reg, v); }
+    else if (OPTIMIZE) {
+        Int at = where(v);
+        if (at == SK_IMM) {
+            out("    mov qword [rsp+");
+            out_i(8 * k);
+            num_line("], ", CVAL[oidx(v)], "");
+            return;
+        }
+        if (at == SK_REG) { reg = SREG; } else { load(reg, v); }
+    } else { load(reg, v); }
+    num_line("    mov [rsp+", 8 * k, cat2("], ", reg));
+}
+
+process stack_arguments(Int i, Int done) {
+    for (Int k = REG_PARAMS; k < inargs(i); k++) {
+        if (k != done) { stack_argument(k, OPNDS[iargs(i) + k]); }
+    }
+}
+
+process call_arguments(Int i) {
+    Int first = iargs(i);
+    // what is in rax has to go first: the others may pass through it
+    Int done = -1;
+    for (Int k = REG_PARAMS; k < inargs(i); k++) {
+        Int v = OPNDS[first + k];
+        if (okind(v) == OK_VALUE && oidx(v) == CUR_RAX) { done = k; }
+    }
+    if (done >= 0) {
+        stack_argument(done, OPNDS[first + done]);
+        stack_arguments(i, done);
+    }
+    for (Int k = 0; k < inargs(i) && k < REG_PARAMS; k++) {
+        Int v = OPNDS[first + k];
+        String reg = arg_reg(k);
+        // an aggregate argument is the address of the caller's copy
+        if (okind(v) == OK_LOCAL && is_agg(LOCTY[oidx(v)])) { address_of_place(reg, v); }
+        else { load(reg, v); }
+    }
+    if (done < 0) { stack_arguments(i, -1); }
+    if (ib(i) != 0) { address_of_place("r10", ib(i)); }
+    // the runtime follows the Windows convention: Floats are in xmm registers.
+    // After all loads, which may read those registers.
+    if (FNS[ia(i)].ext != 0) {
+        for (Int k = 0; k < inargs(i); k++) {
+            if (operand_type(OPNDS[first + k]) == TY_FLOAT) {
+                num_line("    movq xmm", k, cat2(", ", arg_reg(k)));
+            }
+        }
+    }
+}
+const Int REG_PARAMS = 4;
+process arg_reg(Int k) -> String {
+    if (k == 0) { return "rcx"; }
+    if (k == 1) { return "rdx"; }
+    if (k == 2) { return "r8"; }
+    return "r9";
+}
+// what the function is called in the assembly; the runtime knows no modules
+// a function of the runtime, of which `__mem_new[Point]` is one use
+process runtime_name(Int name) -> String {
+    String s = plain_name(name);
+    for (Int i = 0; i < __len(s); i++) { if (__at(s, i) == 35) { return __sub(s, 0, i); } }
+    return s;
+}
+process fn_symbol(Int f) -> String {
+    if (UNITS) { return unit_fn(f); }
+    if (FNS[f].ext != 0) { return runtime_name(FNS[f].name); }
+    return NAMES[FNS[f].name];
+}
+process call_inst(Int i) {
+    call_arguments(i);
+    out("    call asmora_fn_");
+    line(fn_symbol(ia(i)));
+    if (FNS[ia(i)].ext != 0 && FNS[ia(i)].ret == TY_FLOAT) { line("    movq rax, xmm0"); }
+}
+
+// ------------------------------------------------------------ memory --------
+// what stands before the distance in a memory operand at (v, off): the frame, a
+// global, or a register holding the pointer (loaded into `reg` when it is not in
+// one already)
+global Int AM_KIND = 0;             // 1: [rbp-AM_AT]   2: [rel global AM_AT + AM_OFF]   3: [AM_REG+AM_OFF]
+global Int AM_AT = 0;
+global Int AM_OFF = 0;
+global String AM_REG;
+
+process address_mode(Int v, Int off, String reg, Int in_rax) {
+    AM_OFF = off;
+    if (okind(v) == OK_LOCAL) { AM_KIND = 1; AM_AT = LOFF[oidx(v)] - off; return; }
+    if (okind(v) == OK_GLOBAL) { AM_KIND = 2; AM_AT = oidx(v); return; }
+    AM_KIND = 3;
+    Int l = 0;
+    if (okind(v) == OK_VALUE) { l = SRC_OF[oidx(v) >> 16][oidx(v) & 65535]; }
+    if (l != 0 && REGOF[l - 1] != 0) { AM_REG = reg_name(REGOF[l - 1]); return; }
+    AM_REG = reg;
+    if (reg == "rax") { load_rax(v, in_rax); }
+    else if (okind(v) == OK_VALUE && oidx(v) == in_rax) { out("    mov "); out(reg); line(", rax"); }
+    else { load(reg, v); }
+}
+// the operand itself, `more` bytes further on
+process mem(Int more) {
+    if (AM_KIND >= 4) {             // an array element, see fast_index
+        if (AM_KIND == 5) { out("[rbp+"); } else { out("["); out(AM_REG); out("+"); }
+        out(AM_IDX);
+        if (AM_SCALE) { out("*8"); }
+        if (AM_KIND == 5) { out("-"); out_i(AM_AT - more); }
+        else if (AM_OFF + more != 0) { out("+"); out_i(AM_OFF + more); }
+        out("]");
+        return;
+    }
+    if (AM_KIND == 1) { out("[rbp-"); out_i(AM_AT - more); out("]"); return; }
+    Int off = AM_OFF + more;
+    if (AM_KIND == 2) { out("[rel "); out_g(AM_AT); }
+    else { out("["); out(AM_REG); }
+    if (off != 0) { out("+"); out_i(off); }
+    out("]");
+}
+
+const Int MOVE_MAX = 96;            // bytes copied or cleared with single moves
+
+process copy_block(Int i) {
+    Int size = TYS[ity(i)].size;
+    if (size > MOVE_MAX) {
+        address_mode(ia(i), iargs(i), "rax", -1);
+        out("    lea rdi, "); mem(0); line("");
+        address_mode(ib(i), inargs(i), "rax", -1);
+        out("    lea rsi, "); mem(0); line("");
+        num_line("    mov ecx, ", size, "");
+        line("    rep movsb");
+        return;
+    }
+    address_mode(ia(i), iargs(i), "rdx", -1);
+    Int kind = AM_KIND;
+    Int at = AM_AT;
+    Int off = AM_OFF;
+    String reg = AM_REG;
+    address_mode(ib(i), inargs(i), "rax", -1);
+    Int kind2 = AM_KIND;
+    Int at2 = AM_AT;
+    Int off2 = AM_OFF;
+    String reg2 = AM_REG;
+    for (Int k = 0; k < size; k += 8) {
+        AM_KIND = kind2; AM_AT = at2; AM_OFF = off2; AM_REG = reg2;
+        out("    mov rcx, "); mem(k); line("");
+        AM_KIND = kind; AM_AT = at; AM_OFF = off; AM_REG = reg;
+        out("    mov "); mem(k); line(", rcx");
+    }
+}
+
+process zero_block(Int i) {
+    Int size = TYS[ity(i)].size;
+    address_mode(ia(i), iargs(i), "rdx", -1);
+    if (size > MOVE_MAX) {
+        out("    lea rdi, "); mem(0); line("");
+        line("    xor eax, eax");
+        num_line("    mov ecx, ", size, "");
+        line("    rep stosb");
+        return;
+    }
+    line("    xor eax, eax");
+    for (Int k = 0; k < size; k += 8) { out("    mov "); mem(k); line(", rax"); }
+}
+
+process size_of_target(Int v) -> Int { return TYS[TYS[operand_type(v)].elem].size; }
+
+// can anything jump to b? Not if it is only reached from the block before it.
+process needs_label(Int b) -> Bool {
+    if (b == 0 || NPRED[b] != 1) { return true; }
+    Int from = UPRED[b];
+    return b_next(from) != b || rotatable(from);        // a copy of a loop header jumps too
+}
+
+process emit_block(Int b) {
+    if (!OPTIMIZE || needs_label(b)) { num_line(".b", b, ":"); }
+    if (OPTIMIZE) { emit_fast(b, b); return; }
+    emit_body(b);
+}
+
+// A short block that ends in a conditional branch and is the target of a jump
+// from a later block (a loop test) is emitted again at that jump, so a loop pays
+// one conditional branch per iteration and no jump back. Emitting a block twice
+// is correct because each path still runs it once per pass; the cost is code.
+process rotatable(Int h) -> Bool {
+    if (!OPTIMIZE || !REACH[h] || BCOUNT[h] > 16) { return false; }
+    Int n = 0;
+    Int last = -1;
+    for (Int i = BFIRST[h]; i < BFIRST[h] + BCOUNT[h]; i++) {
+        if (iop(i) == OP_NOP) { continue; }
+        n += 1;
+        last = i;
+    }
+    return n <= 12 && last >= 0 && iop(last) == OP_CBR;
+}
+
+// the instructions of block b, placed where block `at` is (what falls through
+// to what is decided by the block after `at`)
+// One block without optimization: every value is computed in rax and kept in its
+// slot. Optimized builds use emit_fast() (73_emit.asmo).
+process emit_body(Int b) {
+    propagate_copies(b);
+    for (Int i = BFIRST[b]; i < BFIRST[b] + BCOUNT[b]; i++) { XLOC[i >> 16][i & 65535] = 0; }
+    for (Int i = BFIRST[b]; i < BFIRST[b] + BCOUNT[b]; i++) {
+        Int op = iop(i);
+        if (op == OP_NOP) { continue; }
+        if (LINE_INFO) { source_line(ILINE[i >> 16][i & 65535]); }
+        Int ty = ity(i);
+        Int a = ia(i);
+        Int bb = ib(i);
+        if (op == OP_LOAD) {
+            load("rax", a);
+            result(i, -1);
+        } else if (op == OP_STORE) {
+            load("rax", bb);
+            if (okind(a) == OK_GLOBAL) { gline("    mov [rel ", oidx(a), "], rax"); }
+            else { num_line("    mov [rbp-", LOFF[oidx(a)], "], rax"); }
+        } else if (op == OP_CMPEQ || op == OP_CMPLT || op == OP_CMPLE) {
+            load("rax", a);
+            load("rcx", bb);
+            compare_flags(op, operand_type(a), i);
+            line("    movzx eax, al");
+            result(i, -1);
+        } else if (op == OP_ADD || op == OP_SUB || op == OP_MUL || op == OP_DIV || op == OP_MOD
+                   || op == OP_AND || op == OP_OR || op == OP_XOR || op == OP_SHL || op == OP_SHR) {
+            load("rax", a);
+            load("rcx", bb);
+            arith(i, op, ty);
+            result(i, -1);
+        } else if (op == OP_NEG) {
+            load("rax", a);
+            line("    btc rax, 63");
+            result(i, -1);
+        } else if (op == OP_ITOF) {
+            load("rax", a);
+            line("    pxor xmm0, xmm0");
+            line("    cvtsi2sd xmm0, rax");
+            line("    movq rax, xmm0");
+            result(i, -1);
+        } else if (op == OP_ADDR) {
+            address_of_place("rax", a);
+            result(i, -1);
+        } else if (op == OP_FIELD) {
+            load("rax", a);
+            num_line("    add rax, ", CVAL[oidx(bb)], "");
+            result(i, -1);
+        } else if (op == OP_INDEX) {
+            load("rax", a);
+            load("rcx", bb);
+            Int arr = TYS[operand_type(a)].elem;
+            Int ok = new_label();
+            num_line("    cmp rcx, ", TYS[arr].len, "");
+            jump_to("    jb", ok);
+            line("    call asmora_bounds_fail");
+            label_def(ok);
+            num_line("    imul rcx, rcx, ", TYS[TYS[ty].elem].size, "");
+            line("    add rax, rcx");
+            result(i, -1);
+        } else if (op == OP_NONNULL) {
+            load("rax", a);
+            Int ok = new_label();
+            check_alive("rax");
+            jump_to("    jg", ok);
+            line("    call asmora_dead");
+            label_def(ok);
+            result(i, -1);
+        } else if (op == OP_LDIND) {
+            load("rax", a);
+            line("    mov rax, [rax]");
+            result(i, -1);
+        } else if (op == OP_STIND) {
+            load("rcx", bb);
+            load("rax", a);
+            line("    mov [rax], rcx");
+        } else if (op == OP_COPY) {
+            load("rdi", a);
+            load("rsi", bb);
+            num_line("    mov ecx, ", size_of_target(a), "");
+            line("    rep movsb");
+        } else if (op == OP_ZERO) {
+            load("rdi", a);
+            line("    xor eax, eax");
+            num_line("    mov ecx, ", size_of_target(a), "");
+            line("    rep stosb");
+        } else if (op == OP_NEW) {
+            num_line("    mov ecx, ", TYS[TYS[ty].elem].size, "");
+            if (known_fit(i)) { line("    call asmora_hvar"); } else { line("    call asmora_halloc"); }
+            result(i, -1);
+        } else if (op == OP_DELETE) {
+            load("rcx", a);
+            line("    call asmora_hfree");
+        } else if (op == OP_CALL) {
+            call_inst(i);
+            if (ty != TY_VOID) { result(i, -1); }
+        } else if (op == OP_PRINT) {
+            print_inst(i);
+        } else if (op == OP_BR) {
+            if (a != b_next(b)) { num_line("    jmp .b", a, ""); }
+        } else if (op == OP_CBR) {
+            load("rax", iargs(i));
+            line("    test rax, rax");
+            Int next = b_next(b);
+            if (a == next) { num_line("    jz .b", bb, ""); }
+            else {
+                num_line("    jnz .b", a, "");
+                if (bb != next) { num_line("    jmp .b", bb, ""); }
+            }
+        } else if (op == OP_RET) {
+            if (a != 0) { load("rax", a); }
+            else { line("    xor eax, eax"); }
+            if (HIDDEN != 0 && a != 0) {
+                line("    mov rsi, rax");
+                num_line("    mov rdi, [rbp-", HIDDEN, "]");
+                num_line("    mov ecx, ", TYS[FNS[CUR_FN].ret].size, "");
+                line("    rep movsb");
+            }
+            line("    leave");
+            line("    ret");
+        }
+    }
+}
+
+// the block emitted right after b
+process b_next(Int b) -> Int {
+    for (Int j = b + 1; j < NBLOCK; j++) {
+        if (REACH[j]) { return j; }
+    }
+    return -1;
+}
+
+process mark(Int b, Int top) -> Int {
+    if (REACH[b]) { return top; }
+    REACH[b] = true;
+    WORK[top] = b;
+    return top + 1;
+}
+
+process find_reachable() {
+    for (Int b = 0; b < NBLOCK; b++) { REACH[b] = !OPTIMIZE; }
+    if (!OPTIMIZE) { return; }
+    Int top = mark(0, 0);
+    while (top > 0) {
+        top -= 1;
+        Int b = WORK[top];
+        Int last = BFIRST[b] + BCOUNT[b] - 1;
+        if (BCOUNT[b] == 0) { continue; }
+        if (iop(last) == OP_BR) { top = mark(ia(last), top); }
+        if (iop(last) == OP_CBR) {
+            top = mark(ia(last), top);
+            top = mark(ib(last), top);
+        }
+    }
+}
+
+global Int[16] PPSLOT;              // where the address of a split aggregate parameter is kept
+
+process gen_fn(Int f) {
+    // frame: the result address, the locals, then the value slots of a block
+    HIDDEN = 0;
+    if (is_agg(FNS[f].ret)) { HIDDEN = 8; }
+    Int most = 0;
+    for (Int b = 0; b < NBLOCK && !OPTIMIZE; b++) {
+        Int n = 0;
+        for (Int k = 0; k < BCOUNT[b]; k++) {
+            Int i = BFIRST[b] + k;
+            if (iop(i) != OP_NOP) {
+                VSLOT[i >> 16][i & 65535] = n;
+                n += 1;
+            }
+        }
+        if (n > most) { most = n; }
+    }
+    find_reachable();
+    choose_registers();
+    Int copied = 0;                 // aggregate parameters copied by the prologue
+    for (Int k = 0; k < FNS[f].np; k++) {
+        if (is_agg(LOCTY[k]) && !(OPTIMIZE && PSPLIT[k])) { copied += 1; }
+    }
+    if (OPTIMIZE) {
+        for (Int b = 0; b < NBLOCK; b++) {
+            if (!REACH[b]) { continue; }
+            Int n = count_slots(b);
+            if (n > most) { most = n; }
+        }
+    }
+    for (Int k = 0; k < FNS[f].np; k++) {
+        if (OPTIMIZE && PSPLIT[k]) { TOPMAX += 8; PPSLOT[k] = TOPMAX; }
+    }
+    Int off = TOPMAX;
+    VBASE = off + 8;
+    // past the value slots and the four parked arguments
+    Int slots = most;
+    if (slots < 4 && (!OPTIMIZE || copied > 0)) { slots = 4; }
+    SAVEBASE = off + 8 * slots;
+    XSAVEBASE = SAVEBASE + 8 * NSAVED;
+    // below them the shadow space and the arguments that are passed on the stack
+    Int below = 48;
+    for (Int i = 0; i < NINST; i++) {
+        if (iop(i) == OP_CALL && inargs(i) * 8 > below) { below = inargs(i) * 8; }
+    }
+    Int frame = (XSAVEBASE + 16 * NXSAVED + below + 15) / 16 * 16;
+
+    NEED_NULL = false;
+    NEED_BOUNDS = false;
+    NEED_SHIFT = false;
+    NEED_ZERO = false;
+    CUR_RAX = -1;
+    FRAMELESS = OPTIMIZE && off + slots + NSAVED + NXSAVED == 0 && is_leaf() && FNS[f].np <= REG_PARAMS;
+    if (OPTIMIZE) { find_frame_safety(); }
+    line("\nalign 16");             // placement measured in docs/STAGE10.md
+    out("asmora_fn_");
+    out(fn_symbol(f));
+    line(":");
+    LINE_NOW = 0;
+    if (LINE_INFO) { source_line(nline(FNS[f].node)); }
+    if (!FRAMELESS) {
+    line("    push rbp");
+    line("    mov rbp, rsp");
+    // the probe only has to touch each page below the stack pointer; a frame of
+    // less than a page cannot step over the guard page (the seed does the same)
+    if (!OPTIMIZE || frame > 2048) {
+        num_line("    mov eax, ", frame, "");
+        line("    call asmora_chkstk");
+    }
+    num_line("    sub rsp, ", frame, "");
+    }
+    if (HIDDEN != 0) { num_line("    mov [rbp-", HIDDEN, "], r10"); }
+    for (Int r = 1; r <= NSAVED; r++) {
+        num_line("    mov [rbp-", SAVEBASE + 8 * r, out_reg_suffix(reg_name(r)));
+    }
+    for (Int x = 1; x <= NXSAVED; x++) {
+        out("    movdqu [rbp-");
+        out_i(XSAVEBASE + 16 * x);
+        out("], xmm");
+        out_i(5 + x);
+        line("");
+    }
+    // park the argument registers first: copying clobbers them
+    Int np = FNS[f].np;
+    for (Int k = 0; k < np && k < REG_PARAMS; k++) {
+        String reg = arg_reg(k);
+        if (is_agg(LOCTY[k]) && OPTIMIZE && PSPLIT[k]) { num_line("    mov [rbp-", PPSLOT[k], out_reg_suffix(reg)); }
+        else if (is_agg(LOCTY[k])) { num_line("    mov [rbp-", VBASE + 8 * k, out_reg_suffix(reg)); }
+        else if (OPTIMIZE && tracked(k) && IHI[k] < 0) { }         // never read
+        else if (XREGOF[k] != 0) {
+            out("    movq xmm");
+            out_i(XREGOF[k]);
+            out(", ");
+            line(reg);
+        } else if (REGOF[k] != 0) {
+            if (reg_name(REGOF[k]) == reg) { continue; }
+            out("    mov ");
+            out(reg_name(REGOF[k]));
+            out(", ");
+            line(reg);
+        } else { num_line("    mov [rbp-", LOFF[k], out_reg_suffix(reg)); }
+    }
+    // the others wait on the stack
+    for (Int k = REG_PARAMS; k < np; k++) {
+        Bool split = OPTIMIZE && PSPLIT[k];
+        if (is_agg(LOCTY[k]) && !split) { continue; }
+        if (!split && OPTIMIZE && tracked(k) && IHI[k] < 0) { continue; }      // never read
+        if (!split && XREGOF[k] != 0) {
+            out("    movsd xmm");
+            out_i(XREGOF[k]);
+            num_line(", [rbp+", 16 + 8 * k, "]");
+        } else if (!split && REGOF[k] != 0) {
+            out("    mov ");
+            out(reg_name(REGOF[k]));
+            num_line(", [rbp+", 16 + 8 * k, "]");
+        } else {
+            Int home = LOFF[k];
+            if (split) { home = PPSLOT[k]; }
+            num_line("    mov rax, [rbp+", 16 + 8 * k, "]");
+            num_line("    mov [rbp-", home, "], rax");
+        }
+    }
+    for (Int k = 0; k < np; k++) {
+        if (is_agg(LOCTY[k]) && !(OPTIMIZE && PSPLIT[k])) {
+            if (k < REG_PARAMS) { num_line("    mov rsi, [rbp-", VBASE + 8 * k, "]"); }
+            else { num_line("    mov rsi, [rbp+", 16 + 8 * k, "]"); }
+            num_line("    lea rdi, [rbp-", LOFF[k], "]");
+            num_line("    mov ecx, ", TYS[LOCTY[k]].size, "");
+            line("    rep movsb");
+        }
+    }
+    for (Int b = 0; b < NBLOCK; b++) {
+        if (REACH[b]) { emit_block(b); }
+    }
+    if (OPTIMIZE) { emit_stubs(); }
+    emit_fpool();
+}
+
+process out_reg_suffix(String reg) -> String {
+    if (reg == "rcx") { return "], rcx"; }
+    if (reg == "rdx") { return "], rdx"; }
+    if (reg == "r8") { return "], r8"; }
+    if (reg == "r9") { return "], r9"; }
+    if (reg == "rbx") { return "], rbx"; }
+    if (reg == "r12") { return "], r12"; }
+    if (reg == "r13") { return "], r13"; }
+    if (reg == "r14") { return "], r14"; }
+    return "], r15";
+}
+
+process emit_header() {
+    line("; generated by the Asmora compiler written in Asmora");
+    line("default rel");
+    line("bits 64");
+    if (UNIT == 0) { line("global asmora_main"); }
+    line("extern asmora_print_str");
+    line("extern asmora_print_int");
+    line("extern asmora_print_bool");
+    line("extern asmora_print_char");
+    line("extern asmora_print_float");
+    line("extern asmora_print_nl");
+    line("extern asmora_str_eq");
+    line("extern asmora_set_target");
+    line("extern asmora_div_zero");
+    line("extern asmora_overflow");
+    line("extern asmora_shift_range");
+    line("extern asmora_dead");
+    line("extern asmora_shadow");
+    line("extern asmora_halloc");
+    line("extern asmora_hvar");
+    line("extern asmora_hfree");
+    line("extern asmora_chkstk");
+    line("extern asmora_bounds_fail");
+}
+
+// one comment per declaration of the main file with a visibility modifier (tools/test_selfhost_opt.sh
+// reads it)
+process emit_visibility(Int flags, String kind, Int name) {
+    if ((flags & (F_PUB | F_PRIV | F_PROT)) == 0 || __len(plain_name(name)) != __len(NAMES[name]) || shown_name(NAMES[name]) != NAMES[name]) { return; }
+    out("; ");
+    if ((flags & F_PUB) != 0) { out("pub "); }
+    else if ((flags & F_PRIV) != 0) { out("priv "); }
+    else { out("prot "); }
+    out(kind);
+    line(NAMES[name]);
+}
+
+process starts_zero(Int g) -> Bool {
+    Int ini = GLOBALS[g].ini;
+    return ini == 0 || nk(ini) == N_NULL;
+}
+
+// literals with the same text share one copy
+global Int[32768] STRID;            // literal -> the first one with its text
+global Int[65536] STRHASH;          // hash -> literal + 1
+process number_strings() {
+    for (Int s = 0; s < NSTRS; s++) {
+        Int h = 0;
+        for (Int i = 0; i < __len(STRS[s]); i++) { h = (h * 31 + __at(STRS[s], i)) & 65535; }
+        while (STRHASH[h] != 0 && STRS[STRHASH[h] - 1] != STRS[s]) { h = (h + 1) & 65535; }
+        if (STRHASH[h] == 0) { STRHASH[h] = s + 1; }
+        STRID[s] = STRHASH[h] - 1;
+    }
+}
+
+// the value of a literal of type ty, as eight bytes for `dq`
+process literal_out(Int ini, Int ty) {
+    if (nk(ini) == N_ITOF) { ini = na(ini); }
+    if (nk(ini) == N_STR) {
+        out("asmora_s");
+        out_i(str_no(na(ini)));
+    } else if (nk(ini) == N_FLOAT || (ty == TY_FLOAT && nk(ini) == N_INT)) {
+        out("__float64__(");
+        if (nk(ini) == N_INT) {
+            out_i(na(ini));
+            out(".0");
+        } else {
+            if (nd(ini) == 1) { out("-"); }
+            out(token_text(ntk(ini)));
+        }
+        out(")");
+    } else if (nk(ini) == N_NULL) {
+        out("0");
+    } else {
+        out_i(na(ini));
+    }
+}
+
+// the values of an array, 16 a line; `at` of them came before
+process array_out(Int n, Int at) -> Int {
+    for (Int v = nb(n); v != 0; v = nx(v)) {
+        if (nk(v) == N_ARRAY) { at = array_out(v, at); continue; }
+        if (at % 16 != 0) { out(", "); }
+        else {
+            if (at != 0) { line(""); }
+            out("    dq ");
+        }
+        literal_out(v, TYS[nty(n)].elem);
+        at += 1;
+    }
+    return at;
+}
+
+process emit_data() {
+    line("\nsection .data");
+    line("align 8");
+    for (Int g = 0; g < NGLOBALS; g++) {
+        if (starts_zero(g) || !VAR_NEEDED[g] || !in_unit(GLOBALS[g].node)) { continue; }
+        out_g(g);
+        line(":");
+        Int ini = GLOBALS[g].ini;
+        Int ty = GLOBALS[g].ty;
+        if (nk(ini) == N_ARRAY) { array_out(ini, 0); }
+        else {
+            out("    dq ");
+            literal_out(ini, ty);
+        }
+        line("");
+    }
+    // zeroed globals take no room in the executable
+    line("\nsection .bss");
+    line("alignb 8");
+    for (Int g = 0; g < NGLOBALS; g++) {
+        if (!starts_zero(g) || !VAR_NEEDED[g] || !in_unit(GLOBALS[g].node)) { continue; }
+        out_g(g);
+        num_line(": resb ", (TYS[GLOBALS[g].ty].size + 7) / 8 * 8, "");
+    }
+    line("\nsection .rdata");
+    line("align 8");
+    line("asmora_str_empty: dq 0");
+    // two lines each: NASM's time goes by the number of lines
+    Int count = NSTRS;
+    if (UNITS) { count = NUNIT_STRS; }
+    for (Int k = 0; k < count; k++) {
+        Int s = k;
+        if (UNITS) { s = UNIT_STRS[k]; }
+        else if (STRID[s] != s || !STR_NEEDED[s]) { continue; }
+        out("asmora_s");
+        out_i(k);
+        Int n = __len(STRS[s]);
+        num_line(": dq ", n, "");
+        out("    db ");
+        for (Int i = 0; i < n; i++) {
+            out_i(__at(STRS[s], i));
+            if (i % 128 == 127) { out("\n    db "); }
+            else { out(","); }
+        }
+        line("0");
+    }
+}
+
+// the whole program as NASM text in builder 2
+process generate() {
+    __sb_reset(2);
+    number_strings();
+    find_needed();
+    emit_header();
+    for (Int s = 0; s < NSTRUCTS; s++) { emit_visibility(STRUCTS[s].vis, "struct ", STRUCTS[s].name); }
+    for (Int n = TOP_HEAD; n != 0; n = nx(n)) {
+        if (nk(n) == N_FN) { emit_visibility(nd(n), "process ", na(n)); }
+        else if (nk(n) == N_VARDECL) { emit_visibility(nd(n), "global ", na(n)); }
+    }
+    for (Int f = 0; f < NFNS; f++) {
+        if (FNS[f].ext != 0 && NEEDED[f]) {
+            out("extern asmora_fn_");
+            line(fn_symbol(f));
+        }
+    }
+    line("\nsection .text");
+    emit_entry();
+    for (Int f = 0; f < NFNS; f++) {
+        if (FNS[f].ext == 0 && NEEDED[f]) { compile_fn(f); }
+    }
+    emit_data();
+}
+
+process emit_entry() {
+    line("\nasmora_main:");
+    line("    sub rsp, 40");
+    line("    call asmora_fn_main");
+    line("    add rsp, 40");
+    line("    ret");
+}
+
+process compile_fn(Int f) {
+    lower_fn(f);
+    for (Int l = 0; l < NLOCAL; l++) { ON_HEAP[l] = false; }     // from here on, a pointer like any other
+    verify_or_die("after lowering");
+    for (Int i = 0; i < NINST; i++) { USES[i >> 16][i & 65535] = 0; }
+    if (OPTIMIZE) {
+        optimize_fn();
+        verify_or_die("after optimization");
+    }
+    gen_fn(f);
+}

@@ -1,0 +1,4 @@
+#use std.io
+
+#use "ring_c.asmo"
+pub process b() -> Int { return 1; }

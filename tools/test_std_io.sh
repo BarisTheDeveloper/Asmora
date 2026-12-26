@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 C=$1; shift
 pass=0; fail=0
 rm -f build/std_io_lines.owner build/std_io_lines.exe
-$C build tests/std/input/std_io_lines.ast "$@" >/dev/null 2>&1
+$C build tests/std/input/std_io_lines.asmo "$@" >/dev/null 2>&1
 want() { # NAME INPUT(printf format) EXPECTED(printf format): the input piped and from a file
     local got how
     printf "$2" > build/std_io_lines.in

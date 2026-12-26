@@ -5,8 +5,8 @@ nothing.
 
 ## Before
 
-1. The version is right in `VERSION`, `compiler/main.asm`, `selfhost/80_driver.ast`,
-   `lsp/99_server.ast`, `linker/astra-link.ast`, `editors/vscode/package.json`, and in the file
+1. The version is right in `VERSION`, `compiler/main.asm`, `selfhost/80_driver.asmo`,
+   `lsp/99_server.asmo`, `linker/asmora-link.asmo`, `editors/vscode/package.json`, and in the file
    names in `docs/EDITOR_SETUP.md` and `docs/INSTALLATION.md`. The scripts refuse programs
    that say another version than `VERSION`.
 2. Everything is committed, and the whole suite passes: `bash tests/run_tests.sh`.
@@ -22,8 +22,8 @@ It needs what building needs (`docs/BUILDING.md`) and Node.js, takes some minute
 new clone of the last commit, so nothing uncommitted and nothing from your `build/` gets in:
 
 1. The compilers are made with the linker of your `toolchain.conf`; the self-hosted one has to
-   reproduce itself (`tools/bootstrap.sh`). Then Astra's linker is made.
-2. Compilers, linker and language server are made again, now linked by Astra's linker. The
+   reproduce itself (`tools/bootstrap.sh`). Then Asmora's linker is made.
+2. Compilers, linker and language server are made again, now linked by Asmora's linker. The
    linker has to reproduce itself, and the compilers have to be the same as in step 1 (their
    code) and the same when made twice (the files).
 3. `tools/make_dist.ps1` makes the folder. It stops if `nasm.exe` is not the one in
@@ -32,10 +32,10 @@ new clone of the last commit, so nothing uncommitted and nothing from your `buil
 
 | File in `build/release/` | |
 |---|---|
-| `astra-VERSION-windows-x64.zip` | for users; one folder `Astra` in it |
-| `astra-VERSION-windows-x64.manifest.json` | version, commit, assembler, licence, every file with size and SHA-256; also in the ZIP file as `manifest.json` |
+| `asmora-VERSION-windows-x64.zip` | for users; one folder `Asmora` in it |
+| `asmora-VERSION-windows-x64.manifest.json` | version, commit, assembler, licence, every file with size and SHA-256; also in the ZIP file as `manifest.json` |
 | `SHA256SUMS.txt` | the checksums of the two |
-| `Astra/` | the same as a folder, to try it |
+| `Asmora/` | the same as a folder, to try it |
 
 ## Is it reproducible?
 

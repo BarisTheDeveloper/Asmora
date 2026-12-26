@@ -1,0 +1,2 @@
+#use "../lib/ring_a.asmo"
+process main() -> Int { return ring_a.a(); }

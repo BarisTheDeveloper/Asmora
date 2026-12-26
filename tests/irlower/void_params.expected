@@ -1,5 +1,5 @@
 warning[W0001]: unused variable
-  --> tests/irlower/void_params.ast:2:9
+  --> tests/irlower/void_params.asmo:2:9
    |
  2 |     Int b = a + 1;
    |         ^ prefix the name with '_' if it is intentional

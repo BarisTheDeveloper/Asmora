@@ -1,0 +1,6 @@
+#use "../lib/paint.asmo"
+enum Color { Red }
+process main() {
+    Color c = paint.Color.Red;
+    paint.next(c);
+}

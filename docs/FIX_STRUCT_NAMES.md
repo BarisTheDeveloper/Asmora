@@ -1,11 +1,11 @@
 # Fix: duplicate structs and fields are never reported (E0117)
 
 **Scope:** `stage3-wip`, working tree at `4c7c57d` (line numbers below are from this tree).
-**Question:** why does `astra check` accept two `struct A` declarations when `E0117` is
+**Question:** why does `asmora check` accept two `struct A` declarations when `E0117` is
 registered in `codetab`, and what exactly has to change to make `sm_find_struct` match?
 **Status of this document:** diagnosis + specification. No repository file was changed for
 it. Every "verified" line below was produced by building the tree in a scratch copy
-(`%TEMP%/astra_dbg`) with the proposed patch applied; the real tree was only built and run.
+(`%TEMP%/asmora_dbg`) with the proposed patch applied; the real tree was only built and run.
 
 ---
 
@@ -28,8 +28,8 @@ it. Every "verified" line below was produced by building the tree in a scratch c
 On this tree, exactly as given:
 
 ```bash
-printf 'struct A {\n    Int x;\n}\n\nstruct A {\n    Int y;\n}\n\nprocess main() -> Void {\n    io.println(1);\n}\n' > build/dup.ast
-./build/astra.exe check build/dup.ast      # ok: build/dup.ast          exit 0   <-- bug
+printf 'struct A {\n    Int x;\n}\n\nstruct A {\n    Int y;\n}\n\nprocess main() -> Void {\n    io.println(1);\n}\n' > build/dup.asmo
+./build/asmora.exe check build/dup.asmo      # ok: build/dup.asmo          exit 0   <-- bug
 ```
 
 Variants, all on the unpatched build:
@@ -52,7 +52,7 @@ arithmetic in §2 predicts and why ad-hoc tests of "just two structs" looked fin
 
 ## 2. Root cause: a 64-bit read of a 32-bit node field
 
-Node layout (`compiler/astra.inc:159-175`):
+Node layout (`compiler/asmora.inc:159-175`):
 
 ```
 +0 kind(i32) +4 op +8 a +16 b +24 c +32 d +40 e +48 next
@@ -351,9 +351,9 @@ and then requires `build` to **fail without leaving `build/<name>.exe`**. The fi
 Fix D; `.expected_err_full` (optional, exact first 4 lines) additionally pins the location
 and therefore requires Fix D, and requires Fix B for the field tail string.
 
-### 7.1 `tests/diagnostics/dup_struct_same_len.ast` (equal-length names)
+### 7.1 `tests/diagnostics/dup_struct_same_len.asmo` (equal-length names)
 
-```astra
+```asmora
 struct Aa {
     Int x;
 }
@@ -377,16 +377,16 @@ error[E0117]: duplicate struct or field name
 
 ```
 error[E0117]: duplicate struct or field name
-  --> tests/diagnostics/dup_struct_same_len.ast:5:8
+  --> tests/diagnostics/dup_struct_same_len.asmo:5:8
    |
  5 | struct Aa {
 ```
 
 `check` exit 1; `build` exit ≠ 0, no executable.
 
-### 7.2 `tests/diagnostics/dup_struct_diff_len.ast` (different-length name, duplicate not first)
+### 7.2 `tests/diagnostics/dup_struct_diff_len.asmo` (different-length name, duplicate not first)
 
-```astra
+```asmora
 struct Point {
     Int x;
 }
@@ -414,16 +414,16 @@ error[E0117]: duplicate struct or field name
 
 ```
 error[E0117]: duplicate struct or field name
-  --> tests/diagnostics/dup_struct_diff_len.ast:9:8
+  --> tests/diagnostics/dup_struct_diff_len.asmo:9:8
    |
  9 | struct Point {
 ```
 
 `check` exit 1; `build` exit ≠ 0, no executable.
 
-### 7.3 `tests/diagnostics/dup_field_name.ast` (repeated field inside one struct)
+### 7.3 `tests/diagnostics/dup_field_name.asmo` (repeated field inside one struct)
 
-```astra
+```asmora
 struct Vec {
     Int x;
     Int y;
@@ -445,7 +445,7 @@ error[E0117]: duplicate struct or field name
 
 ```
 error[E0117]: duplicate struct or field name
-  --> tests/diagnostics/dup_field_name.ast:4:9
+  --> tests/diagnostics/dup_field_name.asmo:4:9
    |
  4 |     Int x;
 ```
@@ -460,8 +460,8 @@ are not walked by `run_tests.sh`. A "distinct names must not be reported" fixtur
 either be manual or live in a new, wired check-only section. Until then, keep it manual:
 
 ```bash
-printf 'struct Aa {\n    Int x;\n}\n\nstruct Ab {\n    Int y;\n}\n\nprocess main() -> Void {\n    io.println(1);\n}\n' > build/nodup.ast
-./build/astra.exe check build/nodup.ast      # expected: ok: build/nodup.ast, exit 0
+printf 'struct Aa {\n    Int x;\n}\n\nstruct Ab {\n    Int y;\n}\n\nprocess main() -> Void {\n    io.println(1);\n}\n' > build/nodup.asmo
+./build/asmora.exe check build/nodup.asmo      # expected: ok: build/nodup.asmo, exit 0
 ```
 
 This is the case the qword length read used to make impossible to distinguish from a real

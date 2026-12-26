@@ -1,4 +1,4 @@
 error[E0121]: invalid allocation or pointee type
-  --> tests/diagnostics/type_void_global.ast:1:13
+  --> tests/diagnostics/type_void_global.asmo:1:13
    |
  1 | global Void g;

@@ -1,0 +1,6 @@
+// The smallest program: it starts at `main` and prints one line.
+#use std.io
+
+process main() {
+    io.println("Hello, Asmora!");
+}

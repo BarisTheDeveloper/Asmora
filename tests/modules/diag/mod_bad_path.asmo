@@ -1,0 +1,6 @@
+#use "../lib/geo"
+#use ""
+#use "a.b"
+#use ".asmo"
+#use "../lib"
+process main() -> Int { return 0; }

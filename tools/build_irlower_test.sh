@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build build/irlower/lower_test.exe: the real front end, the typed IR, the
-# AST-to-IR lowering and its test driver. None of the IR is part of astra.exe.
+# AST-to-IR lowering and its test driver. None of the IR is part of asmora.exe.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

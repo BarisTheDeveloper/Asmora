@@ -1,4 +1,4 @@
-# Astra Language Specification (implemented subset)
+# Asmora Language Specification (implemented subset)
 
 Status: **stage 3.6 (semantics and edge cases); Stage 3 is not finished**. This document describes exactly what the current compiler
 accepts and rejects. Anything not listed here is not implemented, and the
@@ -8,13 +8,13 @@ compiler reports `E0300` rather than silently ignoring it.
 
 ## 1. Source files
 
-* Extension: `.ast` (`build` and `run` require it; `check` does not).
+* Extension: `.asmo` (`build` and `run` require it; `check` does not).
 * Encoding: UTF-8 source bytes; string literals are byte strings (no
   normalisation, no validation yet). A UTF-8 byte order mark is skipped; a
   UTF-16 one is rejected with a single `E0001`. Identifiers are ASCII, at
   most 1000 bytes (`E0203`).
 * Lines end at LF, CRLF or a lone CR.
-* Diagnostic columns count UTF-8 characters (`astra tokens` prints byte
+* Diagnostic columns count UTF-8 characters (`asmora tokens` prints byte
   columns). Lexing stops after 100 lexer errors.
 * Comments: `// line` and `/* block */`.
 * Statements end with `;`.
@@ -67,11 +67,11 @@ explicit in the generated code. No narrowing conversion exists.
 
 ## 3. Declarations
 
-```astra
+```asmora
 Int age = 15;
 Float speed = 2.5;
 Bool active = true;
-String name = "Astra";
+String name = "Asmora";
 Char letter = 'A';
 
 const Int MAX_PLAYERS = 100;      // may not be reassigned
@@ -100,7 +100,7 @@ global Int counter = 0;           // static storage
 
 ## 3a. Structs
 
-```astra
+```asmora
 struct Point { Int x; Int y; }
 
 Point a;
@@ -115,7 +115,7 @@ itself (`E0118`). Structs are passed to and returned from functions by value
 
 ### Methods
 
-```astra
+```asmora
 struct Point {
     Int x;
     Int y;
@@ -159,7 +159,7 @@ io.println(p.show());                           // (11, 2)
 
 ## 3b. Fixed-size arrays
 
-```astra
+```asmora
 Int[4] xs;
 Int[2][3] grid;       // 2 rows of 3: grid[1][2] is the last element
 Point[8] points;
@@ -173,7 +173,7 @@ xs[0] = 7;
 * An index must be an `Int` (`E0114`). A literal index outside the array,
   negated literals included, is a compile-time error (`E0114`). Any other bad
   index, including a constant expression such as `a[2+2]` on a 4-element array,
-  stops the program with `astra: index out of bounds` and exit code 101. Each
+  stops the program with `asmora: index out of bounds` and exit code 101. Each
   dimension of a multi-dimensional array is checked.
 * Arrays are values, like structs: `Int[3] b = a;` and `a = b;` copy all of
   them, and functions take and return them by value (section 4). An assignment
@@ -193,7 +193,7 @@ xs[0] = 7;
 
 ## 3c. Pointers and heap
 
-```astra
+```asmora
 struct Node { Int value; Ptr[Node] next; }
 
 process main() -> Void {
@@ -216,14 +216,14 @@ process main() -> Void {
   rooted in a `const` (`E0120`). The address of a local variable or parameter may be returned
   and stored anywhere: the variable lives for as long as something points to it
   (`LIFETIME_ANALYSIS.md`). A variable declared in a loop is a new one in every round.
-* Dereferencing null stops the program: `astra: null pointer dereference`.
+* Dereferencing null stops the program: `asmora: null pointer dereference`.
 * `new T` takes a primitive, pointer or struct type (no `new T[n]`). It is
   zeroed and never null; running out of memory stops the program with
-  `astra: out of memory`. An object that nothing points to any more is freed by itself.
+  `asmora: out of memory`. An object that nothing points to any more is freed by itself.
 * `delete p;` ends the object now; it is never needed. Using it afterwards, through any
-  pointer, stops the program: `astra: use after delete`. It ignores null. A second delete stops with `astra: double delete`,
+  pointer, stops the program: `asmora: use after delete`. It ignores null. A second delete stops with `asmora: double delete`,
   the address of a variable or a non-zero-offset interior address with
-  `astra: invalid delete`. The address of a first field or element is the
+  `asmora: invalid delete`. The address of a first field or element is the
   block's start and frees the whole block.
 * All these runtime errors go to stderr with exit code 101.
 * A top-level pointer variable needs `global`.
@@ -232,7 +232,7 @@ What can still go wrong with a pointer: `POINTER_DESIGN.md`.
 
 ## 3d. Enums
 
-```astra
+```asmora
 enum Color { Red, Green, Blue = 7, Black }      // 0, 1, 7, 8
 
 Color c = Color.Red;
@@ -260,7 +260,7 @@ Int n = c;                                      // 7
 
 A struct or a function can leave types open and get them where it is used:
 
-```astra
+```asmora
 struct Pair[A, B] {
     A first;
     B second;
@@ -311,7 +311,7 @@ A struct with the method `at(self, Int i) -> Ptr[T]` can be indexed: `x[i]` stan
 `len(self) -> Int` as well, `for each` goes through it. `List[T]` of the standard library is
 made with nothing else:
 
-```astra
+```asmora
 struct Row {
     Int[3] cells;
     process at(self, Int i) -> Ptr[Int] { return &self.cells[i]; }
@@ -332,7 +332,7 @@ for each (v, i in r) { io.println(i, v); }
 
 ## 4. Functions
 
-```astra
+```asmora
 process add(Int a, Int b) -> Int {
     return a + b;
 }
@@ -347,7 +347,7 @@ process main() -> Void {
 * Parameter passing: up to **16** parameters. More reports `E0200`.
 * Calls may be nested 64 deep in one expression (`E0203`).
 * Recursion is supported; the stack reserve is 64 MiB and frames are sized per
-  function. Running out of stack prints `astra: stack overflow` to stderr and
+  function. Running out of stack prints `asmora: stack overflow` to stderr and
   exits with code 101 (`FUNCTION_ABI.md`). A one-parameter function recursed
   100000 deep in a probe; 1000000 deep overflowed.
 * Structs and arrays are passed and returned **by value**. The caller copies
@@ -360,7 +360,7 @@ process main() -> Void {
   arguments in `rcx, rdx, r8, r9`, float-class arguments in `xmm0..xmm3`
   (counted per class, not by position), return value in
   `rax` (integer class) or `xmm0` (float class).
-* `test process` is a test: `astra test` runs it (`STAGE12.md`), a program never does.
+* `test process` is a test: `asmora test` runs it (`STAGE12.md`), a program never does.
 
 ---
 
@@ -369,7 +369,7 @@ process main() -> Void {
 A declaration without a body, whose name starts with `__`, is implemented by
 the runtime:
 
-```astra
+```asmora
 process __read(String path) -> String;
 ```
 
@@ -398,7 +398,7 @@ declare the same one, each for itself.
 
 ## 5. Statements
 
-```astra
+```asmora
 Int i = 0;
 while (i < 10) { i += 1; }
 
@@ -415,7 +415,7 @@ return value;
 `for each` goes through the values of an array, the `Char`s of a `String`, or a struct with
 the methods `at` and `len`, such as `List[T]` (section 3e):
 
-```astra
+```asmora
 for each (x in xs) { io.println(x); }           // the type of x is that of the values
 for each (Float x in [1, 2]) { io.println(x); } // or a written one, as for `Float x = 1;`
 for each (c, i in "abc") { io.println(i, c); }  // i is the position, an Int from 0
@@ -434,7 +434,7 @@ for each (c, i in "abc") { io.println(i, c); }  // i is the position, an Int fro
 
 `switch` runs the one case that has the value:
 
-```astra
+```asmora
 switch (c) {
     case Red: io.println("stop");
     case Green, Blue:
@@ -493,18 +493,18 @@ Precedence, lowest to highest:
 * Integer division truncates toward zero; `%` takes the sign of the dividend
   (`-7 / 2` is -3, `-7 % 3` is -1). There is no `%=`.
 * Integer division or modulo by zero is a **runtime panic**: the program writes
-  `astra: division by zero` to stderr and exits with code 101. It never executes
+  `asmora: division by zero` to stderr and exits with code 101. It never executes
   the instruction that would trap.
 * An `Int` goes from `-9223372036854775808` to `9223372036854775807`. When the result of
   `+ - * /`, unary `-`, `++`, `--` or a compound form does not fit, the program stops with
-  `astra: integer overflow`, exit 101. It does so whether or not the result is used, and
+  `asmora: integer overflow`, exit 101. It does so whether or not the result is used, and
   only when the operation is reached: `9223372036854775807 + 1` compiles.
   `-9223372036854775808 % -1` is 0. Where numbers are to wrap around, in hashes and random
   numbers, use `math.wrapping_add`, `wrapping_sub` and `wrapping_mul`. Shifts and `& | ^ ~`
   work on the 64 bits and never overflow.
 * **Shifts** (`<<`, `>>`, `<<=`, `>>=`) take counts 0..63. A literal count
   (also a negated literal) outside that range is `E0125`; any other count
-  outside it stops the program with `astra: shift count out of range`, exit 101.
+  outside it stops the program with `asmora: shift count out of range`, exit 101.
   `>>` is arithmetic (`-8 >> 1` is -4). `1 << 63` is `min`.
 * **Floats** follow IEEE-754. `x / 0.0` yields `inf`, `-inf` or `nan` and never
   faults; `inf + -inf` and `inf * 0.0` are `nan`. NaN is unordered: `==`, `<`,
@@ -539,7 +539,7 @@ Precedence, lowest to highest:
   A value is always converted, so `"${7}"` is a `String`. The text still ends on its line
   (`E0002`). `\$` writes a `$` in front of a `{`; a `$` without a `{` needs nothing. It is
   no literal: a global's initialiser and `#use` do not take it.
-* `==` / `!=` on `String` compare bytes through `astra_str_eq`. Other string
+* `==` / `!=` on `String` compare bytes through `asmora_str_eq`. Other string
   comparisons (`<`, `>`, …) are rejected (`E0101`).
 * Compound assignment works on `Int` (all operators), `Float`
   (`+=` `-=` `*=` `/=`) and `String` (`+=`, above). Anything else is `E0101`.
@@ -588,10 +588,10 @@ sign.
 
 ## 8. Import directives
 
-```astra
+```asmora
 #use std.io
 #use std.math
-#use "project/local/locallib.ast"
+#use "project/local/locallib.asmo"
 
 process main() -> Int {
     std.io.println(math.max(1, 2));
@@ -602,16 +602,16 @@ process main() -> Int {
 A module is one source file. `#use` stands at top level, before or after the
 declarations that need it; the order of imports has no effect.
 
-* **Which file.** `std.name` is `std/name/mod.ast`, looked for beside the
-  compiler and up to two folders above it. A path in quotes ends in `.ast` and is
+* **Which file.** `std.name` is `std/name/mod.asmo`, looked for beside the
+  compiler and up to two folders above it. A path in quotes ends in `.asmo` and is
   relative to the folder of the file that contains the `#use`; absolute paths
   work. In quotes `\\` is a backslash; `/` needs no escape. Two spellings of one
   file are one module, which is compiled once and has one set of globals.
 * **Packages.** In a project, `#use json` and `#use json.parser` import from a
-  dependency of `astra.toml` (`PACKAGES.md`). Elsewhere they are `E0127`.
+  dependency of `asmora.toml` (`PACKAGES.md`). Elsewhere they are `E0127`.
 * **Names.** `locallib.f`, `math.max` or `std.math.max` reaches a public
   function, global, constant or struct: the last part of the standard name, or the
-  file name without `.ast`. (A file whose name is no identifier, or is a keyword,
+  file name without `.asmo`. (A file whose name is no identifier, or is a keyword,
   can be imported, but its names can only be written alone.)
 * **A name written alone** is a local variable, else a declaration of the same
   file, else a public one of a directly imported module. If two imports have it,
@@ -637,11 +637,11 @@ Format:
 
 ```
 error[E0101]: type mismatch
-  --> main.ast:2:9
+  --> main.asmo:2:9
    |
- 2 |     Int age = "Astra";
+ 2 |     Int age = "Asmora";
    |         ^  expected Int, found String
-error: could not compile 'main.ast' due to 1 previous error
+error: could not compile 'main.asmo' due to 1 previous error
 ```
 
 Codes implemented:
@@ -695,7 +695,7 @@ Type mismatches underline the offending expression, not the declarator:
 
 ```
 error[E0101]: type mismatch
-  --> main.ast:3:17
+  --> main.asmo:3:17
    |
  3 |     Bool flag = 3 + 4;
    |                 ^^^^^  expected Bool, found Int
@@ -719,11 +719,11 @@ it reports what `build` would. The full table is in `ABI_HARDENING.md`.
 
 ### Command line
 
-Projects (`astra.toml`) and `--file` are described in `STAGE12.md`, packages in
+Projects (`asmora.toml`) and `--file` are described in `STAGE12.md`, packages in
 `PACKAGES.md`. For
-`astra build file.ast`:
+`asmora build file.asmo`:
 
-`build` and `run` need a file named `<name>.ast` and write `build\<name>.exe`
+`build` and `run` need a file named `<name>.asmo` and write `build\<name>.exe`
 (for the same name in two directories, the second is refused while the first
 source exists). A base name over 200
 bytes, or more than 64 arguments after the program name

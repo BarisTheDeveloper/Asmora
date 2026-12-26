@@ -16,27 +16,27 @@ Status: **runtime-tested** for every row unless stated.
 | `br` | block | - | `jmp` (none to the next block when optimising) | - | - | `flow` |
 | `cbr` | Bool, block, block | - | `test`/`jnz`/`jmp`; a folded constant becomes `jmp` | - | - | `flow`, `opt` |
 | `add sub mul` | Int or Float | same | `add sub imul`; `addsd subsd mulsd` | - | - | `int_edges`, `float_edges` |
-| `div` `mod` | Int or Float (`div`) | same | zero test, `-1` test (negate), `cqo`/`idiv` (`rdx`); `divsd` | - | `astra_div_zero` | `int_edges`, `trap_div` |
+| `div` `mod` | Int or Float (`div`) | same | zero test, `-1` test (negate), `cqo`/`idiv` (`rdx`); `divsd` | - | `asmora_div_zero` | `int_edges`, `trap_div` |
 | `and or xor` | Int | Int | `and or xor` | - | - | `int_edges` |
-| `shl shr` | Int, Int | Int | `cmp rcx,63`, `shl`/`sar` by `cl` | - | `astra_shift_range` | `int_edges`, `trap_shift` |
-| `cmpeq` | any scalar | Bool | `cmp`+`sete`; Float `comisd`+`sete`+`setnp`; String `astra_str_eq` | - | `astra_str_eq` | `float_edges`, `strings` |
+| `shl shr` | Int, Int | Int | `cmp rcx,63`, `shl`/`sar` by `cl` | - | `asmora_shift_range` | `int_edges`, `trap_shift` |
+| `cmpeq` | any scalar | Bool | `cmp`+`sete`; Float `comisd`+`sete`+`setnp`; String `asmora_str_eq` | - | `asmora_str_eq` | `float_edges`, `strings` |
 | `cmplt` `cmple` | Int or Float | Bool | `setl` `setle`; Float `comisd` swapped + `seta` `setae` (NaN false) | - | - | `int_edges`, `float_edges` |
 | `neg` | Float | Float | `btc rax, 63` | - | - | `float_edges` |
 | `itof` | Int | Float | `cvtsi2sd` | - | - | `float_edges` |
-| `load` | local or global | scalar | `mov rax,[rbp-N]` / `[rel astra_gN]` | read | - | all |
+| `load` | local or global | scalar | `mov rax,[rbp-N]` / `[rel asmora_gN]` | read | - | all |
 | `store` | place, value | - | `mov [place], rax` | write | - | all |
 | `addr` | local or global | `Ptr[T]` | `lea` | - | - | `pointers` |
 | `field` | ptr, offset | `Ptr[F]` | `add rax, offset` | - | - | `data_types`, `pointers` |
-| `index` | ptr to array, Int | `Ptr[E]` | unsigned `cmp` with the length, `imul` by element size, `add` | - | `astra_bounds_fail` | `data_types`, `trap_bounds` |
-| `nonnull` | ptr | ptr | `test`/`jnz` | - | `astra_null_deref` | `pointers`, `trap_null` |
+| `index` | ptr to array, Int | `Ptr[E]` | unsigned `cmp` with the length, `imul` by element size, `add` | - | `asmora_bounds_fail` | `data_types`, `trap_bounds` |
+| `nonnull` | ptr | ptr | `test`/`jnz` | - | `asmora_null_deref` | `pointers`, `trap_null` |
 | `ldind` | ptr | scalar | `mov rax,[rax]` | read | - | `pointers` |
 | `stind` | ptr, value | - | `mov [rax], rcx` | write | - | `pointers` |
 | `copy` | dst, src | - | `rep movsb` (`rsi rdi rcx`) | read, write | - | `data_types`, `calls_abi` |
 | `zero` | ptr | - | `rep stosb` (`rdi rcx rax`) | write | - | `flow`, `data_types` |
-| `new` | - | `Ptr[T]` | `call astra_halloc` | heap | `astra_halloc` | `pointers` |
-| `delete` | ptr | - | `call astra_hfree` | heap | `astra_hfree` | `pointers`, `trap_delete` |
+| `new` | - | `Ptr[T]` | `call asmora_halloc` | heap | `asmora_halloc` | `pointers` |
+| `delete` | ptr | - | `call asmora_hfree` | heap | `asmora_hfree` | `pointers`, `trap_delete` |
 | `call` | func, [result local], args | value or - | Windows x64, see `STAGE6_ABI.md` | stack | - | `calls_abi` |
-| `print` | mode, [value] | - | per type `astra_print_*`; modes 3 and 4 switch to stderr and back | - | print routines | `data_types`, `strings` |
+| `print` | mode, [value] | - | per type `asmora_print_*`; modes 3 and 4 switch to stderr and back | - | print routines | `data_types`, `strings` |
 
 ## Types
 

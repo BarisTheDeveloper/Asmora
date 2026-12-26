@@ -4,14 +4,14 @@
 # be, byte for byte, the one that a build without the cache makes, and a source
 # that does not compile must give the same messages.
 #   bash tools/diff_build.sh [FIRST_SEED] [COUNT] [EDITS]      (1 40 6)
-#   SELF=...   the compiler written in Astra (build/self/astrac.exe)
+#   SELF=...   the compiler written in Asmora (build/self/asmorac.exe)
 # The programs are those of tools/diff_test.sh with OPT=1 (odd seeds) and EXT=1.
 # Every third project is built without the optimizer. What fails is kept in
 # build/diffbuild/fail_<seed>.
 cd "$(dirname "$0")/.."
 ROOT="$(pwd -W 2>/dev/null || pwd)"
 FIRST=${1:-1}; COUNT=${2:-40}; EDITS=${3:-6}; WORKERS=${JOBS:-4}
-C=${SELF:-build/self/astrac.exe}; case $C in /*|?:*) ;; *) C="$ROOT/$C" ;; esac
+C=${SELF:-build/self/asmorac.exe}; case $C in /*|?:*) ;; *) C="$ROOT/$C" ;; esac
 eval "$(sed -n '/^r() {/,/^worker() {/p' tools/diff_test.sh | sed '$d')"
 W="$ROOT/build/diffbuild"; rm -rf "$W"; mkdir -p "$W"
 
@@ -34,15 +34,15 @@ worker() {
   mkdir -p "$W/w$k"; cd "$W/w$k" || exit 1
   for ((seed = FIRST + k; seed < FIRST + COUNT; seed += WORKERS)); do
     if [ $((seed % 2)) = 1 ]; then opt_program $seed; else EXT=1; program $seed; fi
-    rm -rf p; mkdir -p p/src; printf '%s\n' "$OUT" > one.ast
-    awk -v seed=$seed -v dir=p/src -f "$ROOT/tools/split_modules.awk" one.ast
-    printf '[package]\nname = "app"\n[build]\nentry = "src/p.ast"\nprofile = "release"\n[build.release]\noptimize = %s\n' $([ $((seed % 3)) = 0 ] && echo false || echo true) > p/astra.toml
+    rm -rf p; mkdir -p p/src; printf '%s\n' "$OUT" > one.asmo
+    awk -v seed=$seed -v dir=p/src -f "$ROOT/tools/split_modules.awk" one.asmo
+    printf '[package]\nname = "app"\n[build]\nentry = "src/p.asmo"\nprofile = "release"\n[build.release]\noptimize = %s\n' $([ $((seed % 3)) = 0 ] && echo false || echo true) > p/asmora.toml
     cp -r p/src before
     for ((e = 0; e <= EDITS; e++)); do
       if [ $e -gt 0 ]; then
         r 6
         if [ $R = 0 ]; then rm -rf p/src; cp -r before p/src      # back to an earlier state
-        else files=(p/src/*.ast); r ${#files[@]}; edit_file "${files[$R]}"; fi
+        else files=(p/src/*.asmo); r ${#files[@]}; edit_file "${files[$R]}"; fi
       fi
       "$C" build p > inc.txt 2>&1 < /dev/null; a=$?
       "$C" build p --no-cache -o fresh.exe > new.txt 2>&1 < /dev/null; b=$?

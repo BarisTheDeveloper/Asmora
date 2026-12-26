@@ -1,5 +1,5 @@
 error[E0101]: type mismatch
-  --> tests/irlower/bad_cmp_bool_order.ast:2:12
+  --> tests/irlower/bad_cmp_bool_order.asmo:2:12
    |
  2 |     return true > false;
    |            ^^^^^^^^^^^^ this operator is not defined for this type

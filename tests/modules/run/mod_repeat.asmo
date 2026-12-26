@@ -1,0 +1,14 @@
+// one module under five spellings, and through two others: one state
+#use "../lib/left.asmo"
+#use "../lib/right.asmo"
+#use "../lib/count.asmo"
+#use "../lib/count.asmo"
+#use "../lib/../lib/./COUNT.asmo"
+#use "..\\lib\\Count.asmo"
+process main() -> Int {
+    io.println(left.left());
+    io.println(right.right());
+    io.println(count.next());
+    io.println(next());
+    return 0;
+}

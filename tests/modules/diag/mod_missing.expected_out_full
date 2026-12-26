@@ -1,11 +1,11 @@
 error[E0127]: cannot load module
-  --> tests/modules/diag/mod_missing.ast:1:6
+  --> tests/modules/diag/mod_missing.asmo:1:6
    |
- 1 | #use "../lib/not_there.ast"
-   |      ^^^^^^^^^^^^^^^^^^^^^^ cannot read 'tests/modules/diag/../lib/not_there.ast'
+ 1 | #use "../lib/not_there.asmo"
+   |      ^^^^^^^^^^^^^^^^^^^^^^^ cannot read 'tests/modules/diag/../lib/not_there.asmo'
 error[E0127]: cannot load module
-  --> tests/modules/diag/mod_missing.ast:3:6
+  --> tests/modules/diag/mod_missing.asmo:3:6
    |
- 3 | #use "also_missing.ast"
-   |      ^^^^^^^^^^^^^^^^^^ cannot read 'tests/modules/diag/also_missing.ast'
-error: could not compile 'tests/modules/diag/mod_missing.ast' due to 2 previous errors
+ 3 | #use "also_missing.asmo"
+   |      ^^^^^^^^^^^^^^^^^^^ cannot read 'tests/modules/diag/also_missing.asmo'
+error: could not compile 'tests/modules/diag/mod_missing.asmo' due to 2 previous errors

@@ -6,7 +6,7 @@ deferral no longer aborting the whole pass).
 
 Nothing in `compiler/`, `tests/`, `runtime/` or `tools/` was modified. The only file
 added is this one. All experiments were run with scratch builds in
-`%TEMP%\srev\` (`astra_head.exe` = commit `c33c26c`; `astra_new.exe` = the working
+`%TEMP%\srev\` (`asmora_head.exe` = commit `c33c26c`; `asmora_new.exe` = the working
 tree at review time), so the repo working tree is untouched.
 
 ---
@@ -28,7 +28,7 @@ Line numbers are from those hashes; every citation also names the enclosing
 function so it survives the next edit.
 
 Committed state (`c33c26c`) differs and is weaker: it has **no** `E0118`, **no**
-`sm_check_structs`, every global access assembles to `lea rax, [rel astra_g_x], rax`
+`sm_check_structs`, every global access assembles to `lea rax, [rel asmora_g_x], rax`
 (`t_closeb` = `"], rax"` was used to close a `rel` operand → NASM error, verified),
 and `emit_globals` gives every global exactly 8 bytes. The working tree fixes the
 global addressing and sizing and adds the E0118/E0111 struct validation. This review
@@ -98,7 +98,7 @@ sees a known field type.
 
 ### Proof (smallest test)
 
-```astra
+```asmora
 #use std.io
 
 struct P { Int a; Int b; }
@@ -179,7 +179,7 @@ codegen.asm:421-427      mov ecx,<size> / rep movsb
 
 ### Proof
 
-```astra
+```asmora
 struct P { Int a; Int b; }
 
 process mk() -> P {
@@ -195,7 +195,7 @@ process main() -> Void {
 }
 ```
 
-`check` → `ok` (struct returns are not rejected). Generated `astra_fn_main`:
+`check` → `ok` (struct returns are not rejected). Generated `asmora_fn_main`:
 
 ```
     mov rdi, rax        ; rax is whatever the caller left there
@@ -231,14 +231,14 @@ but the `FRAME_LOCAL_MAX` test exists only in `check_vardecl`
 
 ### Proof
 
-```astra
+```asmora
 struct Big { Int[1100] d; }     // 8800 bytes
 global Big gb;
 process sink(Big b) -> Void { io.println(1); }
 process main() -> Void { sink(gb); io.println(2); }
 ```
 
-`check` → `ok`, `build` → `built`, `astra_fn_sink` contains
+`check` → `ok`, `build` → `built`, `asmora_fn_sink` contains
 
 ```
     sub rsp, 8192
@@ -334,7 +334,7 @@ Three caveats:
   forces the same struct id (`sema.asm` `types_assignable`, sid comparison).
 * **`rsi`/`rdi` across the emitted code** — yes, preserved. The only code emitted
   between `mov rdi, rax` / `mov rsi, rax` and `rep movsb` is `lea rax, [rbp-N]`,
-  `lea rax, [rel astra_g_x]`, `add rax, N` and `mov ecx, N` — nothing touches
+  `lea rax, [rel asmora_g_x]`, `add rax, N` and `mov ecx, N` — nothing touches
   `rdi`/`rsi`. Verified in generated code with a member-chain destination:
   `lea rax,[rbp-48]; add rax,16; mov rdi,rax; lea rax,[rbp-16]; mov rsi,rax;
   mov ecx,16; rep movsb` (runs correctly).
@@ -438,23 +438,23 @@ that is the one check that makes the whole area safe against the next sizing bug
 
 ## 7. Fixtures worth adding
 
-Each is a complete `.ast` file; the P0 ones are 10-15 lines.
+Each is a complete `.asmo` file; the P0 ones are 10-15 lines.
 
-1. `tests/stage3_struct/diag/array_of_struct_field_size.ast` — P0-1. Either compile
+1. `tests/stage3_struct/diag/array_of_struct_field_size.asmo` — P0-1. Either compile
    error (preferred, with the invariant check) or a run test asserting the offsets;
    today it SEGVs.
-2. `tests/stage3_struct/run/array_of_struct_field.ast` — P0-1 positive case: same
+2. `tests/stage3_struct/run/array_of_struct_field.asmo` — P0-1 positive case: same
    struct, `s.tail = 7`, then read a neighbouring local and assert it is unchanged
    (the current code overwrites `[rbp+8]`).
-3. `tests/stage3_struct/diag/struct_init_from_call.ast` — P0-2 (`P q = mk();`).
+3. `tests/stage3_struct/diag/struct_init_from_call.asmo` — P0-2 (`P q = mk();`).
    Expect a diagnostic (E0202-class) rather than a wild `rep movsb`.
-4. `tests/stage3_struct/diag/struct_param_frame_limit.ast` — P0-3: an 8800-byte
+4. `tests/stage3_struct/diag/struct_param_frame_limit.asmo` — P0-3: an 8800-byte
    struct parameter must be E0201, not `mov [rbp-8800], rcx`.
-5. `tests/stage3_struct/diag/global_array_of_struct.ast` — P0-1 in `.data`: two
+5. `tests/stage3_struct/diag/global_array_of_struct.asmo` — P0-1 in `.data`: two
    globals, write one's high field, assert the other is untouched.
-6. `tests/stage3_struct/diag/recursive_caret.ast` — P2-3: assert the E0118 caret is
+6. `tests/stage3_struct/diag/recursive_caret.asmo` — P2-3: assert the E0118 caret is
    on the offending field, not on the next declaration.
-7. `tests/stage3_struct/diag/wide_struct.ast` — P2-1: a 300-field struct should be
+7. `tests/stage3_struct/diag/wide_struct.asmo` — P2-1: a 300-field struct should be
    rejected (or the limit raised), not silently truncated to 256 fields.
 
 ---
@@ -465,10 +465,10 @@ Each is a complete `.ast` file; the P0 ones are 10-15 lines.
 # scratch build of the working tree (no repo writes)
 nasm -f win64 -I compiler/ -g -w-label-redef-late -o %TEMP%\srev\obj\<m>.obj compiler\<m>.asm
 # modules: mem lexer diagnostics type parser sema codegen main, then link with
-# /ENTRY:astra_compiler_entry, /SUBSYSTEM:CONSOLE, /NODEFAULTLIB, kernel32.lib
+# /ENTRY:asmora_compiler_entry, /SUBSYSTEM:CONSOLE, /NODEFAULTLIB, kernel32.lib
 
-%TEMP%\srev\astra_new.exe check <fixture>.ast
-%TEMP%\srev\astra_new.exe build <fixture>.ast   # writes build\<base>.asm
+%TEMP%\srev\asmora_new.exe check <fixture>.asmo
+%TEMP%\srev\asmora_new.exe build <fixture>.asmo   # writes build\<base>.asm
 ```
 
 Observed for the fixtures in this document (working-tree compiler):

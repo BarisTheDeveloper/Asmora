@@ -18,7 +18,7 @@ OUT=${1:-build/release}
 [ -f toolchain.conf ] || { echo "error: no toolchain.conf; run python tools/setup_toolchain.py"; exit 1; }
 command -v node > /dev/null || { echo "error: Node.js is needed to pack the VS Code extension"; exit 1; }
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
-rm -rf "$OUT/src" "$OUT/Astra"; rm -f "$OUT"/astra-*.zip "$OUT"/astra-*.manifest.json "$OUT/SHA256SUMS.txt"
+rm -rf "$OUT/src" "$OUT/Asmora"; rm -f "$OUT"/asmora-*.zip "$OUT"/asmora-*.manifest.json "$OUT/SHA256SUMS.txt"
 git clone -q --no-hardlinks -c core.autocrlf=true "$TOP" "$OUT/src"
 cd "$OUT/src"
 [ "$(git rev-parse HEAD)" = "$(git -C "$TOP" rev-parse HEAD)" ]
@@ -31,28 +31,28 @@ case "$link" in ?:*|[\\/]*) ;; *) link="$(cd "$TOP" && pwd -W)/$link" ;; esac
 bash tools/bootstrap.sh
 cp build/self/stage3.asm "$OUT/src/build/first.asm"
 bash tools/build_linker.sh
-cp build/self/astra-link.exe build/link1.exe
+cp build/self/asmora-link.exe build/link1.exe
 
 echo "== 2. with our linker"
 { nasm; printf 'link=build\\link.exe\r\nlibs=\r\nruntime=runtime\\runtime.obj\r\n'; } > toolchain.conf
 cp build/link1.exe build/link.exe
-bash tools/build_linker.sh; cp build/self/astra-link.exe build/link2.exe
+bash tools/build_linker.sh; cp build/self/asmora-link.exe build/link2.exe
 cp build/link2.exe build/link.exe
 bash tools/build_linker.sh
-cmp build/link2.exe build/self/astra-link.exe
+cmp build/link2.exe build/self/asmora-link.exe
 echo "the linker reproduces itself"
 bash tools/bootstrap.sh
 cmp build/first.asm build/self/stage3.asm
-cp build/astra.exe build/seed1.exe
+cp build/asmora.exe build/seed1.exe
 bash tools/build_compiler.sh
-cmp build/seed1.exe build/astra.exe
+cmp build/seed1.exe build/asmora.exe
 echo "the compilers are the same with either linker, and the same twice"
 bash tools/build_lsp.sh
-node tools/package_vscode.js build/astra-language.vsix
+node tools/package_vscode.js build/asmora-language.vsix
 
 echo "== 3. files"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/make_dist.ps1 -Out "$(cygpath -w "$OUT")" -Vsix build/astra-language.vsix
-mkdir -p build/again/build/self; cp build/self/astrac.ast build/again/build/self/
-(cd build/again && "$OUT/Astra/bin/astrac.exe" build build/self/astrac.ast)
-cmp build/again/build/astrac.exe "$OUT/Astra/bin/astrac.exe"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/make_dist.ps1 -Out "$(cygpath -w "$OUT")" -Vsix build/asmora-language.vsix
+mkdir -p build/again/build/self; cp build/self/asmorac.asmo build/again/build/self/
+(cd build/again && "$OUT/Asmora/bin/asmorac.exe" build build/self/asmorac.asmo)
+cmp build/again/build/asmorac.exe "$OUT/Asmora/bin/asmorac.exe"
 echo "the compiler of the release makes itself once more"

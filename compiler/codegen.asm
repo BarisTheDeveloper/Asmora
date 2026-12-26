@@ -19,7 +19,7 @@
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 extern mod_runtime
 
 global cg_errs
@@ -56,28 +56,28 @@ cg_continuelab: resq 256
 
 section .rdata
 hdr1:       db "default rel", 10, "bits 64", 10, 10, 0
-hdr2:       db "global astra_main", 10
-            db "extern astra_print_str", 10
-            db "extern astra_print_int", 10
-            db "extern astra_print_bool", 10
-            db "extern astra_print_char", 10
-            db "extern astra_print_float", 10
-            db "extern astra_print_nl", 10
-            db "extern astra_str_eq", 10
-            db "extern astra_set_target", 10
-            db "extern astra_div_zero", 10, "extern astra_overflow", 10
-            db "extern astra_shift_range", 10
-            db "extern astra_dead", 10, "extern astra_shadow", 10
-            db "extern astra_halloc", 10, "extern astra_hvar", 10
-            db "extern astra_hfree", 10
-            db "extern astra_chkstk", 10
-            db "extern astra_bounds_fail", 10, 10, 0
+hdr2:       db "global asmora_main", 10
+            db "extern asmora_print_str", 10
+            db "extern asmora_print_int", 10
+            db "extern asmora_print_bool", 10
+            db "extern asmora_print_char", 10
+            db "extern asmora_print_float", 10
+            db "extern asmora_print_nl", 10
+            db "extern asmora_str_eq", 10
+            db "extern asmora_set_target", 10
+            db "extern asmora_div_zero", 10, "extern asmora_overflow", 10
+            db "extern asmora_shift_range", 10
+            db "extern asmora_dead", 10, "extern asmora_shadow", 10
+            db "extern asmora_halloc", 10, "extern asmora_hvar", 10
+            db "extern asmora_hfree", 10
+            db "extern asmora_chkstk", 10
+            db "extern asmora_bounds_fail", 10, 10, 0
 hdr_rdata:  db "section .rdata", 10, 0
-s_c_empty:  db "astra_str_empty: dq 0", 10, 0
+s_c_empty:  db "asmora_str_empty: dq 0", 10, 0
 hdr_data:   db "section .data", 10, 0
 hdr_text:   db "section .text", 10, 0
-s_c_one:    db "astra_c_one: dq 1.0", 10, 0
-s_c_half:   db "astra_c_zero: dq 0.0", 10, 0
+s_c_one:    db "asmora_c_one: dq 1.0", 10, 0
+s_c_half:   db "asmora_c_zero: dq 0.0", 10, 0
 
 t_lea:      db "    lea rax, [rel ", 0
 t_leaend:   db "]", 10, 0
@@ -99,19 +99,19 @@ t_jmp:      db "    jmp .L", 0
 t_lab:      db ".L", 0
 t_retlab:   db ".Lret", 0
 
-t_fn:       db 10, "astra_fn_", 0
-t_extern_fn: db 10, "extern astra_fn_", 0
+t_fn:       db 10, "asmora_fn_", 0
+t_extern_fn: db 10, "extern asmora_fn_", 0
 ; the frame is larger than a guard page: touch each page in order first
-t_prol1:    db "    push rbp", 10, "    mov rbp, rsp", 10, "    mov eax, astra_frame_", 0
-t_prol2:    db 10, "    call astra_chkstk", 10, "    sub rsp, astra_frame_", 0
+t_prol1:    db "    push rbp", 10, "    mov rbp, rsp", 10, "    mov eax, asmora_frame_", 0
+t_prol2:    db 10, "    call asmora_chkstk", 10, "    sub rsp, asmora_frame_", 0
 t_prol3:    db 10, 0
-t_frame_a:  db "astra_frame_", 0
+t_frame_a:  db "asmora_frame_", 0
 t_frame_b:  db " equ ", 0
 t_epi_zero: db "    xor eax, eax", 10, 0
 t_epi_zero_f: db "    xorpd xmm0, xmm0", 10, 0
 t_epi:      db "    leave", 10, "    ret", 10, 0
 t_call:     db "    call ", 0
-t_call_f:   db "    call astra_fn_", 0
+t_call_f:   db "    call asmora_fn_", 0
 
 t_st_i:     db "    mov [rbp-", 0
 t_st_f:     db "    movsd [rbp-", 0
@@ -141,7 +141,7 @@ t_ld_x3_t:  db "    movsd xmm3, [rbp-", 0
 t_add:      db "    add rax, rcx", 10, 0
 t_sub:      db "    sub rax, rcx", 10, 0
 t_imul:     db "    imul rax, rcx", 10, 0
-t_jo:       db "    jo astra_overflow", 10, 0
+t_jo:       db "    jo asmora_overflow", 10, 0
 t_cqo:      db "    cqo", 10, "    idiv rcx", 10, 0
 t_mod:      db "    mov rax, rdx", 10, 0
 t_and:      db "    and rax, rcx", 10, 0
@@ -183,18 +183,18 @@ t_movsd_e:  db "], xmm0", 10, 0
 t_negf:     db "    movq rax, xmm0", 10, "    btc rax, 63", 10, "    movq xmm0, rax", 10, 0
 t_sete_nz:  db "    test rax, rax", 10, "    sete al", 10, "    movzx eax, al", 10, 0
 
-t_prni:     db "    mov rcx, rax", 10, "    call astra_print_int", 10, 0
-t_prnb:     db "    mov rcx, rax", 10, "    call astra_print_bool", 10, 0
-t_prnc:     db "    mov rcx, rax", 10, "    call astra_print_char", 10, 0
-t_prns:     db "    lea rcx, [rel astra_str_empty]", 10, "    test rax, rax", 10, "    cmovz rax, rcx", 10, "    mov rdx, [rax]", 10, "    lea rcx, [rax+8]", 10, "    call astra_print_str", 10, 0
-t_prnf:     db "    call astra_print_float", 10, 0
-t_nl:       db "    call astra_print_nl", 10, 0
+t_prni:     db "    mov rcx, rax", 10, "    call asmora_print_int", 10, 0
+t_prnb:     db "    mov rcx, rax", 10, "    call asmora_print_bool", 10, 0
+t_prnc:     db "    mov rcx, rax", 10, "    call asmora_print_char", 10, 0
+t_prns:     db "    lea rcx, [rel asmora_str_empty]", 10, "    test rax, rax", 10, "    cmovz rax, rcx", 10, "    mov rdx, [rax]", 10, "    lea rcx, [rax+8]", 10, "    call asmora_print_str", 10, 0
+t_prnf:     db "    call asmora_print_float", 10, 0
+t_nl:       db "    call asmora_print_nl", 10, 0
 
-t_streq1:   db "    lea rcx, [rel astra_str_empty]", 10, "    test rax, rax", 10, "    cmovz rax, rcx", 10, "    mov r8, rax", 10, "    mov r9, [r8]", 10, "    add r8, 8", 10, 0
+t_streq1:   db "    lea rcx, [rel asmora_str_empty]", 10, "    test rax, rax", 10, "    cmovz rax, rcx", 10, "    mov r8, rax", 10, "    mov r9, [r8]", 10, "    add r8, 8", 10, 0
 t_streq2:   db "    mov rcx, [rbp-", 0
-t_streq3:   db "]", 10, "    lea rax, [rel astra_str_empty]", 10, "    test rcx, rcx", 10, "    cmovz rcx, rax", 10, "    mov rdx, [rcx]", 10, "    add rcx, 8", 10, "    call astra_str_eq", 10, 0
+t_streq3:   db "]", 10, "    lea rax, [rel asmora_str_empty]", 10, "    test rcx, rcx", 10, "    cmovz rcx, rax", 10, "    mov rdx, [rcx]", 10, "    add rcx, 8", 10, "    call asmora_str_eq", 10, 0
 
-t_mainw1:   db 10, "astra_main:", 10, "    sub rsp, 40", 10, "    call astra_fn_main", 10, 0
+t_mainw1:   db 10, "asmora_main:", 10, "    sub rsp, 40", 10, "    call asmora_fn_main", 10, 0
 t_mainw2:   db "    add rsp, 40", 10, "    ret", 10, 0
 
 t_dq:       db "    dq ", 0
@@ -777,7 +777,7 @@ store_to:
         ret
 
 section .rdata
-gname_prefix: db "astra_g_", 0
+gname_prefix: db "asmora_g_", 0
 section .text
 
 ; ---------------------------------------------------------------------------
@@ -2015,15 +2015,15 @@ cg_expr:
         ret
 
 section .rdata
-sname:      db "astra_str_", 0
+sname:      db "asmora_str_", 0
 t_closeb2:  db "]", 10, 0
 t_invert:   db "    xor eax, 1", 10, 0
 t_mov_one:  db "    mov eax, 1", 10, 0
 t_mov_zero: db "    xor eax, eax", 10, 0
 t_dec:      db "    sub rax, 1", 10, 0
 t_mov_rax_rcx: db "    mov rax, rcx", 10, 0
-t_add_one_f: db "    movsd xmm1, [rel astra_c_one]", 10, "    addsd xmm0, xmm1", 10, 0
-t_sub_one_f: db "    movsd xmm1, [rel astra_c_one]", 10, "    subsd xmm0, xmm1", 10, 0
+t_add_one_f: db "    movsd xmm1, [rel asmora_c_one]", 10, "    addsd xmm0, xmm1", 10, 0
+t_sub_one_f: db "    movsd xmm1, [rel asmora_c_one]", 10, "    subsd xmm0, xmm1", 10, 0
 
 ; division guard pieces
 t_test_rcx:  db "    test rcx, rcx", 10, 0
@@ -2034,19 +2034,19 @@ t_jmp_lbl:   db "    jmp .L", 0
 t_do_idiv:   db "    cqo", 10, "    idiv rcx", 10, 0
 t_negdiv:    db "    neg rax", 10, 0
 t_no_rest:   db "    xor edx, edx", 10, 0
-t_call_dz:   db "    call astra_div_zero", 10, 0
+t_call_dz:   db "    call asmora_div_zero", 10, 0
 t_cmp_63:    db "    cmp rcx, 63", 10, 0
 t_jbe_lbl:   db "    jbe .L", 0
-t_call_sr:   db "    call astra_shift_range", 10, 0
+t_call_sr:   db "    call asmora_shift_range", 10, 0
 t_alive:    db "    mov rcx, rax", 10, "    shr rcx, 4", 10
-            db "    add rcx, [rel astra_shadow]", 10, "    cmp byte [rcx], 0", 10, 0
+            db "    add rcx, [rel asmora_shadow]", 10, "    cmp byte [rcx], 0", 10, 0
 t_jg:       db "    jg .L", 0
-t_call_dead: db "    call astra_dead", 10, 0
+t_call_dead: db "    call asmora_dead", 10, 0
 t_mov_rcx_imm: db "    mov rcx, ", 0
-t_call_halloc: db "    call astra_halloc", 10, 0
-t_call_hvar: db "    call astra_hvar", 10, 0
-t_hfree:     db "    mov rcx, rax", 10, "    call astra_hfree", 10, 0
-t_set_err:   db "    mov ecx, 2", 10, "    call astra_set_target", 10, 0
+t_call_halloc: db "    call asmora_halloc", 10, 0
+t_call_hvar: db "    call asmora_hvar", 10, 0
+t_hfree:     db "    mov rcx, rax", 10, "    call asmora_hfree", 10, 0
+t_set_err:   db "    mov ecx, 2", 10, "    call asmora_set_target", 10, 0
 t_ld_rax_ptr: db "    mov rax, [rax]", 10, 0
 t_ld_f_ptr:  db "    movsd xmm0, [rax]", 10, 0
 t_lea_local: db "    lea rax, [rbp-", 0
@@ -2055,13 +2055,13 @@ t_save_r10:  db "    mov [rbp-8], r10", 10, 0
 t_ret_copy:  db "    mov rsi, rax", 10, "    mov rdi, [rbp-8]", 10, "    mov ecx, ", 0
 t_ret_zero:  db "    mov rdi, [rbp-8]", 10, "    xor eax, eax", 10, "    mov ecx, ", 0
 t_stos:      db "    rep stosb", 10, 0
-t_lea_global: db "    lea rax, [rel astra_g_", 0
+t_lea_global: db "    lea rax, [rel asmora_g_", 0
 t_leag_end: db "]", 10, 0
 t_add_rax:   db "    add rax, ", 0
 t_cmp_rax:   db "    cmp rax, ", 0
 t_jb_lbl:    db "    jb .L", 0
 t_oob_args:  db "    mov rcx, rax", 10, "    mov rdx, ", 0
-t_call_oob:  db "    call astra_bounds_fail", 10, 0
+t_call_oob:  db "    call asmora_bounds_fail", 10, 0
 t_imul_rax:  db "    imul rax, rax, ", 0
 t_add_temp:  db "    add rax, [rbp-", 0
 t_ld_rsi_t:  db "    mov rsi, [rbp-", 0
@@ -2074,7 +2074,7 @@ t_mov_rcx_rax: db "    mov rcx, rax", 10, 0
 t_movq_x0_rcx: db "    movq xmm0, rcx", 10, 0
 t_movq_rcx:  db "    movq rcx, xmm0", 10, 0
 t_st_rax_ptr: db "    mov [rax], rcx", 10, 0
-t_set_out:   db "    mov ecx, 1", 10, "    call astra_set_target", 10, 0
+t_set_out:   db "    mov ecx, 1", 10, "    call asmora_set_target", 10, 0
 
 section .text
 
@@ -2100,7 +2100,7 @@ emit_jl:
 ; emit_shiftchk(rcx = count node) -- run-time range check of a shift count.
 ;   Generated rcx holds the count. A literal count needs no check (sema has
 ;   already rejected the ones outside 0..63). Anything else gets
-;       cmp rcx, 63 / jbe ok / call astra_shift_range
+;       cmp rcx, 63 / jbe ok / call asmora_shift_range
 ;   one unsigned compare, so negative counts fail too.
 ; ---------------------------------------------------------------------------
 emit_shiftchk:
@@ -2137,7 +2137,7 @@ emit_shiftchk:
 ; emit_divseq() -- guarded signed division.
 ;   rax = dividend, rcx = divisor (runtime values in the *generated* code)
 ;
-;   divisor == 0        -> astra_div_zero (message on stderr, exit 101)
+;   divisor == 0        -> asmora_div_zero (message on stderr, exit 101)
 ;   divisor == -1       -> negate instead of idiv (avoids the INT64_MIN trap)
 ;   otherwise           -> cqo / idiv
 ;
@@ -3008,7 +3008,7 @@ emit_fn:
         call    EN
         lea     rcx, [rel t_epi]
         call    E
-        ; astra_frame_<id> equ align16(locals + 8*temporaries + outgoing arguments)
+        ; asmora_frame_<id> equ align16(locals + 8*temporaries + outgoing arguments)
         lea     rcx, [rel t_frame_a]
         call    E
         mov     rcx, [cg_curret]

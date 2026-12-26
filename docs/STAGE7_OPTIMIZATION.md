@@ -33,7 +33,7 @@ framework or a way to carry values between blocks first; neither was built.
 
 ## Tests
 
-`tests/iropt/*.ast` pins the transformed IR of each pass
+`tests/iropt/*.asmo` pins the transformed IR of each pass
 (`lower_test --opt`, which also verifies it). `tests/irrun/o_*` run the same
 programs on the AST backend and the IR backend with and without the optimiser;
 `tools/run_ir_tests.sh --no-opt` runs every executable fixture unoptimised.

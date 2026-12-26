@@ -1,4 +1,4 @@
 error[E0117]: duplicate struct or field name
-  --> tests/diagnostics/dup_struct.ast:5:8
+  --> tests/diagnostics/dup_struct.asmo:5:8
    |
  5 | struct A {

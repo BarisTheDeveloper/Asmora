@@ -28,7 +28,7 @@ the only case with a stack argument, since a function has at most four.
 `Float` results are in `xmm0`, everything else in `rax`.
 
 **One difference from the Microsoft convention:** it would pass a struct of
-1, 2, 4 or 8 bytes in a register. Astra passes every aggregate by address. This
+1, 2, 4 or 8 bytes in a register. Asmora passes every aggregate by address. This
 matters only for calling foreign code, which the language cannot do.
 
 ## Stack
@@ -37,7 +37,7 @@ At every `call`, `rsp` is 16-byte aligned and 32 bytes of shadow space (48
 reserved) are free below any stack argument. The callee stores its register
 arguments in that shadow space before moving them into locals.
 
-A frame of 4096 bytes or more is probed page by page with `astra_chkstk`
+A frame of 4096 bytes or more is probed page by page with `asmora_chkstk`
 before `rsp` moves.
 
 ```
@@ -68,12 +68,12 @@ never changed).
 
 ## Entry
 
-`astra_main` reserves 40 bytes and calls `astra_fn_main`; its `rax` is the exit
+`asmora_main` reserves 40 bytes and calls `asmora_fn_main`; its `rax` is the exit
 code. A `return;` or falling off the end of a `Void` function sets it to 0.
 
 ## Tests
 
-`tests/irrun/calls_abi.ast`: four integer arguments, mixed integer and `Float`
+`tests/irrun/calls_abi.asmo`: four integer arguments, mixed integer and `Float`
 positions, four `Float`s, nested calls as arguments, aggregate results with a
 stack argument (integer and `Float`), aggregate parameters changed by the callee, mutual
 and deep recursion.

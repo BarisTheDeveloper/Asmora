@@ -1,4 +1,4 @@
-// The diagnostics of the server must be those of `astrac check`: the same codes, places
+// The diagnostics of the server must be those of `asmorac check`: the same codes, places
 // and texts in the same order. One server for all files, so nothing may be left over
 // from the file before. The only difference is E0106 (no main): the server says it for
 // the entry of a project only.
@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { Client, ROOT, uriOf } = require('./client');
 
-const ASTRAC = path.join(ROOT, 'build', 'self', 'astrac.exe');
+const ASMORAC = path.join(ROOT, 'build', 'self', 'asmorac.exe');
 const FOLDERS = ['tests/run', 'tests/runtime', 'tests/warnings', 'tests/diagnostics', 'tests/lifetime', 'tests/modules',
   'tests/std', 'selfhost', 'std', 'lsp'];
 
@@ -17,13 +17,13 @@ function* sources(p) {
   if (!fs.statSync(p).isDirectory()) { yield p; return; }
   for (const n of fs.readdirSync(p).sort()) {
     const f = path.join(p, n);
-    if (fs.statSync(f).isDirectory()) { yield* sources(f); } else if (n.endsWith('.ast')) { yield f; }
+    if (fs.statSync(f).isDirectory()) { yield* sources(f); } else if (n.endsWith('.asmo')) { yield f; }
   }
 }
 
 function check(file) {
   return new Promise((done) => {
-    execFile(ASTRAC, ['check', path.relative(ROOT, file)], { cwd: ROOT, maxBuffer: 1 << 28 }, (_e, out, err) => {
+    execFile(ASMORAC, ['check', path.relative(ROOT, file)], { cwd: ROOT, maxBuffer: 1 << 28 }, (_e, out, err) => {
       const list = [];
       const lines = (out + err).split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {
@@ -65,7 +65,7 @@ async function main() {
     const text = fs.readFileSync(f);
     c.open(f, text.toString('utf8'));
     await c.diagnosed(f);
-    await c.request('astra/status', {});
+    await c.request('asmora/status', {});
     const got = [];
     for (const [uri, p] of c.diagnostics) {
       if (!p.diagnostics.length) { continue; }
@@ -92,12 +92,12 @@ async function main() {
       bad++;
       if (bad <= 10) {
         console.log(`DIFFERENT ${path.relative(ROOT, f)}`);
-        for (const w of want) { if (!have.includes(w)) { console.log(`  only astrac: ${w}`); } }
+        for (const w of want) { if (!have.includes(w)) { console.log(`  only asmorac: ${w}`); } }
         for (const h of have) { if (!want.includes(h)) { console.log(`  only server: ${h}`); } }
       }
     }
     c.close(f);
-    await c.request('astra/status', {});
+    await c.request('asmora/status', {});
   }
   if (c.bad.length || c.logs.length) { bad++; console.log('unexpected output or logs:', c.bad.slice(0, 3), c.logs.slice(0, 3)); }
   const code = await c.stop();

@@ -1,5 +1,5 @@
 error[E0101]: type mismatch
-  --> tests/irlower/bad_cmp_mixed.ast:2:12
+  --> tests/irlower/bad_cmp_mixed.asmo:2:12
    |
  2 |     return 1 <= true;
    |            ^^^^^^^^^  expected Int, found Bool

@@ -6,7 +6,7 @@ This review does not prove the compiler correct.
 
 ## Verdict
 
-**Ready for Stage 4 with documented limitations.** Astra is **not memory safe**.
+**Ready for Stage 4 with documented limitations.** Asmora is **not memory safe**.
 
 ## Compiler stages
 
@@ -34,7 +34,7 @@ checked only through program behaviour.
 Stack overflow, heap cap (`out of memory` after about 1 GiB), `delete`
 validation and closed or broken standard handles behaved as documented. Strings
 are immutable literals in `.rdata`: there is **no** string allocation or
-reference counting. `astra_alloc` and `astra_free` are exported but not called
+reference counting. `asmora_alloc` and `asmora_free` are exported but not called
 by generated code.
 
 ## Pointers and lifetimes
@@ -50,7 +50,7 @@ The limits in `LIFETIME_ANALYSIS.md` stand.
 * **Fixed (`855703c`): concurrent builds.** Two same-named sources built at once
   from one directory gave, in 30 rounds, one success holding the other source's
   program and two rounds with a success and no executable. `build` and `clean`
-  now hold `build\.astra-lock`; after the fix 30 of 30 rounds were one success
+  now hold `build\.asmora-lock`; after the fix 30 of 30 rounds were one success
   and one refusal.
 * A source reached through a junction or a `subst` drive is refused as a
   different source (safe direction). Relative, absolute and differently cased

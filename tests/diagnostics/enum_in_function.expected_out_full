@@ -1,6 +1,6 @@
 error[E0100]: syntax error
-  --> tests/diagnostics/enum_in_function.ast:2:5
+  --> tests/diagnostics/enum_in_function.asmo:2:5
    |
  2 |     enum E { A }
    |     ^^^^ a function, struct or enum cannot stand inside a function; is a '}' missing?
-error: could not compile 'tests/diagnostics/enum_in_function.ast' due to 1 previous error
+error: could not compile 'tests/diagnostics/enum_in_function.asmo' due to 1 previous error

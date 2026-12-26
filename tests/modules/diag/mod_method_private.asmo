@@ -1,0 +1,5 @@
+#use "../lib/shape.asmo"
+process main() {
+    shape.Box b;
+    b.grow();
+}

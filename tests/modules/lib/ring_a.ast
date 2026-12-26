@@ -1,2 +1,0 @@
-#use "ring_b.ast"
-pub process a() -> Int { return 1; }

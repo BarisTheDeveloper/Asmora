@@ -1,4 +1,4 @@
-// As much of a TextMate grammar as Astra's needs: match, begin/end, captures, include.
+// As much of a TextMate grammar as Asmora's needs: match, begin/end, captures, include.
 // Scopes come out as VS Code would give them; editors/vscode/test/real.js compares.
 'use strict';
 

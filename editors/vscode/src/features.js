@@ -2,7 +2,7 @@
 'use strict';
 const vscode = require('vscode');
 
-const SELECTOR = [{ language: 'astra', scheme: 'file' }, { language: 'astra', scheme: 'untitled' }];
+const SELECTOR = [{ language: 'asmora', scheme: 'file' }, { language: 'asmora', scheme: 'untitled' }];
 
 const positionOut = (p) => ({ line: p.line, character: p.character });
 const rangeOut = (r) => ({ start: positionOut(r.start), end: positionOut(r.end) });

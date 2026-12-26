@@ -1,2 +1,0 @@
-#use "../lib/ring_a.ast"
-process main() -> Int { return ring_a.a(); }

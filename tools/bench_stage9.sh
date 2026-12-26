@@ -1,43 +1,43 @@
 #!/usr/bin/env bash
 # Stage 9 benchmark: six compiler configurations on the same programs.
-#   bash tools/bench_stage9.sh [old-astrac.exe]       (run from the repo root)
+#   bash tools/bench_stage9.sh [old-asmorac.exe]       (run from the repo root)
 # Configurations (one executable per configuration, so none can overwrite another):
-#   seed       build/astra.exe build              the NASM compiler, IR backend, optimized
-#   seed-noopt build/astra.exe build --no-opt
-#   seed-ast   build/astra.exe build --ast        the old AST backend
-#   self-old   the compiler written in Astra as it was at the start of Stage 9
-#   self       build/self/astrac.exe build        the same, now
-#   self-noopt build/self/astrac.exe build --no-opt
+#   seed       build/asmora.exe build              the NASM compiler, IR backend, optimized
+#   seed-noopt build/asmora.exe build --no-opt
+#   seed-ast   build/asmora.exe build --ast        the old AST backend
+#   self-old   the compiler written in Asmora as it was at the start of Stage 9
+#   self       build/self/asmorac.exe build        the same, now
+#   self-noopt build/self/asmorac.exe build --no-opt
 # Compile time, generated assembly size, executable size and run time are
 # separate tables. Every sample is printed; so are the median and the best.
 # Runs are interleaved: round 1 of every configuration, then round 2, ...
 # Wall times come from `date` around the process, so each has about 5-20 ms of
 # process-start overhead. Run it on an idle machine.
-OLD=${1:-build/self/astrac_old.exe}
-NEW=build/self/astrac.exe
+OLD=${1:-build/self/asmorac_old.exe}
+NEW=build/self/asmorac.exe
 CREPS=${CREPS:-5}; RREPS=${RREPS:-7}
 W=build/self/bench9; rm -rf $W; mkdir -p $W
 CFG=(seed seed-noopt seed-ast self-old self self-noopt)
 cmd_of() { case $1 in
-  seed) echo "build/astra.exe build";; seed-noopt) echo "build/astra.exe build --no-opt";;
-  seed-ast) echo "build/astra.exe build --ast";; self-old) echo "$OLD build";;
+  seed) echo "build/asmora.exe build";; seed-noopt) echo "build/asmora.exe build --no-opt";;
+  seed-ast) echo "build/asmora.exe build --ast";; self-old) echo "$OLD build";;
   self) echo "$NEW build";; self-noopt) echo "$NEW build --no-opt";; esac; }
 now() { date +%s%N; }
 med() { printf '%s\n' "$@" | sort -n | sed -n "$(( ($# + 1) / 2 ))p"; }
 best() { printf '%s\n' "$@" | sort -n | head -1; }
 { printf 'process main() {\n    Int a = 1;\n'
   for ((i = 0; i < 4000; i++)); do printf '    a = (a * 31 + %d) %% 1000003;\n' $i; done
-  printf '    io.println(a);\n}\n'; } > $W/largefn.ast
+  printf '    io.println(a);\n}\n'; } > $W/largefn.asmo
 { for ((i = 0; i < 1000; i++)); do printf 'process f%d(Int x) -> Int { Int s = 0; for (Int i = 0; i < x; i++) { s += i * %d; } return s; }\n' $i $((i + 1)); done
-  printf 'process main() { io.println(f999(100)); }\n'; } > $W/manyfn.ast
-cp tests/bench/*.ast $W/
-PROGS=$(ls $W/*.ast | xargs -n1 basename | sed 's/\.ast$//')
+  printf 'process main() { io.println(f999(100)); }\n'; } > $W/manyfn.asmo
+cp tests/bench/*.asmo $W/
+PROGS=$(ls $W/*.asmo | xargs -n1 basename | sed 's/\.asmo$//')
 echo "== compile time (ms): samples, median, best =="
 for p in $PROGS; do
-  for c in "${CFG[@]}"; do cp $W/$p.ast $W/${c}_$p.ast; done
+  for c in "${CFG[@]}"; do cp $W/$p.asmo $W/${c}_$p.asmo; done
   for ((r = 0; r < CREPS; r++)); do
     for c in "${CFG[@]}"; do
-      a=$(now); $(cmd_of $c) $W/${c}_$p.ast >/dev/null 2>&1; rc=$?; b=$(now)
+      a=$(now); $(cmd_of $c) $W/${c}_$p.asmo >/dev/null 2>&1; rc=$?; b=$(now)
       [ $rc = 0 ] || echo "BUILD FAILED $c $p"
       eval "T_${c//-/_}_$r=$(( (b - a) / 1000000 ))"
     done
@@ -67,14 +67,14 @@ for p in $PROGS; do
   done
 done
 echo; echo "== compiling the compiler's own source (ms): samples, median, best =="
-cat selfhost/*.ast | tr -d '\r' > $W/own.ast
+cat selfhost/*.asmo | tr -d '\r' > $W/own.asmo
 SREPS=${SREPS:-3}
 for c in seed self-old self self-noopt; do
-  for ((r = 0; r < SREPS; r++)); do cp $W/own.ast $W/own_$c.ast; done
+  for ((r = 0; r < SREPS; r++)); do cp $W/own.asmo $W/own_$c.asmo; done
 done
 for ((r = 0; r < SREPS; r++)); do
   for c in seed self-old self self-noopt; do
-    a=$(now); $(cmd_of $c) $W/own_$c.ast >/dev/null 2>&1; rc=$?; b=$(now)
+    a=$(now); $(cmd_of $c) $W/own_$c.asmo >/dev/null 2>&1; rc=$?; b=$(now)
     [ $rc = 0 ] || echo "BUILD FAILED $c own"
     eval "O_${c//-/_}_$r=$(( (b - a) / 1000000 ))"
   done

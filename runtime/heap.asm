@@ -5,7 +5,7 @@
 ;  * One range of addresses, in pages of 64 KiB. A page holds cells of one size, or a
 ;    large block takes whole pages. Memory is taken from Windows as it is needed.
 ;  * The shadow: one byte for each 16 bytes of the whole address space, at
-;    astra_shadow + address/16. Above 0: may be used. Generated code looks there before it
+;    asmora_shadow + address/16. Above 0: may be used. Generated code looks there before it
 ;    goes through a pointer. What is not the heap reads as 1 (hp_fault makes it so when it
 ;    is first looked at), the addresses around null as 0.
 ;  * hp_collect frees what can no longer be reached. It takes every word on the stack, in
@@ -43,11 +43,11 @@ extern VirtualAlloc
 extern VirtualFree
 extern __ImageBase
 
-global astra_shadow
-global astra_halloc
-global astra_hvar
-global astra_hfree
-global astra_dead
+global asmora_shadow
+global asmora_halloc
+global asmora_hvar
+global asmora_hfree
+global asmora_dead
 
 section .rdata
 align 2
@@ -56,13 +56,13 @@ hp_sizes:       dw 16, 32, 48, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 38
                 dw 5456, 6544, 8192, 10912, 13104, 16384, 21840, 32768
 hp_sizes_end:
 %define HP_CLASSES ((hp_sizes_end - hp_sizes) / 2)
-hp_env:         db "ASTRA_HEAP_MAX", 0
-hp_env_every:   db "ASTRA_HEAP_EVERY", 0
-rt_usedel:      db "astra: use after delete", 10, 0
+hp_env:         db "ASMORA_HEAP_MAX", 0
+hp_env_every:   db "ASMORA_HEAP_EVERY", 0
+rt_usedel:      db "asmora: use after delete", 10, 0
 
 section .bss
 alignb 8
-astra_shadow:   resq 1
+asmora_shadow:   resq 1
 hp_base:        resq 1
 hp_pages:       resq 1                  ; the table of pages
 hp_marks:       resq 1                  ; blocks still to look into; reached top at hp_mtop
@@ -100,7 +100,7 @@ hp_init:
         sub     rsp, 64
         mov     rdx, 1 << 43
         call    .reserve
-        mov     [astra_shadow], rax
+        mov     [asmora_shadow], rax
         ; hp_fault fills the shadow of a mebibyte: nothing else may be in one with the heap
         mov     rdx, HP_SPAN + 0x100000
         call    .reserve
@@ -115,7 +115,7 @@ hp_init:
         mov     [hp_marks], rax
         mov     [hp_mroom], rax
         ; null and the 64 KiB behind it, where Windows never has anything
-        mov     rcx, [astra_shadow]
+        mov     rcx, [asmora_shadow]
         mov     edx, 4096
         call    hp_commit
         mov     qword [hp_limit], HP_MIN
@@ -162,7 +162,7 @@ hp_init:
         dec     ecx
         jnz     .section
         mov     [hp_data_end], rdi
-        ; ASTRA_HEAP_MAX: so many MiB
+        ; ASMORA_HEAP_MAX: so many MiB
         mov     rax, HP_PAGES
         mov     [hp_max], rax
         lea     rcx, [hp_env]
@@ -173,7 +173,7 @@ hp_init:
         jae     .no_max
         mov     [hp_max], rax
 .no_max:
-        ; ASTRA_HEAP_EVERY: collect after so many bytes; 1 finds out in a test what
+        ; ASMORA_HEAP_EVERY: collect after so many bytes; 1 finds out in a test what
         ; hp_collect misses
         lea     rcx, [hp_env_every]
         call    .number
@@ -245,7 +245,7 @@ hp_fault:
         push    rdi
         sub     rsp, 32
         mov     rax, rcx
-        mov     rdx, [astra_shadow]
+        mov     rdx, [asmora_shadow]
         test    rdx, rdx
         jz      .no
         sub     rax, rdx
@@ -258,7 +258,7 @@ hp_fault:
         call    hp_commit
         test    rax, rax
         jz      .no
-        cmp     rdi, [astra_shadow]     ; that of null stays 0
+        cmp     rdi, [asmora_shadow]     ; that of null stays 0
         jne     .fill
         add     rdi, 4096
         mov     ecx, 65536-4096
@@ -419,7 +419,7 @@ hp_take:
         shl     rcx, 16
         add     rcx, [hp_base]
         shr     rcx, 4
-        add     rcx, [astra_shadow]
+        add     rcx, [asmora_shadow]
         mov     rdx, r13
         shl     rdx, 12
         call    hp_commit
@@ -437,7 +437,7 @@ hp_take:
 ; ---------------------------------------------------------------------------
 ; hp_new(rcx = bytes, edx = HS_TEXT or HS_OBJECT) -> rax = 16-byte aligned, zeroed unless
 ; edx has HN_FULL.
-; Never null: without memory the program ends with "astra: out of memory".
+; Never null: without memory the program ends with "asmora: out of memory".
 ; ---------------------------------------------------------------------------
 hp_new:
         push    rbx
@@ -476,7 +476,7 @@ hp_new:
         add     rax, r9                 ; rax = the cell
         mov     r9, rax
         shr     r9, 4
-        add     r9, [astra_shadow]      ; r9 = its shadow
+        add     r9, [asmora_shadow]      ; r9 = its shadow
         mov     r10d, edi
         shr     r10d, 4                 ; units
 .cell:
@@ -656,7 +656,7 @@ hp_new:
         jb      .each
         mov     rdi, r12
         shr     rdi, 4
-        add     rdi, [astra_shadow]
+        add     rdi, [asmora_shadow]
         mov     rdx, rdi
         cmp     esi, HS_OBJECT
         jne     .large_marked
@@ -671,20 +671,20 @@ hp_new:
         jmp     .out
 
 ; ---------------------------------------------------------------------------
-; astra_halloc(rcx = bytes) -> rax = a new object, all zero
+; asmora_halloc(rcx = bytes) -> rax = a new object, all zero
 ; ---------------------------------------------------------------------------
-astra_halloc:
+asmora_halloc:
         mov     edx, HS_OBJECT
         jmp     hp_new
 
 ; ---------------------------------------------------------------------------
-; astra_hvar(rcx = bytes) -> rax = zeroed memory for a variable whose address outlives its
+; asmora_hvar(rcx = bytes) -> rax = zeroed memory for a variable whose address outlives its
 ; block. It is not the start of the object, so `delete &x` is still an invalid delete.
 ; ---------------------------------------------------------------------------
-astra_hvar:
+asmora_hvar:
         sub     rsp, 40
         add     rcx, 16
-        call    astra_halloc
+        call    asmora_halloc
         add     rax, 16
         add     rsp, 40
         ret
@@ -731,14 +731,14 @@ astra_hvar:
 %%have:
         add     rax, [hp_base]
         shr     rax, 4
-        add     rax, [astra_shadow]
+        add     rax, [asmora_shadow]
 %endmacro
 
 ; ---------------------------------------------------------------------------
-; astra_hfree(rcx = pointer) -- `delete`. Null does nothing. "astra: double delete" for an
-; object that has been deleted, "astra: invalid delete" for what is not the start of one.
+; asmora_hfree(rcx = pointer) -- `delete`. Null does nothing. "asmora: double delete" for an
+; object that has been deleted, "asmora: invalid delete" for what is not the start of one.
 ; ---------------------------------------------------------------------------
-astra_hfree:
+asmora_hfree:
         test    rcx, rcx
         jz      .done
         mov     rax, rcx
@@ -752,7 +752,7 @@ astra_hfree:
         test    dl, 15
         jnz     .in_none
         shr     rdx, 4
-        add     rdx, [astra_shadow]
+        add     rdx, [asmora_shadow]
         cmp     rax, rdx
         jne     .in_none
         mov     dl, [rax]
@@ -883,7 +883,7 @@ hp_collect:
         mov     rax, [rsp+32]
         mov     r9, [rsp+24]
 .push:
-        sub     rax, [astra_shadow]
+        sub     rax, [asmora_shadow]
         shl     rax, 4
         mov     [r12], rax
         shl     r9, 4
@@ -919,7 +919,7 @@ hp_collect:
         shl     rdi, 16
         add     rdi, r13
         shr     rdi, 4
-        add     rdi, [astra_shadow]     ; rdi = its shadow
+        add     rdi, [asmora_shadow]     ; rdi = its shadow
         mov     eax, [rsi+PG_KIND]
         cmp     eax, 1
         je      .cells
@@ -1056,12 +1056,12 @@ hp_collect:
         ret
 
 ; ---------------------------------------------------------------------------
-; astra_dead(rcx = address in the shadow) -- what is there is not above 0. Never returns.
+; asmora_dead(rcx = address in the shadow) -- what is there is not above 0. Never returns.
 ; ---------------------------------------------------------------------------
-astra_dead:
-        sub     rcx, [astra_shadow]
+asmora_dead:
+        sub     rcx, [asmora_shadow]
         cmp     rcx, 65536 / 16
-        jb      astra_null_deref
+        jb      asmora_null_deref
         sub     rsp, 40
         lea     rsi, [rel rt_usedel]
         jmp     rt_die

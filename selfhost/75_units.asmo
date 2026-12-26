@@ -1,0 +1,261 @@
+// ------------------------------------------------- one object per module ---
+// The project build (84_build.asmo) compiles every module to an object file of its
+// own, so that it can keep those that did not change. The code is what generate()
+// makes, with these differences:
+//     * names in the assembly do not depend on the other modules: `f@<id>`, the
+//       id being a hash of the module's path within the project,
+//     * what a module's code depends on is its own text, what unit_key() hashes
+//       of the modules it imports, and nothing else of the program. The inliner
+//       counts the calls of this module only, texts are numbered as they are used.
+global Bool UNITS = false;
+global Int UNIT = 0;                // the module being compiled
+global Bool LINE_INFO = false;      // source lines for a debugger (not optimized code)
+global Int LINE_NOW = 0;
+global String UNIT_FULL;            // full path of the source, for a debugger
+global String[250] UNIT_NAME;       // module -> its path within the project
+global String[250] UNIT_ID;
+global String[250] UNIT_IFACE;      // hash of what importers can depend on
+global String[8192] FN_SYMBOL;
+global Bool[8192] FN_USED;          // named by this unit's code
+global Bool[1024] GL_USED;
+global Int[8192] USED_FNS;          // in order of the first use
+global Int NUSED_FNS = 0;
+global Int[1024] USED_GLS;
+global Int NUSED_GLS = 0;
+global Int[32768] STR_NO;           // text -> its number in this unit + 1
+global Int[32768] UNIT_STRS;
+global Int NUNIT_STRS = 0;
+
+process module_of(Int n) -> Int { return nline(n) >> 32; }
+process in_unit(Int n) -> Bool { return !UNITS || module_of(n) == UNIT; }
+
+process unit_symbol(Int name, Int m) -> String {
+    String s = unit_types(plain_name(name));
+    if (m == 0) { return s; }
+    return cat3(s, "@", UNIT_ID[m]);
+}
+// in `List#Point@3~` the 3 depends on the other modules
+process unit_types(String s) -> String {
+    Int n = __len(s);
+    Int from = 0;
+    String all = "";
+    for (Int i = 0; i < n; i++) {
+        if (__at(s, i) != 64) { continue; }
+        Int m = 0;
+        Int k = i + 1;
+        while (__at(s, k) >= 48 && __at(s, k) <= 57) { m = m * 10 + __at(s, k) - 48; k += 1; }
+        all = cat3(all, __sub(s, from, i + 1 - from), UNIT_ID[m]);
+        from = k;
+    }
+    if (from == 0) { return s; }
+    return cat2(all, __sub(s, from, n - from));
+}
+
+process unit_fn(Int f) -> String {
+    if (!FN_USED[f]) {
+        FN_USED[f] = true;
+        USED_FNS[NUSED_FNS] = f;
+        NUSED_FNS += 1;
+        if (__len(FN_SYMBOL[f]) == 0) {
+            if (FNS[f].ext != 0) { FN_SYMBOL[f] = runtime_name(FNS[f].name); }
+            else { FN_SYMBOL[f] = unit_symbol(FNS[f].name, module_of(FNS[f].node)); }
+        }
+    }
+    return FN_SYMBOL[f];
+}
+
+process out_g(Int g) {
+    out("asmora_g");
+    if (!UNITS) { out_i(g); return; }
+    if (!GL_USED[g]) {
+        GL_USED[g] = true;
+        USED_GLS[NUSED_GLS] = g;
+        NUSED_GLS += 1;
+    }
+    __sb_putc(2, 95);
+    out(unit_symbol(GLOBALS[g].name, module_of(GLOBALS[g].node)));
+}
+
+process str_no(Int s) -> Int {
+    s = STRID[s];
+    if (!UNITS) { return s; }
+    if (STR_NO[s] == 0) {
+        UNIT_STRS[NUNIT_STRS] = s;
+        NUNIT_STRS += 1;
+        STR_NO[s] = NUNIT_STRS;
+    }
+    return STR_NO[s] - 1;
+}
+
+process source_line(Int at) {
+    at = at & 4294967295;
+    if (at == 0 || at == LINE_NOW) { return; }
+    LINE_NOW = at;
+    out("%line ");
+    out_i(at);
+    out("+0 ");
+    line(UNIT_FULL);
+}
+
+// a path from __canon without the \\?\ in front
+process plain_path(String full) -> String {
+    if (string.starts_with(full, "\\\\?\\UNC\\")) { return cat2("\\\\", __sub(full, 8, __len(full))); }
+    if (string.starts_with(full, "\\\\?\\")) { return __sub(full, 4, __len(full)); }
+    return full;
+}
+process source_path(Int m) -> String { return plain_path(__canon(MODS[m].real)); }
+
+// module m as NASM text in builder 2; the whole program has been checked and
+// find_needed() has run
+process generate_unit(Int m) {
+    UNITS = true;
+    UNIT = m;
+    if (LINE_INFO) { UNIT_FULL = source_path(m); }
+    for (Int f = 0; f < NFNS; f++) { FN_USED[f] = false; INLK[f] = 0; INLCALLS[f] = 0; }
+    INL_COUNTED = false;
+    NUSED_FNS = 0;
+    for (Int g = 0; g < NGLOBALS; g++) { GL_USED[g] = false; }
+    NUSED_GLS = 0;
+    for (Int k = 0; k < NUNIT_STRS; k++) { STR_NO[UNIT_STRS[k]] = 0; }
+    NUNIT_STRS = 0;
+    __sb_reset(2);
+    emit_header();
+    line("\nsection .text");
+    if (m == 0) { emit_entry(); }
+    for (Int f = 0; f < NFNS; f++) {
+        if (FNS[f].ext == 0 && NEEDED[f] && module_of(FNS[f].node) == m) { compile_fn(f); }
+    }
+    emit_data();
+    for (Int k = 0; k < NUSED_FNS; k++) {
+        Int f = USED_FNS[k];
+        if (FNS[f].ext != 0 || module_of(FNS[f].node) != m) { out("extern asmora_fn_"); }
+        else { out("global asmora_fn_"); }
+        line(FN_SYMBOL[f]);
+    }
+    for (Int k = 0; k < NUSED_GLS; k++) {
+        Int g = USED_GLS[k];
+        if (module_of(GLOBALS[g].node) != m) { out("extern "); }
+        else { out("global "); }
+        out_g(g);
+        line("");
+    }
+}
+
+// ----------------------------------------------------------------- hashes ---
+// ------------------------------------------------------------------- keys ---
+// May calls of f be replaced by its body, whatever the number of calls?
+process inline_candidate(Int f) -> Bool {
+    if (!OPTIMIZE || FNS[f].ext != 0) { return false; }
+    return ins_scan(f) <= INL_COST && INS_BYTES <= INL_BYTES && !INS_SELF && !INS_ADDR && !INS_LOOP;
+}
+
+// Which modules the names in `#use` stand for: with packages, the text does not say
+process hash_imports(Int m) {
+    for (Int i = MODS[m].imports; i != 0; i = IMPS[i].next) {
+        hash_text(NAMES[IMPS[i].ns]);
+        hash_text(UNIT_ID[IMPS[i].mod]);
+    }
+}
+
+// What a module that imports m can depend on: its tokens (so not comments or
+// layout), without the bodies of functions that are always called.
+process interface_hash(Int m) -> String {
+    hash_start();
+    CUR_MOD = m;
+    hash_imports(m);
+    Int skip = 0;                   // 1: up to the next brace, 2: inside the braces
+    Int depth = 0;
+    Int owner = 0;                  // the struct it is in
+    for (Int t = MODS[m].first; t < MODS[m].last; t++) {
+        Int k = tk_kind(t);
+        if (skip == 2) {
+            if (k == T_LBRACE) { depth += 1; }
+            if (k == T_RBRACE) { depth -= 1; }
+            if (depth == 0) { skip = 0; }
+            continue;
+        }
+        if (k == T_LBRACE) {
+            if (skip == 1) { skip = 2; depth = 1; continue; }
+            depth += 1;
+        }
+        if (k == T_RBRACE) { depth -= 1; }
+        if (k == T_SEMI) { skip = 0; }  // a runtime function
+        if (depth == 0 && k == K_struct) { owner = tk_val(t + 1); }
+        if (k == T_IDENT && tk_kind(t + 1) == T_LPAREN && (depth == 0 || tk_kind(t - 1) == K_process)) {
+            Int name = tk_val(t);
+            if (depth > 0) { name = method_name(NAMES[owner], name); }
+            name = mangled_in(name, m);
+            // the code of a generic is made for whoever uses it
+            if (name >= 0 && NAME_FN[name] != 0 && (nd(FNS[NAME_FN[name] - 1].node) & F_GENERIC) == 0 && !inline_candidate(NAME_FN[name] - 1)) { skip = 1; }
+        }
+        hash_byte(k);
+        hash_text(token_text(t));
+    }
+    return hash_end();
+}
+
+global Bool[250] UNIT_SEEN;
+process see_imports(Int m) {
+    for (Int i = MODS[m].imports; i != 0; i = IMPS[i].next) {
+        Int k = IMPS[i].mod;
+        if (UNIT_SEEN[k]) { continue; }
+        UNIT_SEEN[k] = true;
+        see_imports(k);
+    }
+}
+
+process see_type(Int t) {
+    while (t > TY_ANY && (TYS[t].kind == TK_PTR || TYS[t].kind == TK_ARRAY)) { t = TYS[t].elem; }
+    if (t <= TY_ANY || (TYS[t].kind != TK_STRUCT && TYS[t].kind != TK_ENUM)) { return; }
+    Int k = STRUCTS[TYS[t].sid].mod;
+    if (!UNIT_SEEN[k]) { UNIT_SEEN[k] = true; see_imports(k); }
+    // List[Point] is of the module of List, and needs Point
+    for (Int i = 0; i < NINSTS; i++) {
+        if (INSTS[i].name != STRUCTS[TYS[t].sid].name) { continue; }
+        for (Int a = 0; a < MAX_TYPE_ARGS; a++) { see_type(INSTS[i].args[a]); }
+    }
+}
+
+// everything the object of module m depends on; `setup` is what holds for all
+process unit_key(Int m, String setup) -> String {
+    for (Int k = 0; k < NMODS; k++) { UNIT_SEEN[k] = false; }
+    see_imports(m);
+    // and those of the types that generics of this module are used with
+    for (Int i = 0; i < NINSTS; i++) {
+        if (GENS[INSTS[i].gen].mod != m) { continue; }
+        for (Int a = 0; a < MAX_TYPE_ARGS; a++) { see_type(INSTS[i].args[a]); }
+    }
+    UNIT_SEEN[m] = false;
+    // imports in an order that does not depend on the rest of the program
+    Int[250] order;
+    Int n = 0;
+    for (Int k = 0; k < NMODS; k++) {
+        if (!UNIT_SEEN[k]) { continue; }
+        Int at = n;
+        while (at > 0 && string.compare(UNIT_ID[order[at - 1]], UNIT_ID[k]) > 0) {
+            order[at] = order[at - 1];
+            at -= 1;
+        }
+        order[at] = k;
+        n += 1;
+    }
+    hash_start();
+    hash_text(setup);
+    hash_text(UNIT_NAME[m]);
+    if (m == 0) { hash_text("main"); }
+    if (LINE_INFO) { hash_text(source_path(m)); }     // it is written into the object
+    hash_text(MODS[m].src);
+    hash_imports(m);
+    for (Int k = 0; k < n; k++) {
+        hash_text(UNIT_ID[order[k]]);
+        hash_text(UNIT_IFACE[order[k]]);
+    }
+    // functions and variables that nothing uses are left out of the object
+    for (Int f = 0; f < NFNS; f++) {
+        if (NEEDED[f] && module_of(FNS[f].node) == m) { hash_text(unit_types(plain_name(FNS[f].name))); hash_text(text_of(FN_BOXES[f])); }
+    }
+    for (Int g = 0; g < NGLOBALS; g++) {
+        if (VAR_NEEDED[g] && module_of(GLOBALS[g].node) == m) { hash_text(plain_name(GLOBALS[g].name)); }
+    }
+    return hash_end();
+}

@@ -1,6 +1,6 @@
 # Building
 
-This is about building Astra itself from its repository. To use Astra none of it is needed:
+This is about building Asmora itself from its repository. To use Asmora none of it is needed:
 `INSTALLATION.md`.
 
 ## Requirements
@@ -10,8 +10,8 @@ This is about building Astra itself from its repository. To use Astra none of it
 * a linker, one of
   * Microsoft's (`link.exe` of the Visual Studio C++ build tools, `kernel32.lib` of the
     Windows 10 SDK): faster to debug with, because it makes `.pdb` files
-  * Astra's own, `tools\astra-link.exe` of an Astra download or an earlier
-    `build/self/astra-link.exe`
+  * Asmora's own, `tools\asmora-link.exe` of an Asmora download or an earlier
+    `build/self/asmora-link.exe`
 * Node.js for the tests of the language server and to pack the VS Code extension
 
 NASM 3.02 is in the repository under `tools/nasm/`.
@@ -20,11 +20,11 @@ NASM 3.02 is in the repository under `tools/nasm/`.
 
 ```bash
 python tools/setup_toolchain.py                                         # Microsoft's linker
-python tools/setup_toolchain.py --link D:/Astra/tools/astra-link.exe    # Astra's
+python tools/setup_toolchain.py --link D:/Asmora/tools/asmora-link.exe    # Asmora's
 ```
 
 It writes `toolchain.conf`: the paths of `nasm.exe`, of the linker, of its libraries (none
-for Astra's linker) and of the runtime object. A path that is not a full one starts at the
+for Asmora's linker) and of the runtime object. A path that is not a full one starts at the
 folder of `toolchain.conf`. The compilers take tools from there only, never from `PATH`.
 
 `tools/nasm/` is the content of
@@ -39,16 +39,16 @@ bash tools/build_compiler.sh
 ```
 
 This assembles every compiler module, assembles the runtime, and links
-`build/astra.exe`.
+`build/asmora.exe`.
 
 ## Use it
 
 ```bash
-build/astra.exe version
-build/astra.exe check  examples/hello.ast
-build/astra.exe build  examples/hello.ast
-build/astra.exe run    examples/hello.ast
-build/astra.exe clean
+build/asmora.exe version
+build/asmora.exe check  examples/hello.asmo
+build/asmora.exe build  examples/hello.asmo
+build/asmora.exe run    examples/hello.asmo
+build/asmora.exe clean
 ```
 
 ## Tests
@@ -57,21 +57,21 @@ build/astra.exe clean
 bash tests/run_tests.sh --verbose
 ```
 
-`tests/run/*.ast` are executed and their stdout compared with `*.expected`
-(and stderr with `*.expected_stderr` when present). `tests/runtime/*.ast` are
+`tests/run/*.asmo` are executed and their stdout compared with `*.expected`
+(and stderr with `*.expected_stderr` when present). `tests/runtime/*.asmo` are
 executed and their **exit code** compared with `*.exit`, which is how panic
-paths like division by zero are tested. `tests/diagnostics/*.ast` must fail
-with the code listed in `*.expected_err`, and `tests/warnings/*.ast` must
+paths like division by zero are tested. `tests/diagnostics/*.asmo` must fail
+with the code listed in `*.expected_err`, and `tests/warnings/*.asmo` must
 compile successfully while emitting the warning in `*.expected_warn`.
 
 ## Troubleshooting
 
 * `error: toolchain.conf not found` — run `python tools/setup_toolchain.py`.
-* `a part of Astra is missing` — the path behind it, from `toolchain.conf`, does not exist.
+* `a part of Asmora is missing` — the path behind it, from `toolchain.conf`, does not exist.
 * `link failed` — with Microsoft's linker check that `libs=` in `toolchain.conf` points at
   existing `um/x64`, `ucrt/x64` and MSVC `lib/x64` directories.
-* `astra-link: error: 'Name' is not defined` for a function of kernel32 — it has to go into
-  the list `KERNEL32` in `linker/astra-link.ast`.
+* `asmora-link: error: 'Name' is not defined` for a function of kernel32 — it has to go into
+  the list `KERNEL32` in `linker/asmora-link.asmo`.
 * `error: NASM failed` — NASM prints the exact line of the generated `.asm`;
   the file is kept in `build/` for inspection.
 * If a stale `LINK` environment variable is set, MSVC's linker treats it as
@@ -80,38 +80,38 @@ compile successfully while emitting the warning in `*.expected_warn`.
 ## The linker, and the download
 
 ```bash
-bash tools/build_linker.sh          # build/self/astra-link.exe (docs/LINKER.md)
+bash tools/build_linker.sh          # build/self/asmora-link.exe (docs/LINKER.md)
 bash tests/run_dist_tests.sh        # makes a download and uses it without any other tool
 bash tools/make_release.sh          # the files of a release (docs/RELEASING.md)
 ```
 
 ## Projects
 
-`astra new`, `build`, `run`, `check`, `test` and `clean` for a folder with
-`astra.toml`, and `--file` for one source, are described in `docs/STAGE12.md`
-(options, configuration, cache). They need `build/self/astrac.exe`
+`asmora new`, `build`, `run`, `check`, `test` and `clean` for a folder with
+`asmora.toml`, and `--file` for one source, are described in `docs/STAGE12.md`
+(options, configuration, cache). They need `build/self/asmorac.exe`
 (`bash tools/bootstrap.sh`).
 
-A project with `[dependencies]` is built from what `astra install` put into `packages\`
-and never uses the network. `error: not installed: ...` or `astra.lock does not match`
-means: run `astra install`. Git has to be in `PATH` for `add`, `install` and `update` of
+A project with `[dependencies]` is built from what `asmora install` put into `packages\`
+and never uses the network. `error: not installed: ...` or `asmora.lock does not match`
+means: run `asmora install`. Git has to be in `PATH` for `add`, `install` and `update` of
 packages from GitHub (`docs/PACKAGES.md`).
 
 ## Language server, formatter, VS Code
 
 ```bash
-bash tools/bootstrap.sh             # once: build/self/astrac.exe
-bash tools/build_lsp.sh             # build/self/astra-lsp.exe
-node tools/package_vscode.js        # build/astra-language-VERSION.vsix
+bash tools/bootstrap.sh             # once: build/self/asmorac.exe
+bash tools/build_lsp.sh             # build/self/asmora-lsp.exe
+node tools/package_vscode.js        # build/asmora-language-VERSION.vsix
 bash tests/run_lsp_tests.sh         # their tests (Node.js, no packages)
 ```
 
-`astra fmt` and `astra lsp` need `astra-lsp.exe` beside `astrac.exe`. Build it again after
+`asmora fmt` and `asmora lsp` need `asmora-lsp.exe` beside `asmorac.exe`. Build it again after
 a change in `selfhost/` or `lsp/`. An editor may keep the old one running: the script
 renames it then, and the editor has to restart the server. Setting up an editor:
 `docs/EDITOR_SETUP.md`.
 
-What follows is about the form `astra build file.ast`.
+What follows is about the form `asmora build file.asmo`.
 
 ## Command line behaviour
 
@@ -125,7 +125,7 @@ What follows is about the form `astra build file.ast`.
   refused (exit 2).
 * File and folder names may have any character (Windows 10 1903 or later; on an older
   Windows a name that the ANSI code page cannot represent is refused, exit 2). NASM
-  itself opens only names of that code page, so the `.asm` and `.obj` of `ağaç.ast`
+  itself opens only names of that code page, so the `.asm` and `.obj` of `ağaç.asmo`
   have another name, `a__a__~<hash>`; the executable is `build\ağaç.exe`. In a folder that
   NASM cannot open, code is assembled without line numbers for a debugger.
 * The output is `build\<name>.exe`, relative to the current directory.
@@ -136,9 +136,9 @@ What follows is about the form `astra build file.ast`.
   After a failed link no executable is left. Compile and assembly errors keep
   the old one.
 * One `build` or `clean` at a time per directory: others wait up to 60 seconds
-  (`build\.astra-lock`).
+  (`build\.asmora-lock`).
 * `clean` deletes only direct children of `build\` listed in its manifest.
-* `check` accepts some file names that `build` rejects (no `.ast` extension,
+* `check` accepts some file names that `build` rejects (no `.asmo` extension,
   over-long names).
 * With a closed, invalid or read-only standard handle, output is lost and the
   exit status is unchanged. This is permitted behaviour.

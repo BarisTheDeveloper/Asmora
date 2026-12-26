@@ -6,11 +6,11 @@ calls for is in `compiler/lexer.asm` (plus optional parser hardening).
 
 ## 1. Reproduction
 
-All four shapes were reproduced against the unmodified `build/astra.exe`.
+All four shapes were reproduced against the unmodified `build/asmora.exe`.
 Exit codes are what MSYS bash reports; the raw Windows status is given where it
 differs.
 
-| # | Input shape | `.ast` content | Output | Exit |
+| # | Input shape | `.asmo` content | Output | Exit |
 |---|-------------|----------------|--------|------|
 | 1 | unterminated string | `process main() -> Void {` / `    io.println("abc);` / `}` | `error[E0002]: unterminated literal` (caret), then **nothing** — no summary line | `127` (raw `0xC00000FD`, stack overflow), immediately |
 | 2 | unterminated char | `process main() -> Void {` / `    x := 'a` / `}` | `E0002`, then `E0100 expected ';'` / `E0100 expected an expression` repeated forever, then a silent spin | `124` (timeout 5s) |
@@ -21,10 +21,10 @@ Reproduce 1 and 2 exactly:
 
 ```sh
 mkdir -p build/probe
-printf 'process main() -> Void {\n    io.println("abc);\n}\n' > build/probe/unterm_str.ast
-printf "process main() -> Void {\n    x := 'a\n}\n"           > build/probe/unterm_char.ast
-timeout 5 ./build/astra.exe check build/probe/unterm_str.ast ; echo "[exit=$?]"   # 127, no summary
-timeout 5 ./build/astra.exe check build/probe/unterm_char.ast; echo "[exit=$?]"   # 124, diagnostic flood
+printf 'process main() -> Void {\n    io.println("abc);\n}\n' > build/probe/unterm_str.asmo
+printf "process main() -> Void {\n    x := 'a\n}\n"           > build/probe/unterm_char.asmo
+timeout 5 ./build/asmora.exe check build/probe/unterm_str.asmo ; echo "[exit=$?]"   # 127, no summary
+timeout 5 ./build/asmora.exe check build/probe/unterm_char.asmo; echo "[exit=$?]"   # 124, diagnostic flood
 ```
 
 Pass the compiler a repo-relative or `C:/...` native path: it is a native
@@ -349,21 +349,21 @@ new fixtures pass with it.
 New fixtures under `tests/diagnostics/`. Content is byte-exact; the third one
 must **not** end with a newline.
 
-`tests/diagnostics/unterminated_string.ast`
+`tests/diagnostics/unterminated_string.asmo`
 ```
 process main() -> Void {
     io.println("abc);
 }
 ```
 
-`tests/diagnostics/unterminated_char.ast`
+`tests/diagnostics/unterminated_char.asmo`
 ```
 process main() -> Void {
     x := 'a
 }
 ```
 
-`tests/diagnostics/eof_in_identifier.ast` (no trailing newline)
+`tests/diagnostics/eof_in_identifier.asmo` (no trailing newline)
 ```
 process main() -> Void {
     abc
@@ -383,7 +383,7 @@ Expected result: `check` exits **1**, the marker line is present, the summary
 
 Do **not** add `*.expected_err_full` for the first two: that check compares the
 first four lines exactly, and line 2 embeds the fixture path
-(`  --> tests/diagnostics/unterminated_string.ast:2:16`).
+(`  --> tests/diagnostics/unterminated_string.asmo:2:16`).
 
 ### What `tests/run_tests.sh` must assert
 
@@ -399,7 +399,7 @@ they are the ones to keep:
 Recommended tightenings (small, mechanical):
 
 4. capture `build`'s status and require **exactly 1**, not merely non-zero — as
-   written, `if timeout 60 "$ASTRA" build ...; then` treats a crash as success of
+   written, `if timeout 60 "$ASMORA" build ...; then` treats a crash as success of
    the failure check;
 5. require the summary line, e.g.
    `printf '%s\n' "$out" | grep -qF "error: could not compile"` — this is what

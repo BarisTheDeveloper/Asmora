@@ -1,2 +1,0 @@
-#use "../lib/exposes_twice.ast"
-process main() -> Int { return 0; }

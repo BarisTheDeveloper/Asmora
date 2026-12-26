@@ -1,3 +1,0 @@
-process main() -> Void {
-    Int age = "Astra";
-}

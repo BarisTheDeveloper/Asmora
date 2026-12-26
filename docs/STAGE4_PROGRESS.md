@@ -2,7 +2,7 @@
 
 ## Stage 4.0: typed IR foundation
 
-Start `3af1682`. The AST pipeline is unchanged and remains the only way Astra
+Start `3af1682`. The AST pipeline is unchanged and remains the only way Asmora
 programs are compiled.
 
 | Item | Designed | Implemented | Tested | Integrated |
@@ -45,7 +45,7 @@ Intel Core i5-13400F, Windows 11.
 | Appending 262143 instructions with operands | 2.3 ms |
 | Table storage (`.bss`, committed only when touched) | about 14.6 MB |
 
-`astra.exe` contains no IR code, so normal builds are unaffected.
+`asmora.exe` contains no IR code, so normal builds are unaffected.
 
 ### Deferred, in suggested order (none started)
 
@@ -67,7 +67,7 @@ Intel Core i5-13400F, Windows 11.
 ## Stage 4.1: scalar lowering from the AST
 
 Start `f0b4711`. `compiler/irlower.asm` turns an analysed AST into typed IR.
-`astra.exe` does not contain it and still compiles from the AST.
+`asmora.exe` does not contain it and still compiles from the AST.
 
 ### Status
 
@@ -127,7 +127,7 @@ known to produce them.
 ### Tests
 
 `tools/build_irlower_test.sh` links the real lexer, parser and sema with the IR
-and `tests/irlower/lower_test.asm`. Each `tests/irlower/*.ast` is lowered and
+and `tests/irlower/lower_test.asm`. Each `tests/irlower/*.asmo` is lowered and
 the printed IR (or rejection) compared with its `.expected`. The driver also
 fails if the AST bytes change, if a lowered module does not verify, or if a
 rejected one does. One generated source reaches the constant limit: 36 results.
@@ -146,7 +146,7 @@ Full unsplit `tests/run_tests.sh` with these changes: 792 passed, 0 failed
 
 ## Stage 4.2: control flow
 
-Start `41cda9e`. `irlower.asm` now builds more than one block. `astra.exe`
+Start `41cda9e`. `irlower.asm` now builds more than one block. `asmora.exe`
 still does not contain any of this.
 
 ### Variable map
@@ -237,7 +237,7 @@ Full unsplit `tests/run_tests.sh` with these changes: 828 passed, 0 failed,
 
 ## Stage 4.3: function calls
 
-Start `896c586`. Calls between functions of one module; `astra.exe` is
+Start `896c586`. Calls between functions of one module; `asmora.exe` is
 unchanged and no IR is executed.
 
 ### Supported
@@ -327,7 +327,7 @@ the rejected operator now. Not lowered: `=== !==`, comparisons of `Float`,
 The `irlower` section has 114 results (100 before).
 
 All checks of `tests/run_tests.sh`, run as parallel parts (not the unsplit
-script): 870 passed, 0 failed, 403 s. A rebuilt `astra.exe` differs from the
+script): 870 passed, 0 failed, 403 s. A rebuilt `asmora.exe` differs from the
 one before this stage only in its link timestamp.
 
 ## Stage 4.6: logical operators
@@ -366,7 +366,7 @@ Limitations: a later backend has to remove the extra loads and stores;
 lowered.
 
 All checks of `tests/run_tests.sh`, run as parallel parts (not the unsplit
-script): 889 passed, 0 failed, 270 s. A rebuilt `astra.exe` differs from the
+script): 889 passed, 0 failed, 270 s. A rebuilt `asmora.exe` differs from the
 one before this stage only in its link timestamp.
 
 ## Stage 4.7: unary minus
@@ -394,5 +394,5 @@ Not lowered: `Float` negation, `/ %`, bit operators including `~`, `=== !==`,
 `for`, builtins and other types.
 
 All checks of `tests/run_tests.sh`, run as parallel parts (not the unsplit
-script): 900 passed, 0 failed, 827 s. A rebuilt `astra.exe` differs from the
+script): 900 passed, 0 failed, 827 s. A rebuilt `asmora.exe` differs from the
 one before this stage only in its link timestamp.

@@ -1,0 +1,4 @@
+#use "../lib/not_there.asmo"
+#use "../lib/geo.asmo"
+#use "also_missing.asmo"
+process main() -> Int { return undefined_but_not_reached; }

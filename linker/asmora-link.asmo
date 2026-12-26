@@ -1,0 +1,796 @@
+// asmora-link: makes a Windows program (PE32+, x86-64) out of the objects that NASM
+// writes for Asmora. It understands the options of Microsoft's linker that the compilers
+// and tools/build_compiler.sh use, so either of them can be named in toolchain.conf:
+//
+//     asmora-link /ENTRY:asmora_entry /SUBSYSTEM:CONSOLE /STACK:67108864 /OUT:"a.exe"
+//                kernel32.lib "runtime.obj" "a.obj"        (or @FILE with the same)
+//
+// No library is read: what is imported from kernel32.dll is in KERNEL32 below. The same
+// objects always give the same bytes. There is no debug information (.pdb). See
+// docs/LINKER.md.
+#use std.io
+#use std.string
+#use std.collections
+
+process __argc() -> Int;
+process __argv(Int i) -> String;
+process __len(String s) -> Int;
+process __at(String s, Int i) -> Int;                   // -1 outside the text
+process __sub(String s, Int start, Int n) -> String;
+process __sb_reset(Int h);
+process __sb_putc(Int h, Int c);
+process __sb_puts(Int h, String s);
+process __sb_len(Int h) -> Int;
+process __sb_str(Int h) -> String;
+process __read(String path) -> String;
+process __ok() -> Bool;
+process __write(String path, String data) -> Bool;
+process __exit(Int code);
+
+// The functions of kernel32.dll that may be used: those that the runtime and the
+// compiler written in NASM name. A misspelled one is an error here and not a program
+// that Windows refuses to start.
+const String KERNEL32 = " AddVectoredExceptionHandler CloseHandle CreateDirectoryA CreateFileA CreateJobObjectA CreateProcessA DeleteFileA ExitProcess FindClose FindFirstFileW FindNextFileW GetACP GetActiveProcessorCount GetCommandLineA GetCommandLineW GetConsoleMode GetCurrentDirectoryA GetCurrentProcessId GetEnvironmentVariableA GetExitCodeProcess GetFileAttributesA GetFileAttributesExA GetFileSizeEx GetFinalPathNameByHandleA GetFullPathNameW GetLastError GetLocaleInfoW GetModuleFileNameA GetProcessHeap GetStdHandle GetTickCount64 HeapAlloc HeapFree InitializeProcThreadAttributeList MoveFileExA MultiByteToWideChar PeekNamedPipe QueryInformationJobObject QueryPerformanceCounter QueryPerformanceFrequency ReadConsoleW ReadFile RemoveDirectoryA SetCurrentDirectoryA SetEnvironmentVariableA SetFileAttributesA SetFilePointer SetInformationJobObject SetThreadStackGuarantee Sleep TerminateJobObject TerminateProcess UpdateProcThreadAttribute VirtualAlloc VirtualFree WaitForSingleObject WideCharToMultiByte WriteConsoleW WriteFile lstrcmpiA ";
+
+const Int IMAGE_BASE = 5368709120;      // 0x140000000
+const Int PAGE = 4096;                  // sections in memory
+const Int SECTOR = 512;                 // and in the file
+const Int IMAGE_MAX = 2147483648;       // code reaches 2 GiB in either direction
+
+// of a section
+const Int CODE = 32;
+const Int DATA = 64;
+const Int EMPTY = 128;                  // no bytes in the file: all 0
+const Int IS_INFO = 512;                // .drectve
+const Int IS_REMOVED = 2048;
+const Int IS_COMDAT = 4096;
+const Int MANY_RELOCS = 16777216;
+const Int DISCARDABLE = 33554432;
+const Int EXECUTE = 536870912;
+const Int READ = 1073741824;
+const Int WRITE = 2147483648;
+
+const Int IMG = 1;                      // string builders: the file,
+const Int REL = 2;                      // .reloc,
+const Int TXT = 3;                      // names and messages
+
+struct Obj {
+    String path;
+    String data;
+    Int nsections;
+    Int sections;                       // its first one in PARTS
+    Int table;                          // where the symbols are in the file
+    Int nsyms;
+    Int names;                          // where the long names are
+    Int syms;                           // its first symbol in SYMS
+}
+
+// a section of an object
+struct Part {
+    Int obj;
+    Int size;
+    Int raw;                            // where its bytes are in the object
+    Int relocs;
+    Int nrelocs;
+    Int flags;
+    Int align;
+    String order;                       // what is behind the `$` of its name
+    Int out;                            // in OUTS, or -1: it is left out
+    Int at;                             // where in that one
+}
+
+// a section of the program
+struct Out {
+    String name;
+    Int flags;
+    Int size;
+    Int filled;                         // this much is in the file, the rest is 0
+    Int rva;
+    Int file;
+    Int inits;                          // how many of its parts have bytes
+}
+
+const Int UNKNOWN = 0;
+const Int DEFINED = 1;                  // in a part
+const Int FIXED = 2;                    // a number
+const Int THUNK = 3;                    // a function of kernel32: the jump to it
+const Int SLOT = 4;                     // and its address (__imp_NAME)
+
+// A name that all objects share. SYMS has one entry for each symbol of each object:
+// 2 * part * 4 GiB + offset (-1: neither of that) or, for a shared name, its number in
+// GLOBALS below zero.
+struct Global {
+    String name;
+    Int state;
+    Int part;
+    Int value;                          // offset in the part, number, or number of the import
+    Int from;                           // the object that has it, or was the first to name it
+    Bool used;
+}
+
+global collections.List[Obj] OBJS;
+global collections.List[Part] PARTS;
+global collections.List[Out] OUTS;
+global collections.List[Global] GLOBALS;
+global collections.List[Int] SYM_PART;  // of each symbol: its part, -1 a number, -2 a shared name
+global collections.List[Int] SYM_VALUE;
+global collections.Map[Int] NAMES;      // name -> GLOBALS
+global collections.List[String] IMPORTS;
+global Int THUNKS = 0;                  // where they are in memory,
+global Int SLOTS = 0;
+global Int TEXT_OUT = 0;
+global Int RDATA_OUT = 0;
+global Int HEADERS = 0;
+global Int ERRORS = 0;
+
+global String OUTPUT;
+global String ENTRY;
+global Int STACK_SIZE = 1048576;
+global Int STACK_USED = 4096;
+global Int SUBSYSTEM = 3;
+
+process problem(String what) {
+    ERRORS += 1;
+    if (ERRORS <= 20) { io.eprintln("asmora-link: error: " + what); }
+}
+process stop(String what) {
+    problem(what);
+    __exit(1);
+}
+
+process up_to(Int n, Int step) -> Int { return (n + step - 1) / step * step; }
+
+// ------------------------------------------------------------ reading objects ---
+// Numbers in a file: -1 when the file is too short, so that its bytes are never
+// believed.
+process u16(String s, Int i) -> Int {
+    if (i < 0 || __at(s, i + 1) < 0) { return -1; }
+    return __at(s, i) + (__at(s, i + 1) << 8);
+}
+process u32(String s, Int i) -> Int {
+    if (i < 0 || __at(s, i + 3) < 0) { return -1; }
+    return __at(s, i) + (__at(s, i + 1) << 8) + (__at(s, i + 2) << 16) + (__at(s, i + 3) << 24);
+}
+process s32(String s, Int i) -> Int {
+    Int n = u32(s, i);
+    if (n >= 2147483648) { return n - 4294967296; }
+    return n;
+}
+process s64(String s, Int i) -> Int { return u32(s, i) | (u32(s, i + 4) << 32); }
+
+process damaged(Int o) { stop("damaged or no object for x86-64: " + OBJS[o].path); }
+
+process text_at(String s, Int i, Int most) -> String {
+    Int n = 0;
+    while (n < most && __at(s, i + n) > 0) { n += 1; }
+    return __sub(s, i, n);
+}
+
+// the name of a symbol: 8 bytes, or 0 and the place of a long one
+process symbol_name(Int o, Int at) -> String {
+    String d = OBJS[o].data;
+    if (u32(d, at) != 0) { return text_at(d, at, 8); }
+    Int i = OBJS[o].names + u32(d, at + 4);
+    if (__at(d, i) < 0) { damaged(o); }
+    return text_at(d, i, 65536);
+}
+
+// that of a section: `/123` is the place of a long one
+process section_name(Int o, Int at) -> String {
+    String d = OBJS[o].data;
+    String s = text_at(d, at, 8);
+    if (__at(s, 0) != 47) { return s; }
+    Int n = 0;
+    for (Int i = 1; i < __len(s); i++) { n = n * 10 + __at(s, i) - 48; }
+    if (n < 0 || __at(d, OBJS[o].names + n) < 0) { damaged(o); }
+    return text_at(d, OBJS[o].names + n, 65536);
+}
+
+process find_out(String name, Int flags) -> Int {
+    for (Int i = 0; i < OUTS.count; i++) {
+        if (OUTS[i].name == name) {
+            OUTS[i].flags = OUTS[i].flags | flags;
+            return i;
+        }
+    }
+    Out o;
+    o.name = name;
+    o.flags = flags;
+    OUTS.push(o);
+    return OUTS.count - 1;
+}
+
+process shared(String name, Int o) -> Int {
+    Int g = NAMES.get(name, -1);
+    if (g >= 0) { return g; }
+    Global x;
+    x.name = name;
+    x.from = o;
+    GLOBALS.push(x);
+    NAMES.set(name, GLOBALS.count - 1);
+    return GLOBALS.count - 1;
+}
+
+process define(String name, Int o, Int state, Int part, Int value) -> Int {
+    Int g = shared(name, o);
+    if (GLOBALS[g].state != UNKNOWN) {
+        problem("'" + name + "' is in " + OBJS[GLOBALS[g].from].path + " and in " + OBJS[o].path);
+        return g;
+    }
+    GLOBALS[g].state = state;
+    GLOBALS[g].part = part;
+    GLOBALS[g].value = value;
+    GLOBALS[g].from = o;
+    return g;
+}
+
+process read_sections(Int o, Int at) {
+    String d = OBJS[o].data;
+    Int size = __len(d);
+    for (Int i = 0; i < OBJS[o].nsections; i++) {
+        Int h = at + i * 40;
+        String name = section_name(o, h);
+        Part p;
+        p.obj = o;
+        p.size = u32(d, h + 16);
+        p.raw = u32(d, h + 20);
+        p.relocs = u32(d, h + 24);
+        p.nrelocs = u16(d, h + 32);
+        p.flags = u32(d, h + 36);
+        if (p.flags < 0) { damaged(o); }
+        if ((p.flags & MANY_RELOCS) != 0 && p.nrelocs == 65535) {     // the first one has the count
+            p.nrelocs = u32(d, p.relocs) - 1;
+            p.relocs += 10;
+        }
+        p.align = (p.flags >> 20) & 15;
+        if (p.align == 0) { p.align = 16; } else { p.align = 1 << (p.align - 1); }
+        if ((p.flags & EMPTY) == 0 && p.size > 0 && (p.raw <= 0 || p.raw + p.size > size)) { damaged(o); }
+        if (p.nrelocs != 0 && (p.nrelocs < 0 || p.relocs <= 0 || p.relocs + p.nrelocs * 10 > size)) { damaged(o); }
+        p.out = -1;
+        Bool skip = (p.flags & (IS_INFO | IS_REMOVED)) != 0 || string.starts_with(name, ".debug");
+        if (!skip) {
+            if ((p.flags & IS_COMDAT) != 0) { stop("section " + name + " of " + OBJS[o].path + " is a COMDAT, which is not supported"); }
+            Int cut = string.find(name, "$");
+            if (cut >= 0) { p.order = __sub(name, cut, __len(name) - cut); name = __sub(name, 0, cut); }
+            Int kind = p.flags & (CODE | DATA | EMPTY | EXECUTE | READ | WRITE);
+            // with the variables that have values, as every program has few sections then
+            if (name == ".bss") { name = ".data"; }
+            if (p.size > 0) { p.out = find_out(name, kind); }
+        }
+        PARTS.push(p);
+    }
+}
+
+process read_symbols(Int o) {
+    String d = OBJS[o].data;
+    Int i = 0;
+    while (i < OBJS[o].nsyms) {
+        Int h = OBJS[o].table + i * 18;
+        Int value = u32(d, h + 8);
+        Int section = u16(d, h + 12);
+        Int kind = __at(d, h + 16);
+        Int more = __at(d, h + 17);
+        if (more < 0 || i + more >= OBJS[o].nsyms) { damaged(o); }
+        Int part = -1;
+        if (section > 0 && section < 65534) {
+            if (section > OBJS[o].nsections) { damaged(o); }
+            part = OBJS[o].sections + section - 1;
+        }
+        if (kind == 2) {               // external
+            String name = symbol_name(o, h);
+            if (section == 65535) { value = define(name, o, FIXED, -1, value); }
+            else if (part >= 0) { value = define(name, o, DEFINED, part, value); }
+            else if (value != 0) { stop("'" + name + "' of " + OBJS[o].path + " is a common symbol, which is not supported"); }
+            else { value = shared(name, o); }
+            part = -2;
+        } else if (kind == 105) { stop("weak symbols are not supported: " + symbol_name(o, h) + " of " + OBJS[o].path); }
+        SYM_PART.push(part);
+        SYM_VALUE.push(value);
+        for (Int k = 0; k < more; k++) { SYM_PART.push(-1); SYM_VALUE.push(0); }
+        i += 1 + more;
+    }
+}
+
+process read_object(String path) {
+    Obj x;
+    x.path = path;
+    x.data = __read(path);
+    if (!__ok()) { problem("cannot read " + path); return; }
+    x.nsections = u16(x.data, 2);
+    x.table = u32(x.data, 8);
+    x.nsyms = u32(x.data, 12);
+    x.names = x.table + x.nsyms * 18;
+    x.sections = PARTS.count;
+    x.syms = SYM_PART.count;
+    Int size = __len(x.data);
+    OBJS.push(x);
+    Int o = OBJS.count - 1;
+    if (u16(x.data, 0) != 34404 || size < 20 || 20 + x.nsections * 40 > size || x.names > size) { damaged(o); }
+    read_sections(o, 20 + u16(x.data, 16));
+    read_symbols(o);
+}
+
+// -------------------------------------------------------------------- layout ---
+process place(Int p, Int out) {
+    Int at = up_to(OUTS[out].size, PARTS[p].align);
+    PARTS[p].at = at;
+    OUTS[out].size = at + PARTS[p].size;
+}
+
+// the parts of one section with or without bytes, those with `$` behind the others and in
+// the order of what follows it
+process place_all(Int out, Bool empty) {
+    String done = "";
+    Bool first = true;
+    while (true) {
+        String next = "";
+        Bool more = false;
+        for (Int p = 0; p < PARTS.count; p++) {
+            if (PARTS[p].out != out || ((PARTS[p].flags & EMPTY) != 0) != empty) { continue; }
+            String s = PARTS[p].order;
+            if (first && s == "") { place(p, out); }
+            else if (s != "" && (first || string.compare(s, done) > 0) && (!more || string.compare(s, next) < 0)) { next = s; more = true; }
+        }
+        if (!more) { return; }
+        for (Int p = 0; p < PARTS.count; p++) {
+            if (PARTS[p].out == out && ((PARTS[p].flags & EMPTY) != 0) == empty && PARTS[p].order == next) { place(p, out); }
+        }
+        done = next;
+        first = false;
+    }
+}
+
+// what nothing defines is a function of kernel32 or an error
+process resolve_imports() {
+    for (Int g = 0; g < GLOBALS.count; g++) {
+        if (GLOBALS[g].state != UNKNOWN) { continue; }
+        String name = GLOBALS[g].name;
+        if (name == "__ImageBase") { continue; }
+        Int state = THUNK;
+        if (string.starts_with(name, "__imp_")) { name = __sub(name, 6, __len(name) - 6); state = SLOT; }
+        if (name == "" || !string.contains(KERNEL32, " " + name + " ")) {
+            problem("'" + GLOBALS[g].name + "' is not defined; it is used in " + OBJS[GLOBALS[g].from].path);
+            continue;
+        }
+        Int k = IMPORTS.find(name);
+        if (k < 0) { IMPORTS.push(name); k = IMPORTS.count - 1; }
+        GLOBALS[g].state = state;
+        GLOBALS[g].value = k;
+    }
+}
+
+const Int THUNK_LEN = 8;                // jmp [slot] and two bytes that nothing reaches
+
+// the tables of the imports: directory (2 * 20), names (8 each, 0), addresses (the same),
+// texts, the name of the library
+process import_len() -> Int {
+    Int n = 40 + (IMPORTS.count + 1) * 16;
+    for each (s in IMPORTS) { n += up_to(2 + __len(s) + 1, 2); }
+    return n + 14;
+}
+
+global Int IMPORT_AT = 0;               // in .rdata
+global Int THUNKS_AT = 0;               // in .text
+
+process rank(String name) -> Int {
+    if (name == ".text") { return 0; }
+    if (name == ".rdata") { return 1; }
+    if (name == ".data") { return 2; }
+    if (name == ".rsrc") { return 4; }
+    return 3;
+}
+
+process sort_outs() -> collections.List[Int] {
+    collections.List[Int] order;
+    for (Int r = 0; r < 5; r++) {
+        for (Int i = 0; i < OUTS.count; i++) { if (rank(OUTS[i].name) == r && OUTS[i].size > 0) { order.push(i); } }
+    }
+    return order;
+}
+
+process layout(Ptr[collections.List[Int]] order) {
+    HEADERS = up_to(128 + 24 + 240 + 40 * (order.count + 1), SECTOR);
+    Int rva = PAGE;
+    Int file = HEADERS;
+    for each (k in *order) {
+        OUTS[k].rva = rva;
+        Int in_file = up_to(OUTS[k].filled, SECTOR);
+        if (in_file > 0) { OUTS[k].file = file; }
+        file += in_file;
+        rva = up_to(rva + OUTS[k].size, PAGE);
+        if (rva > IMAGE_MAX) {
+            stop("the program is too large: its code and global variables take ${rva / 1048576} MiB or more, 2048 MiB is the most");
+        }
+    }
+}
+
+// ------------------------------------------------------------------- writing ---
+process p16(Int h, Int n) { __sb_putc(h, n & 255); __sb_putc(h, (n >> 8) & 255); }
+process p32(Int h, Int n) { p16(h, n); p16(h, n >> 16); }
+process p64(Int h, Int n) { p32(h, n); p32(h, n >> 32); }
+
+process fill(Int h, Int to, Int byte) { while (__sb_len(h) < to) { __sb_putc(h, byte); } }
+
+// the address of a symbol of object o without the base of the image; FIX_NUMBER: it is a
+// number, whatever the base is
+global Bool FIX_NUMBER = false;
+process target(Int o, Int sym) -> Int {
+    FIX_NUMBER = false;
+    if (sym < 0 || sym >= OBJS[o].nsyms) { damaged(o); }
+    Int part = SYM_PART[OBJS[o].syms + sym];
+    Int value = SYM_VALUE[OBJS[o].syms + sym];
+    if (part == -2) {
+        Ptr[Global] g = &GLOBALS[value];
+        if (g.state == THUNK) { return THUNKS + g.value * THUNK_LEN; }
+        if (g.state == SLOT) { return SLOTS + g.value * 8; }
+        if (g.state == UNKNOWN) { return 0; }                    // __ImageBase
+        part = g.part;
+        value = g.value;
+    }
+    if (part < 0) { FIX_NUMBER = true; return value; }
+    if (PARTS[part].out < 0) {
+        if (PARTS[part].size > 0) { stop("something of " + OBJS[o].path + " refers to a section that is left out"); }
+        return value;                   // a label in a section without a byte
+    }
+    return OUTS[PARTS[part].out].rva + PARTS[part].at + value;
+}
+
+global Int BLOCK = -1;                  // the page that .reloc is at, and where its block starts
+global Int BLOCK_RVAS = 0;
+global collections.List[Int] BASED;     // addresses in memory that hold an address
+
+// The bytes of a part with its relocations applied. NASM writes those of a section in the
+// order of their places, so the bytes can be copied from one to the next.
+process write_part(Int p) {
+    Ptr[Part] part = &PARTS[p];
+    Int o = part.obj;
+    String d = OBJS[o].data;
+    Int rva = OUTS[part.out].rva + part.at;
+    Int done = 0;
+    for (Int i = 0; i < part.nrelocs; i++) {
+        Int r = part.relocs + i * 10;
+        Int at = u32(d, r);
+        Int kind = u16(d, r + 8);
+        Int width = 4;
+        if (kind == 1) { width = 8; }
+        if (at < done || at + width > part.size) { damaged(o); }
+        __sb_puts(IMG, __sub(d, part.raw + done, at - done));
+        done = at + width;
+        Int to = target(o, u32(d, r + 4));
+        if (kind >= 4 && kind <= 9) {   // REL32, REL32_1 ... _5: from the end of the instruction
+            Int far = to + s32(d, part.raw + at) - (rva + at + kind);
+            if (FIX_NUMBER || far < -2147483648 || far > 2147483647) { stop("an address of " + OBJS[o].path + " is out of reach"); }
+            p32(IMG, far);
+        } else if (kind == 1) {         // ADDR64
+            Int value = to + s64(d, part.raw + at);
+            if (!FIX_NUMBER) { value += IMAGE_BASE; BASED.push(rva + at); }
+            p64(IMG, value);
+        } else if (kind == 3) {         // ADDR32NB: without the base of the image
+            p32(IMG, to + s32(d, part.raw + at));
+        } else { stop("relocation of type ${kind} in " + OBJS[o].path + " is not supported (code has to be position independent: `default rel`)"); }
+    }
+    __sb_puts(IMG, __sub(d, part.raw + done, part.size - done));
+}
+
+process write_thunks() {
+    for (Int i = 0; i < IMPORTS.count; i++) {
+        p16(IMG, 9727);                 // FF 25: jmp [rip + n]
+        p32(IMG, SLOTS + i * 8 - (THUNKS + i * THUNK_LEN + 6));
+        p16(IMG, 52428);
+    }
+}
+
+process write_imports() {
+    if (IMPORTS.count == 0) { return; }
+    Int start = OUTS[RDATA_OUT].rva + IMPORT_AT;
+    Int table = (IMPORTS.count + 1) * 8;
+    Int texts = start + 40 + 2 * table;
+    Int library = texts;
+    for each (s in IMPORTS) { library += up_to(2 + __len(s) + 1, 2); }
+    p32(IMG, start + 40);
+    p32(IMG, 0);
+    p32(IMG, 0);
+    p32(IMG, library);
+    p32(IMG, start + 40 + table);
+    for (Int i = 0; i < 5; i++) { p32(IMG, 0); }
+    for (Int twice = 0; twice < 2; twice++) {
+        Int at = texts;
+        for each (s in IMPORTS) { p64(IMG, at); at += up_to(2 + __len(s) + 1, 2); }
+        p64(IMG, 0);
+    }
+    for each (s in IMPORTS) {
+        p16(IMG, 0);
+        __sb_puts(IMG, s);
+        __sb_putc(IMG, 0);
+        if (__len(s) % 2 == 0) { __sb_putc(IMG, 0); }
+    }
+    __sb_puts(IMG, "KERNEL32.dll");
+    p16(IMG, 0);
+}
+
+// .reloc: for each page with addresses that number, the length of the block and the
+// places in it, with type 10 above the 12 bits
+process make_relocs() {
+    Int i = 0;
+    while (i < BASED.count) {
+        Int page = BASED[i] / PAGE;
+        Int n = i;
+        while (n < BASED.count && BASED[n] / PAGE == page) { n += 1; }
+        p32(REL, page * PAGE);
+        p32(REL, 8 + up_to((n - i) * 2, 4));
+        for (Int k = i; k < n; k++) { p16(REL, 40960 + BASED[k] % PAGE); }
+        if ((n - i) % 2 == 1) { p16(REL, 0); }
+        i = n;
+    }
+}
+
+process write_section_header(String name, Int size, Int rva, Int in_file, Int file, Int flags) {
+    Int start = __sb_len(IMG);
+    __sb_puts(IMG, __sub(name, 0, 8));
+    fill(IMG, start + 8, 0);
+    p32(IMG, size);
+    p32(IMG, rva);
+    p32(IMG, in_file);
+    p32(IMG, file);
+    p32(IMG, 0);
+    p32(IMG, 0);
+    p32(IMG, 0);
+    p32(IMG, flags);
+}
+
+// Everything in front of the sections. The time is 0: the same objects give the same file.
+process write_headers(Ptr[collections.List[Int]] order, Int entry, Int reloc_rva, Int reloc_file) {
+    __sb_reset(IMG);
+    Int nsections = order.count;
+    Int image = reloc_rva;
+    Int relocs = __sb_len(REL);
+    if (relocs > 0) { nsections += 1; image = up_to(reloc_rva + relocs, PAGE); }
+    Int code = 0;
+    Int data = up_to(relocs, SECTOR);
+    Int empty = 0;
+    for each (k in *order) {
+        if ((OUTS[k].flags & CODE) != 0) { code += up_to(OUTS[k].filled, SECTOR); }
+        else if (OUTS[k].filled > 0) { data += up_to(OUTS[k].filled, SECTOR); }
+        else { empty += up_to(OUTS[k].size, SECTOR); }
+    }
+    // for DOS: 128 bytes with a program that says that it is none
+    __sb_puts(IMG, "MZ");
+    p16(IMG, 144); p16(IMG, 3); p16(IMG, 0); p16(IMG, 4); p16(IMG, 0); p16(IMG, 65535); p16(IMG, 0);
+    p16(IMG, 184); p16(IMG, 0); p16(IMG, 0); p16(IMG, 0); p16(IMG, 64);
+    fill(IMG, 60, 0);
+    p32(IMG, 128);
+    p32(IMG, 247078670);                // push cs; pop ds; mov dx, 14
+    p32(IMG, 3439965184);               // mov ah, 9; int 0x21
+    p32(IMG, 1275181089);               // mov ax, 0x4C01
+    p16(IMG, 8653);                     // int 0x21
+    __sb_puts(IMG, "This program needs 64-bit Windows.\r\n$");
+    fill(IMG, 128, 0);
+    __sb_puts(IMG, "PE");
+    p16(IMG, 0);
+    p16(IMG, 34404);                    // x86-64
+    p16(IMG, nsections);
+    p32(IMG, 0);
+    p32(IMG, 0);
+    p32(IMG, 0);
+    p16(IMG, 240);
+    p16(IMG, 34);                       // executable, addresses above 2 GiB
+    p16(IMG, 523);                      // PE32+
+    p16(IMG, 1);                        // version of the linker: 1.0
+    p32(IMG, code);
+    p32(IMG, data);
+    p32(IMG, empty);
+    p32(IMG, entry);
+    p32(IMG, OUTS[TEXT_OUT].rva);
+    p64(IMG, IMAGE_BASE);
+    p32(IMG, PAGE);
+    p32(IMG, SECTOR);
+    p16(IMG, 6); p16(IMG, 0);           // Windows 6.0 or later
+    p16(IMG, 0); p16(IMG, 0);
+    p16(IMG, 6); p16(IMG, 0);
+    p32(IMG, 0);
+    p32(IMG, image);
+    p32(IMG, HEADERS);
+    p32(IMG, 0);
+    p16(IMG, SUBSYSTEM);
+    p16(IMG, 33120);                    // 0x8160: any address, also a high one; no code in data
+    p64(IMG, STACK_SIZE);
+    p64(IMG, STACK_USED);
+    p64(IMG, 1048576);
+    p64(IMG, 4096);
+    p32(IMG, 0);
+    p32(IMG, 16);
+    Int imports = OUTS[RDATA_OUT].rva + IMPORT_AT;
+    for (Int i = 0; i < 16; i++) {
+        Int rva = 0;
+        Int size = 0;
+        if (i == 1 && IMPORTS.count > 0) { rva = imports; size = 40; }
+        if (i == 2) { for each (k in *order) { if (OUTS[k].name == ".rsrc") { rva = OUTS[k].rva; size = OUTS[k].size; } } }
+        if (i == 5 && relocs > 0) { rva = reloc_rva; size = relocs; }
+        if (i == 12 && IMPORTS.count > 0) { rva = SLOTS; size = (IMPORTS.count + 1) * 8; }
+        p32(IMG, rva);
+        p32(IMG, size);
+    }
+    for each (k in *order) {
+        Int flags = OUTS[k].flags;
+        if (OUTS[k].filled > 0) { flags = flags & ~EMPTY; }
+        write_section_header(OUTS[k].name, OUTS[k].size, OUTS[k].rva, up_to(OUTS[k].filled, SECTOR), OUTS[k].file, flags);
+    }
+    if (relocs > 0) { write_section_header(".reloc", relocs, reloc_rva, up_to(relocs, SECTOR), reloc_file, DATA | DISCARDABLE | READ); }
+    fill(IMG, HEADERS, 0);
+}
+
+process link() {
+    TEXT_OUT = find_out(".text", CODE | EXECUTE | READ);
+    RDATA_OUT = find_out(".rdata", DATA | READ);
+    Int resources = 0;
+    for each (p in PARTS) {
+        if (p.out >= 0 && OUTS[p.out].name == ".rsrc") {
+            if (resources != 0 && resources != p.obj + 1) { stop("resources in more than one object: " + OBJS[p.obj].path); }
+            resources = p.obj + 1;
+        }
+    }
+    resolve_imports();
+    Int entry = NAMES.get(ENTRY, -1);
+    if (entry < 0 || GLOBALS[entry].state != DEFINED) { problem("the entry point '" + ENTRY + "' is not defined"); }
+    if (ERRORS > 0) {
+        if (ERRORS > 20) { io.eprintln("asmora-link: ${ERRORS - 20} more errors"); }
+        __exit(1);
+    }
+    for (Int k = 0; k < OUTS.count; k++) {
+        place_all(k, false);
+        if (k == TEXT_OUT) {
+            THUNKS_AT = up_to(OUTS[k].size, 16);
+            if (IMPORTS.count > 0) { OUTS[k].size = THUNKS_AT + IMPORTS.count * THUNK_LEN; }
+        }
+        if (k == RDATA_OUT) {
+            IMPORT_AT = up_to(OUTS[k].size, 16);
+            if (IMPORTS.count > 0) { OUTS[k].size = IMPORT_AT + import_len(); }
+        }
+        OUTS[k].filled = OUTS[k].size;
+        place_all(k, true);
+    }
+    collections.List[Int] order = sort_outs();
+    layout(&order);
+    THUNKS = OUTS[TEXT_OUT].rva + THUNKS_AT;
+    SLOTS = OUTS[RDATA_OUT].rva + IMPORT_AT + 40 + (IMPORTS.count + 1) * 8;
+
+    // the sections first: they say which addresses go into .reloc
+    __sb_reset(IMG);
+    collections.List[String] bytes;
+    for each (k in order) {
+        __sb_reset(IMG);
+        Int pad = 0;
+        if ((OUTS[k].flags & CODE) != 0) { pad = 204; }
+        if (OUTS[k].filled > 0) {
+            for each (p in in_place(k)) {
+                fill(IMG, PARTS[p].at, pad);
+                write_part(p);
+            }
+            if (k == TEXT_OUT && IMPORTS.count > 0) { fill(IMG, THUNKS_AT, pad); write_thunks(); }
+            if (k == RDATA_OUT) { fill(IMG, IMPORT_AT, 0); write_imports(); }
+            if (__sb_len(IMG) != OUTS[k].filled) { stop("internal error: section " + OUTS[k].name); }
+            fill(IMG, up_to(OUTS[k].filled, SECTOR), 0);
+        }
+        bytes.push(__sb_str(IMG));
+    }
+    __sb_reset(REL);
+    make_relocs();
+    Int last = order.last();
+    Int reloc_rva = up_to(OUTS[last].rva + OUTS[last].size, PAGE);
+    Int reloc_file = HEADERS;
+    for each (s in bytes) { reloc_file += __len(s); }
+    Int part = GLOBALS[entry].part;
+    write_headers(&order, OUTS[PARTS[part].out].rva + PARTS[part].at + GLOBALS[entry].value, reloc_rva, reloc_file);
+    for each (s in bytes) { __sb_puts(IMG, s); }
+    if (__sb_len(REL) > 0) {
+        __sb_puts(IMG, __sb_str(REL));
+        fill(IMG, up_to(__sb_len(IMG), SECTOR), 0);
+    }
+    if (!__write(OUTPUT, __sb_str(IMG))) { stop("cannot write " + OUTPUT + " (is the program running?)"); }
+}
+
+// the parts of a section that have bytes, in the order of their places
+process in_place(Int out) -> collections.List[Int] {
+    collections.List[Int] list;
+    for (Int p = 0; p < PARTS.count; p++) {
+        if (PARTS[p].out != out || (PARTS[p].flags & EMPTY) != 0) { continue; }
+        Int i = list.count;
+        while (i > 0 && PARTS[list[i - 1]].at > PARTS[p].at) { i -= 1; }
+        list.insert(i, p);
+    }
+    return list;
+}
+
+// ------------------------------------------------------------------- options ---
+process number(String s, String option) -> Int {
+    Int n = 0;
+    for (Int i = 0; i < __len(s); i++) {
+        if (__at(s, i) < 48 || __at(s, i) > 57 || i > 14) { stop("this needs a number: " + option); }
+        n = n * 10 + __at(s, i) - 48;
+    }
+    if (s == "") { stop("this needs a number: " + option); }
+    return n;
+}
+
+global collections.List[String] FILES;
+
+process argument(String a, Bool in_file) {
+    if (__at(a, 0) == 64) {
+        if (in_file) { stop("a response file names another one: " + a); }
+        response(__sub(a, 1, __len(a) - 1));
+        return;
+    }
+    if (__at(a, 0) != 47) {
+        String low = string.to_lower(a);
+        if (low == "kernel32.lib") { return; }
+        if (string.ends_with(low, ".lib")) { stop("libraries cannot be read, only kernel32.lib is known: " + a); }
+        FILES.push(a);
+        return;
+    }
+    Int cut = string.find(a, ":");
+    String name = string.to_upper(a);
+    String value = "";
+    if (cut >= 0) { name = __sub(name, 0, cut); value = __sub(a, cut + 1, __len(a) - cut - 1); }
+    if (name == "/OUT") { OUTPUT = value; }
+    else if (name == "/ENTRY") { ENTRY = value; }
+    else if (name == "/STACK") {
+        Int comma = string.find(value, ",");
+        if (comma >= 0) { STACK_USED = number(__sub(value, comma + 1, __len(value)), a); value = __sub(value, 0, comma); }
+        STACK_SIZE = number(value, a);
+    }
+    else if (name == "/SUBSYSTEM") {
+        value = string.to_upper(value);
+        if (value == "WINDOWS") { SUBSYSTEM = 2; }
+        else if (value != "CONSOLE") { stop("unknown subsystem: " + a); }
+    }
+    else if (name == "/DEBUG" || name == "/PDB") { NO_PDB = true; }
+    else if (name != "/NOLOGO" && name != "/BREPRO" && name != "/NODEFAULTLIB" && name != "/LIBPATH" && name != "/INCREMENTAL" && name != "/PDBALTPATH") {
+        stop("unknown option: " + a);
+    }
+}
+global Bool NO_PDB = false;
+
+// arguments in a file: separated by spaces and ends of lines, `"` keeps them together
+process response(String path) {
+    String text = __read(path);
+    if (!__ok()) { stop("cannot read " + path); }
+    Int i = 0;
+    if (__at(text, 0) == 239 && __at(text, 1) == 187 && __at(text, 2) == 191) { i = 3; }
+    Bool quoted = false;
+    Bool any = false;
+    __sb_reset(TXT);
+    while (true) {
+        Int c = __at(text, i);
+        i += 1;
+        if (c < 0 || (c <= 32 && !quoted) || c == 10 || c == 13) {
+            if (any) {
+                String a = __sb_str(TXT);
+                argument(a, true);
+                __sb_reset(TXT);
+            }
+            any = false;
+            quoted = false;
+            if (c < 0) { return; }
+            continue;
+        }
+        any = true;
+        if (c == 34) { quoted = !quoted; } else { __sb_putc(TXT, c); }
+    }
+}
+
+process main() -> Int {
+    if (__argc() == 2 && __argv(1) == "--version") { io.println("asmora-link 1.1.0"); return 0; }     // as in VERSION
+    if (__argc() < 2) {
+        io.println("asmora-link 1.1.0: the linker of Asmora");
+        io.println("usage: asmora-link /ENTRY:NAME /OUT:FILE.exe [/STACK:BYTES] [/SUBSYSTEM:CONSOLE|WINDOWS] kernel32.lib FILE.obj ... | @FILE");
+        return 2;
+    }
+    for (Int i = 1; i < __argc(); i++) { argument(__argv(i), false); }
+    if (OUTPUT == "") { stop("there is no /OUT:FILE"); }
+    if (ENTRY == "") { stop("there is no /ENTRY:NAME"); }
+    if (FILES.count == 0) { stop("there are no objects"); }
+    if (NO_PDB) { io.eprintln("asmora-link: warning: /DEBUG makes no .pdb"); }
+    for each (f in FILES) { read_object(f); }
+    link();
+    return 0;
+}

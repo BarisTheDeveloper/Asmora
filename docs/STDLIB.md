@@ -1,11 +1,11 @@
 # The standard library
 
-Eight modules, written in Astra, in `std/<name>/mod.ast`. They are ordinary
+Eight modules, written in Asmora, in `std/<name>/mod.asmo`. They are ordinary
 modules: nothing in the compilers knows them, except that `io.print` and its
 three relatives, which are part of the language, may also be written
 `std.io.print` where `std.io` is imported.
 
-```astra
+```asmora
 #use std.io
 #use std.string
 #use std.convert
@@ -154,7 +154,7 @@ accepted, spaces neither (use `string.trim`).
 
 ## std.memory
 
-```astra
+```asmora
 memory.Block b = memory.alloc(100);
 memory.set(b, 5, 42);
 memory.release(&b);
@@ -185,11 +185,11 @@ another copy of a block after `release` or `resize`, and of an address from
 | `resize_strings(Ptr[StringBlock] b, Int count)` |  |
 
 Memory comes from the same heap as `new`; when the computer has none left, the program stops
-with `astra: out of memory`.
+with `asmora: out of memory`.
 
 ## std.collections
 
-```astra
+```asmora
 #use std.collections
 
 collections.List[Int] xs;                   // empty and ready
@@ -241,7 +241,7 @@ the two grows, so use only one of them, hand over `&a`, or make a real copy with
 
 For types without `<`, or another order, write a struct with a function `less`:
 
-```astra
+```asmora
 struct ByAge {
     Int unused;
     process less(Person a, Person b) -> Bool { return a.age < b.age; }
@@ -334,7 +334,7 @@ Not there, because each would have to be written again for every type: lists of
 
 ## std.fs
 
-```astra
+```asmora
 fs.File f = fs.open_read("notes.txt");
 if (fs.is_open(f)) {
     while (!fs.at_end(&f)) { io.println(fs.read_line(&f)); }
@@ -376,7 +376,7 @@ file.
 
 Other programs, and the system this one runs on.
 
-```astra
+```asmora
 sys.run("git status");                      // wait for it; its exit code
 String text = sys.output("git --version");  // what it wrote
 sys.App game = sys.execute("game.exe");     // start it and go on
@@ -444,7 +444,7 @@ the window. There is no way here to stop a program that this one did not start.
 
 Declared in the modules (`process __name(...);`, `LANGUAGE_SPEC.md` 4a) and
 implemented in `runtime/runtime.asm`. They are internal: only what cannot be
-written in Astra, without the checks that the modules add.
+written in Asmora, without the checks that the modules add.
 
 | Module | Functions |
 |---|---|

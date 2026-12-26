@@ -9,7 +9,7 @@ const { execFileSync, spawnSync } = require('child_process');
 const { Client, ROOT, SERVER, uriOf, pathOf } = require('./client');
 
 const W = path.join(ROOT, 'build', 'lsp_tmp');
-const ASTRA = path.join(ROOT, 'build', 'astra.exe');
+const ASMORA = path.join(ROOT, 'build', 'asmora.exe');
 const verbose = process.argv.includes('--verbose');
 const only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 let pass = 0;
@@ -74,24 +74,24 @@ tests.protocol = async () => {
   let c = new Client();
   let r = await c.ask('textDocument/hover', {});
   same('protocol/before_initialize', r.error && r.error.code, -32002);
-  c.notify('textDocument/didOpen', { textDocument: { uri: 'file:///c%3A/x.ast', version: 1, text: 'x' } });
+  c.notify('textDocument/didOpen', { textDocument: { uri: 'file:///c%3A/x.asmo', version: 1, text: 'x' } });
   r = await c.start([W]);
   ok('protocol/capabilities', r.capabilities.hoverProvider && r.capabilities.renameProvider.prepareProvider && r.capabilities.textDocumentSync.change === 2
-    && r.capabilities.semanticTokensProvider.full && r.serverInfo.name === 'astra-lsp', r);
+    && r.capabilities.semanticTokensProvider.full && r.serverInfo.name === 'asmora-lsp', r);
   r = await c.ask('initialize', {});
   same('protocol/initialize_twice', r.error && r.error.code, -32600);
-  r = await c.ask('astra/nothing', {});
+  r = await c.ask('asmora/nothing', {});
   same('protocol/unknown_method', r.error && r.error.code, -32601);
   r = await c.ask('textDocument/foldingRange', {});
   same('protocol/unknown_document_method', r.error && r.error.code, -32601);
-  r = await c.ask('textDocument/hover', { textDocument: { uri: 'file:///c%3A/not/open.ast' }, position: { line: 0, character: 0 } });
+  r = await c.ask('textDocument/hover', { textDocument: { uri: 'file:///c%3A/not/open.asmo' }, position: { line: 0, character: 0 } });
   same('protocol/document_not_open', r.result, null);
-  same('protocol/string_id', (await c.ask('astra/status', {}, 'a "b" \u00e9')).id, 'a "b" \u00e9');
+  same('protocol/string_id', (await c.ask('asmora/status', {}, 'a "b" \u00e9')).id, 'a "b" \u00e9');
   c.notify('$/unknownNotification', {});
   c.notify('textDocument/didChange', {});
   c.notify('textDocument/didOpen', { textDocument: {} });
   c.notify('textDocument/didOpen', null);
-  const a = source('protocol/a.ast', 'process main() { Int x = 1; io.println(x); }\n');
+  const a = source('protocol/a.asmo', 'process main() { Int x = 1; io.println(x); }\n');
   c.open(a.file);
   r = await c.ask('textDocument/hover', { textDocument: { uri: a.uri } });
   same('protocol/position_missing', r.error && r.error.code, -32602);
@@ -102,12 +102,12 @@ tests.protocol = async () => {
   // framing: other headers, any case, parts, several at once
   const seen = [];
   c.listeners.push((m) => { if (m.id !== undefined) { seen.push(m); } });
-  const body = (id) => JSON.stringify({ jsonrpc: '2.0', id, method: 'astra/status', params: {} });
+  const body = (id) => JSON.stringify({ jsonrpc: '2.0', id, method: 'asmora/status', params: {} });
   c.raw(`content-length: ${body(901).length}\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n${body(901).slice(0, 10)}`);
   await new Promise((d) => setTimeout(d, 80));
   c.raw(body(901).slice(10) + `Content-Length: ${body(902).length}\r\n\r\n${body(902)}Content-Length: ${body(903).length}\r\n\r\n${body(903)}`);
   // nonsense in a message: an error each, and the server goes on
-  const bad = ['{"jsonrpc":', 'no json', '[1,2]', '{"id":5}', '{"id":6,"method":7}', '"text"', '{"jsonrpc":"2.0","id":7,"method":"astra/status","params":{"a":[1,2,}', '{}', '', '[' .repeat(5000)];
+  const bad = ['{"jsonrpc":', 'no json', '[1,2]', '{"id":5}', '{"id":6,"method":7}', '"text"', '{"jsonrpc":"2.0","id":7,"method":"asmora/status","params":{"a":[1,2,}', '{}', '', '[' .repeat(5000)];
   for (const b of bad) { c.raw(`Content-Length: ${Buffer.byteLength(b)}\r\n\r\n${b}`); }
   c.raw('Garbage: 1\r\nContent-Length: twelve\r\n\r\n');
   c.raw(`Content-Length: ${body(904).length}\r\n\r\n${body(904)}`);
@@ -139,7 +139,7 @@ tests.protocol = async () => {
 };
 
 tests.cancel = async () => session([W], async (c) => {
-  const s = source('cancel/a.ast', 'process f$1() {}\nprocess main() { f(); }\n');
+  const s = source('cancel/a.asmo', 'process f$1() {}\nprocess main() { f(); }\n');
   c.open(s.file);
   // all in one write: the cancellation is there before the request is looked at
   const frame = (m) => { const b = JSON.stringify(Object.assign({ jsonrpc: '2.0' }, m)); return `Content-Length: ${Buffer.byteLength(b)}\r\n\r\n${b}`; };
@@ -154,14 +154,14 @@ tests.cancel = async () => session([W], async (c) => {
 
 // --------------------------------------------------------------- documents ---
 tests.documents = async () => session([W], async (c) => {
-  const s = source('documents/a.ast', 'process main() {\n    Int x = 1;\n    io.println(x);\n}\n');
+  const s = source('documents/a.asmo', 'process main() {\n    Int x = 1;\n    io.println(x);\n}\n');
   c.open(s.file, s.text, 5);
   let d = await c.diagnosed(s.file);
   same('documents/valid', [d.version, d.diagnostics], [5, []]);
   c.change(s.file, 6, [{ range: { start: { line: 2, character: 15 }, end: { line: 2, character: 16 } }, text: 'yy' }]);
   d = await c.diagnosed(s.file);
   same('documents/incremental', [d.version, codes(d), span(d.diagnostics[0].range)], [6, ['E0102', 'W0001'], '2:15-2:17']);
-  same('documents/fields', [d.diagnostics[0].severity, d.diagnostics[0].source, d.diagnostics[1].severity], [1, 'Astra', 2]);
+  same('documents/fields', [d.diagnostics[0].severity, d.diagnostics[0].source, d.diagnostics[1].severity], [1, 'Asmora', 2]);
   // an older version is ignored
   c.change(s.file, 4, 'nonsense');
   c.change(s.file, 6, 'nonsense');
@@ -200,8 +200,8 @@ tests.documents = async () => session([W], async (c) => {
   same('documents/close', d.diagnostics, []);
 
   // two documents: the one that is not saved counts for the other
-  const lib = source('documents/lib.ast', 'pub process one() -> Int { return 1; }\n');
-  const use = source('documents/use.ast', '#use "lib.ast"\nprocess main() { io.println(one()); }\n');
+  const lib = source('documents/lib.asmo', 'pub process one() -> Int { return 1; }\n');
+  const use = source('documents/use.asmo', '#use "lib.asmo"\nprocess main() { io.println(one()); }\n');
   c.open(use.file);
   d = await c.diagnosed(use.file);
   same('documents/imports', d.diagnostics, []);
@@ -221,12 +221,12 @@ tests.documents = async () => session([W], async (c) => {
   fs.unlinkSync(lib.file);
   c.notify('workspace/didChangeWatchedFiles', { changes: [{ uri: lib.uri, type: 3 }] });
   d = await c.diagnosed(use.file, (p) => p.diagnostics[0].code === 'E0127');
-  ok('documents/deleted_import', d.diagnostics[0].message.includes("cannot read 'lib.ast'"), d);
+  ok('documents/deleted_import', d.diagnostics[0].message.includes("cannot read 'lib.asmo'"), d);
   // a document that was never saved
-  c.notify('textDocument/didOpen', { textDocument: { uri: 'untitled:Untitled-1', languageId: 'astra', version: 1, text: 'process main() { Int a = "x"; }' } });
+  c.notify('textDocument/didOpen', { textDocument: { uri: 'untitled:Untitled-1', languageId: 'asmora', version: 1, text: 'process main() { Int a = "x"; }' } });
   await c.settle();
   same('documents/untitled', c.diagnostics.get('untitled:Untitled-1').diagnostics.map((x) => x.code), ['E0101', 'W0001']);
-  const fresh = path.join(W, 'documents', 'never saved \u00e4 #1.ast');
+  const fresh = path.join(W, 'documents', 'never saved \u00e4 #1.asmo');
   c.open(fresh, 'process main() { b = 1; }');
   d = await c.diagnosed(fresh);
   same('documents/new_file', codes(d), ['E0102']);
@@ -255,16 +255,16 @@ tests.diagnostics = async () => session([W], async (c) => {
     unknown_type: ['process main() { Foo _a; }', 'E0111'],
     field: ['struct P { Int x; } process main() { P p; p.y = 1; }', 'E0112'],
     address: ['process f() -> Ptr[Int] { return &3; } process main() { f(); }', 'E0120'],
-    module: ['#use "none.ast"\nprocess main() { }', 'E0127'],
+    module: ['#use "none.asmo"\nprocess main() { }', 'E0127'],
     std_module: ['#use std.nothing\nprocess main() { }', 'E0127'],
     package_without_project: ['#use json\nprocess main() { }', 'E0127'],
-    visibility: ['#use "vis.ast"\nprocess main() { hidden(); }', 'E0128'],
-    itself: ['#use "diag.ast"\nprocess main() { }', 'E0129'],
+    visibility: ['#use "vis.asmo"\nprocess main() { hidden(); }', 'E0128'],
+    itself: ['#use "diag.asmo"\nprocess main() { }', 'E0129'],
     unused: ['process main() { Int a = 1; }', 'W0001'],
     missing_return: ['process f(Int a) -> Int { if (a > 1) { return 2; } } process main() { f(1); }', 'W0002'],
   };
-  source('diag/vis.ast', 'process hidden() { }\n');
-  const s = source('diag/diag.ast', 'process main() { }\n');
+  source('diag/vis.asmo', 'process hidden() { }\n');
+  const s = source('diag/diag.asmo', 'process main() { }\n');
   c.open(s.file);
   await c.diagnosed(s.file);
   let v = 2;
@@ -282,26 +282,26 @@ tests.diagnostics = async () => session([W], async (c) => {
   c.change(s.file, v++, 'process main() { }');
   await c.diagnosed(s.file, (d) => d.diagnostics.length === 0);
   // nothing is built
-  same('diagnostics/no_output', fs.readdirSync(path.join(W, 'diag')).sort(), ['diag.ast', 'vis.ast']);
+  same('diagnostics/no_output', fs.readdirSync(path.join(W, 'diag')).sort(), ['diag.asmo', 'vis.asmo']);
   // errors inside an imported file are shown there, and taken back
-  const lib = source('diag/inner.ast', 'pub process f() -> Int { return x; }\n');
-  c.change(s.file, v++, '#use "inner.ast"\nprocess main() { f(); }');
+  const lib = source('diag/inner.asmo', 'pub process f() -> Int { return x; }\n');
+  c.change(s.file, v++, '#use "inner.asmo"\nprocess main() { f(); }');
   let d = await c.diagnosed(lib.file);
   same('diagnostics/in_import', [codes(d), codes(c.diagnostics.get(s.uri))], [['E0102'], []]);
   c.change(s.file, v++, 'process main() { }');
   d = await c.diagnosed(lib.file);
   same('diagnostics/import_gone', d.diagnostics, []);
   // a ring of imports
-  const r1 = source('diag/r1.ast', '#use "r2.ast"\nprocess main() { }\n');
-  const r2 = source('diag/r2.ast', '#use "r1.ast"\n');
+  const r1 = source('diag/r1.asmo', '#use "r2.asmo"\nprocess main() { }\n');
+  const r2 = source('diag/r2.asmo', '#use "r1.asmo"\n');
   c.open(r1.file);
   d = await c.diagnosed(r2.file);
-  ok('diagnostics/ring', codes(d)[0] === 'E0129' && d.diagnostics[0].message.includes('r1.ast:1 -> r2.ast:1 -> r1.ast'), d);
+  ok('diagnostics/ring', codes(d)[0] === 'E0129' && d.diagnostics[0].message.includes('r1.asmo:1 -> r2.asmo:1 -> r1.asmo'), d);
 });
 
 // --------------------------------------------------------------------- let ---
 tests.let = async () => session([W], async (c) => {
-  const s = source('let/main.ast', `struct P { Int left; }
+  const s = source('let/main.asmo', `struct P { Int left; }
 const LIMIT = 3;
 process make() -> P { P p; return p; }
 process main() {
@@ -321,7 +321,7 @@ process main() {
 
 // ---------------------------------------------------------------- for each ---
 tests.for_each = async () => session([W], async (c) => {
-  const s = source('each/main.ast', `struct P { Int left; }
+  const s = source('each/main.asmo', `struct P { Int left; }
 struct Q { P[2] ps; Int n; }
 process main() {
     Q q;
@@ -347,7 +347,7 @@ process main() {
   ok('for_each/scope', names.includes('q') && names.includes('for each') && !names.includes('one') && !names.some((x) => x.startsWith('_')), names);
   // unfinished
   for (const [i, t] of ['for each (', 'for each (x', 'for each (x in', 'for each (x in q.$1', 'for each (x, ', 'for each (x, i in q.ps', 'for each (x in q.ps) {', 'for each (x in q.ps) { io.println(x.$1', 'for each (Int x in ) { x'].entries()) {
-    const h = source(`each/half${i}.ast`, `struct P { Int left; }\nstruct Q { P[2] ps; Int n; }\nprocess main() {\n    Q q;\n    ${t}\n}\n`);
+    const h = source(`each/half${i}.asmo`, `struct P { Int left; }\nstruct Q { P[2] ps; Int n; }\nprocess main() {\n    Q q;\n    ${t}\n}\n`);
     c.open(h.file);
     const d = await c.diagnosed(h.file, (x) => x.diagnostics.length > 0);
     ok(`for_each/half_${i}`, codes(d)[0] === 'E0100', d);
@@ -357,7 +357,7 @@ process main() {
 
 // ----------------------------------------------------------- lists of values ---
 tests.arrays = async () => session([W], async (c) => {
-  const s = source('arrays/main.ast', `struct P { Int left; }
+  const s = source('arrays/main.asmo', `struct P { Int left; }
 const DAYS = [31, 28];
 process add(Int[2] v, Int n) -> Int { return v[0] + n; }
 process main() {
@@ -376,7 +376,7 @@ process main() {
 
 // ------------------------------------------------------------- joining text ---
 tests.text_join = async () => session([W], async (c) => {
-  const s = source('join/main.ast', `process main() {
+  const s = source('join/main.asmo', `process main() {
     String who = "Ada";
     String $1line = "Hi " + who + 1 + 2.5 + true + 'c';
     $2line += $3who + 1;
@@ -393,7 +393,7 @@ tests.text_join = async () => session([W], async (c) => {
   ok('text_join/hover', /String line/.test(JSON.stringify(await c.request('textDocument/hover', doc(s, 2)))));
   ok('text_join/hover_operand', /String who/.test(JSON.stringify(await c.request('textDocument/hover', doc(s, 3)))));
   // inside `${}` everything works as outside; in the text nothing is offered
-  const v = source('join/values.ast', `struct P { Int left; }
+  const v = source('join/values.asmo', `struct P { Int left; }
 process main() {
     String who = "Ada"; P p;
     io.println("a $1b \${$2who} c$3 \${p.$4left}"$5);
@@ -409,7 +409,7 @@ process main() {
   ok('text_values/hover', /String who/.test(JSON.stringify(await c.request('textDocument/hover', doc(v, 2)))));
   same('text_values/references', (await c.request('textDocument/references', doc(v, 2, { context: { includeDeclaration: true } }))).length, 2);
   // half typed
-  const h = source('join/half.ast', 'process main() {\n    String who = "Ada";\n    io.println("a ${wh$1}");\n    io.println("b ${wh$2");\n    Int n = 1; io.println(n$3);\n}\n');
+  const h = source('join/half.asmo', 'process main() {\n    String who = "Ada";\n    io.println("a ${wh$1}");\n    io.println("b ${wh$2");\n    Int n = 1; io.println(n$3);\n}\n');
   c.open(h.file);
   for (const n of [1, 2]) { const l2 = labels(await c.request('textDocument/completion', doc(h, n))); ok(`text_values/half_${n}`, l2.includes('who'), l2); }
   ok('text_values/behind_half', labels(await c.request('textDocument/completion', doc(h, 3))).includes('n'));
@@ -418,12 +418,12 @@ process main() {
 
 // --------------------------------------------------------- enum and switch ---
 tests.enums = async () => session([W], async (c) => {
-  source('enums/paint.ast', `// What is painted.
+  source('enums/paint.asmo', `// What is painted.
 pub enum Ink { Black, White = 9 }
 enum Hidden { One }
 pub process next(Ink i) -> Ink { return i; }
 `);
-  const s = source('enums/main.ast', `#use "paint.ast"
+  const s = source('enums/main.asmo', `#use "paint.asmo"
 // A colour.
 enum $1Color {
     // Like blood.
@@ -464,7 +464,7 @@ process main() {
   l = await list(9);
   ok('enums/statement', ['switch', 'case', 'default', 'c', 'p'].every((x) => l.includes(x)) && !l.includes('one') && !l.some((x) => x.startsWith('_') || x.includes('.')), l);
   const o = await c.request('textDocument/documentSymbol', { textDocument: { uri: s.uri } });
-  same('enums/outline', o.map((x) => [x.name, x.kind]), [['paint.ast', 2], ['Color', 10], ['P', 23], ['main', 12]]);
+  same('enums/outline', o.map((x) => [x.name, x.kind]), [['paint.asmo', 2], ['Color', 10], ['P', 23], ['main', 12]]);
   same('enums/outline_values', o[1].children.map((x) => [x.name, x.kind, x.detail]), [['Red', 22, '0'], ['Green', 22, '5'], ['Blue', 22, '6']]);
   const r = await c.request('textDocument/rename', doc(s, 2, { newName: 'Crimson' }));
   const text = apply(s.text, r.documentChanges[0].edits);
@@ -473,14 +473,14 @@ process main() {
   const half = ['Color a = Color.$1', 'Color a = Color.$1;', 'io.println(Color.$1', 'switch (c) { case $1', 'switch (c) { case $1 }', 'switch (c) { case Red, $1', 'switch (c) { case Color.$1', 'switch (c) { case Red: io.println(1); case $1\n        case Blue: }',
     'switch (', 'switch (c', 'switch (c) ', 'switch (c) {', 'switch (c) { case Red', 'switch (c) { default', 'switch (c) { case Red: ', 'switch (c) { io', 'if (c == Color.$1'];
   for (let i = 0; i < half.length; i++) {
-    const f = source(`enums/half${i}.ast`, `enum Color { Red, Blue }\nprocess main() {\n    Color c;\n    ${half[i]}\n}\n`);
+    const f = source(`enums/half${i}.asmo`, `enum Color { Red, Blue }\nprocess main() {\n    Color c;\n    ${half[i]}\n}\n`);
     c.open(f.file);
     const d = await c.diagnosed(f.file, (x) => x.diagnostics.length > 0);
     ok(`enums/half_${i}`, d.diagnostics.length > 0, d);
     if (f.at[1]) { l = labels(await c.request('textDocument/completion', doc(f, 1))); same(`enums/half_values_${i}`, l.slice(0, 2), ['Red', 'Blue']); }
   }
   for (const t of ['enum', 'enum $1', 'enum E', 'enum E {', 'enum E { A', 'enum E { A =', 'enum E { A, ', 'enum E { A = 1 B }', 'enum E { }']) {
-    const f = source(`enums/top${half.length++}.ast`, `${t}\nprocess main() { io.println(1); }\n`);
+    const f = source(`enums/top${half.length++}.asmo`, `${t}\nprocess main() { io.println(1); }\n`);
     c.open(f.file);
     const d = await c.diagnosed(f.file, (x) => x.diagnostics.length > 0);
     ok(`enums/top_${t}`, codes(d)[0] === 'E0100', d);
@@ -491,7 +491,7 @@ process main() {
 
 // ---------------------------------------------------------------- generics ---
 tests.generics = async () => session([W], async (c) => {
-  const s = source('generics/main.ast', `#use std.collections
+  const s = source('generics/main.asmo', `#use std.collections
 // Two things.
 struct $1Pair[A, B] {
     A $2first;
@@ -558,7 +558,7 @@ process main() {
   }
   ok('generics/rename_library', !!(await c.ask('textDocument/rename', doc(s, 'D', { newName: 'add2' }))).error);
   // unfinished
-  const u = source('generics/unfinished.ast', `#use std.collections
+  const u = source('generics/unfinished.asmo', `#use std.collections
 struct Item { Int price; process show(self) { } }
 process pick[T](T a, T b) -> T { return a; }
 process main() {
@@ -576,7 +576,7 @@ process main() {
 
 // ----------------------------------------------------------------- methods ---
 tests.methods = async () => session([W], async (c) => {
-  source('methods/shape.ast', `pub struct Box {
+  source('methods/shape.asmo', `pub struct Box {
     Int size;
     pub process make(Int size) -> Box { Box b; b.size = size; return b; }
     pub process show(self) -> String { return "[\${self.size}]"; }
@@ -584,7 +584,7 @@ tests.methods = async () => session([W], async (c) => {
 }
 pub process area(Box b) -> Int { return b.size; }
 `);
-  const s = source('methods/main.ast', `#use "shape.ast"
+  const s = source('methods/main.asmo', `#use "shape.asmo"
 // A place.
 struct $1Point {
     Int x;
@@ -638,17 +638,17 @@ process main() {
   const help = await c.request('textDocument/signatureHelp', doc(s, 8));
   same('methods/signature', [help.signatures[0].label, help.activeParameter], ['process move(self, Int dx, Int dy)', 2]);
   const o = await c.request('textDocument/documentSymbol', { textDocument: { uri: s.uri } });
-  same('methods/outline', o.map((x) => [x.name, x.kind]), [['shape.ast', 2], ['Point', 23], ['Line', 23], ['main', 12]]);
+  same('methods/outline', o.map((x) => [x.name, x.kind]), [['shape.asmo', 2], ['Point', 23], ['Line', 23], ['main', 12]]);
   same('methods/outline_children', o[1].children.map((x) => [x.name, x.kind]), [['x', 8], ['y', 8], ['move', 6], ['make', 6], ['at', 6], ['sum', 6]]);
   same('methods/outline_range', o[1].range.end.line, 13);
   // errors of generics come before the pass for unfinished code, which must not take their texts
   const names = Array.from({ length: 30 }, (_, i) => `Lost${i}`);
-  const lost = source('methods/lost.ast', 'process id[T](T a) -> T { return a; }\nprocess main() {\n' + names.map((n) => `    id[${n}](1);\n`).join('') + '}\n' + 'process pad(Int a) -> Int { return a; }\n'.repeat(60));
+  const lost = source('methods/lost.asmo', 'process id[T](T a) -> T { return a; }\nprocess main() {\n' + names.map((n) => `    id[${n}](1);\n`).join('') + '}\n' + 'process pad(Int a) -> Int { return a; }\n'.repeat(60));
   c.open(lost.file, lost.text);
   await c.settle();
   const said = c.of(lost.file).map((x) => x.message);
   ok('methods/messages_kept', names.every((n, i) => (said[i] || '').includes(`'${n}'`)), said);
-  const bare = source('methods/bare.ast', 'struct Tools {\n    process one() -> Int { return 1; }\n    process two() -> Int { return 2; }\n    process three() -> Int { return 3; }\n}\nprocess main() { io.println(Tools.one() + Tools.two() + Tools.three()); }\n');
+  const bare = source('methods/bare.asmo', 'struct Tools {\n    process one() -> Int { return 1; }\n    process two() -> Int { return 2; }\n    process three() -> Int { return 3; }\n}\nprocess main() { io.println(Tools.one() + Tools.two() + Tools.three()); }\n');
   c.open(bare.file, bare.text);
   const b = await c.request('textDocument/documentSymbol', { textDocument: { uri: bare.uri } });
   same('methods/outline_without_fields', b[0].children.map((x) => x.name), ['one', 'two', 'three']);
@@ -664,7 +664,7 @@ process main() {
   const all = ['a', 'b', 'f'];
   const half = [['p.$1', all], ['p.$1;', all], ['p.f$1', all], ['q.$1', all], ['io.println(p.$1', all], ['P.$1', ['g']], ['P.$1;', ['g']], ['Int n = q.$1', all], ['ps[0].$1', all], ['P.g(1).$1', all], ['P.g(1).f().$1', all], ['p.f(', 0], ['p.f(1', 0], ['p.', 0], ['p.f', 0], ['P.g', 0], ['(*q).$1', 0], ['p.f().', 0], ['p.nope(1).x', 0]];
   for (let i = 0; i < half.length; i++) {
-    const f = source(`methods/half${i}.ast`, `struct P {\n    Int a; Int b;\n    process f(self) -> Ptr[P] { return &self; }\n    process g(Int n) -> P { P p; p.a = n; return p; }\n}\nprocess main() {\n    P p; Ptr[P] q = &p; P[2] ps;\n    ${half[i][0]}\n}\n`);
+    const f = source(`methods/half${i}.asmo`, `struct P {\n    Int a; Int b;\n    process f(self) -> Ptr[P] { return &self; }\n    process g(Int n) -> P { P p; p.a = n; return p; }\n}\nprocess main() {\n    P p; Ptr[P] q = &p; P[2] ps;\n    ${half[i][0]}\n}\n`);
     c.open(f.file);
     const d = await c.diagnosed(f.file, (x) => x.diagnostics.length > 0);
     ok(`methods/half_${i}`, d.diagnostics.length > 0, d);
@@ -672,16 +672,16 @@ process main() {
   }
   const inside = ['self.$1', 'self.$1;', 'if (self.$1', 'return self.$1', 'self.f().$1', 'Int n = self.a + self.$1'];
   for (let i = 0; i < inside.length; i++) {
-    const f = source(`methods/inside${i}.ast`, `struct P {\n    Int a; Int b;\n    process f(self) -> Ptr[P] {\n        ${inside[i]}\n    }\n}\nprocess main() { }\n`);
+    const f = source(`methods/inside${i}.asmo`, `struct P {\n    Int a; Int b;\n    process f(self) -> Ptr[P] {\n        ${inside[i]}\n    }\n}\nprocess main() { }\n`);
     c.open(f.file);
     await c.diagnosed(f.file, (x) => x.diagnostics.length > 0);
     same(`methods/inside_members_${i}`, labels(await c.request('textDocument/completion', doc(f, 1))), all);
   }
-  const f = source('methods/help.ast', 'struct P {\n    Int a;\n    process f(self, Int n, Int m) { }\n    process g(Int n, Int m) { }\n}\nprocess main() {\n    P p;\n    P.g(1, $1\n    p.f(1, $2\n}\n');
+  const f = source('methods/help.asmo', 'struct P {\n    Int a;\n    process f(self, Int n, Int m) { }\n    process g(Int n, Int m) { }\n}\nprocess main() {\n    P p;\n    P.g(1, $1\n    p.f(1, $2\n}\n');
   c.open(f.file);
   same('methods/help_static', (await c.request('textDocument/signatureHelp', doc(f, 1))).activeParameter, 1);
   for (const t of ['process', 'process f', 'process f(', 'process f(self', 'process f(self)', 'process f(self) {', 'pub', 'pub Int c;', 'process f(self) { self. }']) {
-    const g = source(`methods/decl${half.length++}.ast`, `struct S {\n    Int a;\n    ${t}\n}\nprocess main() { io.println(1); }\n`);
+    const g = source(`methods/decl${half.length++}.asmo`, `struct S {\n    Int a;\n    ${t}\n}\nprocess main() { io.println(1); }\n`);
     c.open(g.file);
     const d = await c.diagnosed(g.file, (x) => x.diagnostics.length > 0);
     ok(`methods/decl_${t}`, codes(d)[0] === 'E0100', d);
@@ -691,10 +691,10 @@ process main() {
 
 // -------------------------------------------------------------- completion ---
 tests.completion = async () => session([W], async (c) => {
-  source('comp/shapes.ast', '// Shapes.\npub struct Box { Int w; Int h; }\nstruct Secret { Int s; }\n// The area.\npub process area(Box b) -> Int { return b.w * b.h; }\nprocess helper() { }\npub const Int SIDES = 4;\nInt hidden_counter;\n');
-  source('comp/sub/deep.ast', 'pub process deep() { }\n');
-  const s = source('comp/main.ast', `#use std.math
-#use "shapes.ast"
+  source('comp/shapes.asmo', '// Shapes.\npub struct Box { Int w; Int h; }\nstruct Secret { Int s; }\n// The area.\npub process area(Box b) -> Int { return b.w * b.h; }\nprocess helper() { }\npub const Int SIDES = 4;\nInt hidden_counter;\n');
+  source('comp/sub/deep.asmo', 'pub process deep() { }\n');
+  const s = source('comp/main.asmo', `#use std.math
+#use "shapes.asmo"
 
 struct Point { Int x; Int y; Box box; }
 global Int total = 0;
@@ -729,7 +729,7 @@ process main() {
   const add = r.items.find((i) => i.label === 'add');
   same('completion/detail', [add.detail, add.kind, add.documentation.value], ['process add(Int left, Int right) -> Int', 3, 'Adds.']);
   same('completion/type_detail', r.items.filter((i) => ['sum', 'LIMIT', 'Point'].includes(i.label)).map((i) => [i.label, i.kind, i.detail]),
-    [['sum', 6, 'Int'], ['Point', 22, 'struct in main.ast'], ['LIMIT', 21, 'Int']]);
+    [['sum', 6, 'Int'], ['Point', 22, 'struct in main.asmo'], ['LIMIT', 21, 'Int']]);
   same('completion/fields', labels(await at(2)), ['x', 'y', 'box']);
   same('completion/nested_fields', labels(await at(3)), ['w', 'h']);
   same('completion/io', labels(await at(4)), ['print', 'println', 'eprint', 'eprintln']);
@@ -743,7 +743,7 @@ process main() {
   const head = s.text.slice(0, s.text.indexOf('process main()'));
   let v = 2;
   const typed = async (body, tail = '\n}\n') => {
-    const m = source('comp/main.ast', `${head}process main() {\n    Point p;\n    ${body}${tail}`);
+    const m = source('comp/main.asmo', `${head}process main() {\n    Point p;\n    ${body}${tail}`);
     c.change(s.file, v++, m.text);
     return labels(await c.request('textDocument/completion', { textDocument: { uri: s.uri }, position: m.at[1] }));
   };
@@ -769,7 +769,7 @@ process main() {
 
   // a dot with nothing in front of it, at the start of the file
   for (const [name, text] of [['dot_first', '.$1'], ['dotted_first', '.std.$1'], ['call_first', '.f($1']]) {
-    const m = source('comp/main.ast', text);
+    const m = source('comp/main.asmo', text);
     c.change(s.file, v++, m.text);
     for (const method of ['completion', 'signatureHelp', 'hover', 'definition']) {
       const a = await c.ask('textDocument/' + method, { textDocument: { uri: s.uri }, position: m.at[1] });
@@ -779,7 +779,7 @@ process main() {
 
   // at the top level and in imports
   const top = async (text) => {
-    const m = source('comp/main.ast', text);
+    const m = source('comp/main.asmo', text);
     c.change(s.file, v++, m.text);
     return labels(await c.request('textDocument/completion', { textDocument: { uri: s.uri }, position: m.at[1] }));
   };
@@ -789,14 +789,14 @@ process main() {
   same('completion/use', await top('#$1\nprocess main() { }\n'), ['use']);
   same('completion/use_name', await top('#use $1\nprocess main() { }\n'), ['std']);
   has('completion/use_std', await top('#use std.$1\nprocess main() { }\n'), ['io', 'math', 'string', 'collections'], ['std', 'http']);
-  same('completion/use_file', (await top('#use "$1"\nprocess main() { }\n')).sort(), ['shapes.ast', 'sub']);
-  same('completion/use_folder', await top('#use "sub/$1"\nprocess main() { }\n'), ['deep.ast']);
-  same('completion/use_folder_open', await top('#use "sub/$1\nprocess main() { }\n'), ['deep.ast']);
+  same('completion/use_file', (await top('#use "$1"\nprocess main() { }\n')).sort(), ['shapes.asmo', 'sub']);
+  same('completion/use_folder', await top('#use "sub/$1"\nprocess main() { }\n'), ['deep.asmo']);
+  same('completion/use_folder_open', await top('#use "sub/$1\nprocess main() { }\n'), ['deep.asmo']);
 });
 
 // -------------------------------------------------------------- navigation ---
 tests.navigation = async () => session([W], async (c) => {
-  const lib = source('nav/lib.ast', `// Tools for tests.
+  const lib = source('nav/lib.asmo', `// Tools for tests.
 // More about them.
 
 #use std.string
@@ -816,8 +816,8 @@ pub process twice(Int n) -> Int { return 2 * n; }
 pub Int shared;     // counts
 process local_only() { }
 `);
-  const s = source('nav/main.ast', `#use std.math
-#use "lib$1.ast"
+  const s = source('nav/main.asmo', `#use std.math
+#use "lib$1.asmo"
 
 struct Point { Int x; Int y; }
 global Int total = 0;
@@ -837,32 +837,32 @@ process main() {
 `);
   c.open(s.file);
   const hover = async (n, d = s) => { const r = await c.request('textDocument/hover', doc(d, n)); return r && r.contents.value; };
-  same('hover/parameter', await hover(2), '```astra\nInt right\n```\n*parameter*');
-  same('hover/field', await hover(3), '```astra\nInt b\n```\n*field of Pair, in lib.ast*');
-  same('hover/function', await hover(4), '```astra\npub process twice(Int n) -> Int\n```\nDoubles n.\n  indented\n\n*public function in lib.ast*');
-  same('hover/private_function', await hover(5), '```astra\nprocess add(Int left, Int right) -> Int\n```\n*private function in main.ast*');
+  same('hover/parameter', await hover(2), '```asmora\nInt right\n```\n*parameter*');
+  same('hover/field', await hover(3), '```asmora\nInt b\n```\n*field of Pair, in lib.asmo*');
+  same('hover/function', await hover(4), '```asmora\npub process twice(Int n) -> Int\n```\nDoubles n.\n  indented\n\n*public function in lib.asmo*');
+  same('hover/private_function', await hover(5), '```asmora\nprocess add(Int left, Int right) -> Int\n```\n*private function in main.asmo*');
   const abs = await hover(6);
-  ok('hover/std', abs.startsWith('```astra\npub process abs(Int x) -> Int\n```\n') && abs.endsWith('*public function in std.math*'), abs);
-  same('hover/global', await hover(7), '```astra\nglobal Int total = 0\n```\n*private global variable in main.ast*');
-  same('hover/local', await hover(8), '```astra\nInt x\n```\n*local variable*');
+  ok('hover/std', abs.startsWith('```asmora\npub process abs(Int x) -> Int\n```\n') && abs.endsWith('*public function in std.math*'), abs);
+  same('hover/global', await hover(7), '```asmora\nglobal Int total = 0\n```\n*private global variable in main.asmo*');
+  same('hover/local', await hover(8), '```asmora\nInt x\n```\n*local variable*');
   ok('hover/io', (await hover(9)).includes('io.println(value, ...)'), await hover(9));
-  same('hover/module', await hover(1), '```astra\nmodule lib.ast\n```\nTools for tests.\nMore about them.\n\n*module*');
+  same('hover/module', await hover(1), '```asmora\nmodule lib.asmo\n```\nTools for tests.\nMore about them.\n\n*module*');
   const hoverAt = async (line, character) => { const r = await c.request('textDocument/hover', { textDocument: { uri: s.uri }, position: { line, character } }); return r && r.contents.value; };
-  same('hover/struct_comment', await hoverAt(11, 6), '```astra\npub struct Pair {\n    Int a;      // the first\n    Int b;\n}\n```\nA pair\n   of numbers.\n\n*public struct in lib.ast*');
-  same('hover/variable_comment', await hoverAt(14, 34), '```astra\npub Int shared\n```\ncounts\n\n*public global variable in lib.ast*');
-  same('hover/field_comment', await hoverAt(14, 22), '```astra\nInt a\n```\nthe first\n\n*field of Pair, in lib.ast*');
+  same('hover/struct_comment', await hoverAt(11, 6), '```asmora\npub struct Pair {\n    Int a;      // the first\n    Int b;\n}\n```\nA pair\n   of numbers.\n\n*public struct in lib.asmo*');
+  same('hover/variable_comment', await hoverAt(14, 34), '```asmora\npub Int shared\n```\ncounts\n\n*public global variable in lib.asmo*');
+  same('hover/field_comment', await hoverAt(14, 22), '```asmora\nInt a\n```\nthe first\n\n*field of Pair, in lib.asmo*');
   same('hover/nothing', [await hoverAt(2, 0), await hoverAt(10, 2), await hoverAt(12, 24)], [null, null, null]);
 
   const def = async (n) => { const r = await c.request('textDocument/definition', doc(s, n)); return r && [path.basename(path.dirname(pathOf(r.uri))) + '/' + path.basename(pathOf(r.uri)), span(r.range)]; };
-  same('definition/parameter', await def(2), ['nav/main.ast', '6:26-6:31']);
-  same('definition/field', await def(3), ['nav/lib.ast', '9:8-9:9']);
-  same('definition/imported', await def(4), ['nav/lib.ast', '14:12-14:17']);
-  same('definition/function', await def(5), ['nav/main.ast', '6:8-6:11']);
-  same('definition/std', (await def(6))[0], 'math/mod.ast');
-  same('definition/global', await def(7), ['nav/main.ast', '4:11-4:16']);
-  same('definition/local', await def(8), ['nav/main.ast', '13:8-13:9']);
+  same('definition/parameter', await def(2), ['nav/main.asmo', '6:26-6:31']);
+  same('definition/field', await def(3), ['nav/lib.asmo', '9:8-9:9']);
+  same('definition/imported', await def(4), ['nav/lib.asmo', '14:12-14:17']);
+  same('definition/function', await def(5), ['nav/main.asmo', '6:8-6:11']);
+  same('definition/std', (await def(6))[0], 'math/mod.asmo');
+  same('definition/global', await def(7), ['nav/main.asmo', '4:11-4:16']);
+  same('definition/local', await def(8), ['nav/main.asmo', '13:8-13:9']);
   same('definition/io', await def(9), null);
-  same('definition/module', await def(1), ['nav/lib.ast', '0:0-0:0']);
+  same('definition/module', await def(1), ['nav/lib.asmo', '0:0-0:0']);
   // in text that is not saved
   c.change(s.file, 2, '\n\n' + s.text);
   const moved = await c.request('textDocument/definition', { textDocument: { uri: s.uri }, position: { line: s.at[5].line + 2, character: s.at[5].character } });
@@ -873,12 +873,12 @@ process main() {
     const r = await c.request('textDocument/references', doc(d, n, { context: { includeDeclaration: declaration } }));
     return r.map((x) => `${path.basename(pathOf(x.uri))} ${x.range.start.line}:${x.range.start.character}`);
   };
-  same('references/global', await refs(7, s, true), ['main.ast 4:11', 'main.ast 14:4', 'main.ast 15:15']);
-  same('references/without_declaration', await refs(7, s, false), ['main.ast 14:4', 'main.ast 15:15']);
-  same('references/field_not_local', await refs(8, s, true), ['main.ast 13:8', 'main.ast 14:13']);
-  const other = source('nav/other.ast', '#use "lib.ast"\nprocess main() { io.println(twice(2)); Int twice2 = 1; io.println(twice2); }\n');
-  source('nav/unrelated.ast', 'process twice(Int n) -> Int { return n; }\nprocess main() { io.println(twice(1)); }\n');
-  same('references/other_files', (await refs(4, s, true)).sort(), ['lib.ast 14:12', 'main.ast 12:13', 'other.ast 1:28']);
+  same('references/global', await refs(7, s, true), ['main.asmo 4:11', 'main.asmo 14:4', 'main.asmo 15:15']);
+  same('references/without_declaration', await refs(7, s, false), ['main.asmo 14:4', 'main.asmo 15:15']);
+  same('references/field_not_local', await refs(8, s, true), ['main.asmo 13:8', 'main.asmo 14:13']);
+  const other = source('nav/other.asmo', '#use "lib.asmo"\nprocess main() { io.println(twice(2)); Int twice2 = 1; io.println(twice2); }\n');
+  source('nav/unrelated.asmo', 'process twice(Int n) -> Int { return n; }\nprocess main() { io.println(twice(1)); }\n');
+  same('references/other_files', (await refs(4, s, true)).sort(), ['lib.asmo 14:12', 'main.asmo 12:13', 'other.asmo 1:28']);
   c.open(lib.file);
   const fromLib = await c.request('textDocument/references', { textDocument: { uri: lib.uri }, position: { line: 14, character: 13 }, context: { includeDeclaration: true } });
   same('references/from_the_declaration', fromLib.length, 3);
@@ -886,7 +886,7 @@ process main() {
   same('highlight', high.map((h) => span(h.range)), ['4:11-4:16', '14:4-14:9', '15:15-15:20']);
 
   const outline = await c.request('textDocument/documentSymbol', { textDocument: { uri: s.uri } });
-  same('outline/names', outline.map((o) => [o.name, o.kind]), [['std.math', 2], ['lib.ast', 2], ['Point', 23], ['total', 13], ['add', 12], ['main', 12]]);
+  same('outline/names', outline.map((o) => [o.name, o.kind]), [['std.math', 2], ['lib.asmo', 2], ['Point', 23], ['total', 13], ['add', 12], ['main', 12]]);
   same('outline/children', outline[2].children.map((o) => [o.name, o.detail, span(o.range)]), [['x', 'Int', '3:15-3:21'], ['y', 'Int', '3:22-3:28']]);
   same('outline/range', [span(outline[4].range), span(outline[4].selectionRange), outline[4].detail], ['6:0-8:1', '6:8-6:11', 'process add(Int left, Int right) -> Int']);
   const inside = (a, b) => a.start.line > b.start.line || (a.start.line === b.start.line && a.start.character >= b.start.character);
@@ -904,7 +904,7 @@ process main() {
 
   // signature help
   const help = async (body) => {
-    const m = source('nav/sig.ast', `#use std.math\nprocess three(Int a, Ptr[Int] b, Float[2] c) -> Bool { return true; }\nprocess none() { }\nprocess main() {\n    ${body}\n}\n`);
+    const m = source('nav/sig.asmo', `#use std.math\nprocess three(Int a, Ptr[Int] b, Float[2] c) -> Bool { return true; }\nprocess none() { }\nprocess main() {\n    ${body}\n}\n`);
     c.open(m.file, m.text, sig++);
     const r = await c.request('textDocument/signatureHelp', { textDocument: { uri: m.uri }, position: m.at[1] });
     return r && [r.signatures[0].label, r.signatures[0].parameters.map((p) => r.signatures[0].label.slice(p.label[0], p.label[1])), r.activeParameter];
@@ -925,8 +925,8 @@ process main() {
 
 // ------------------------------------------------------------------ rename ---
 tests.rename = async () => session([W], async (c) => {
-  const lib = source('ren/lib.ast', 'pub struct Pair { Int a; Int b; }\npub process twice(Int n) -> Int { return 2 * n; }\npub Int shared;\n');
-  const s = source('ren/main.ast', `#use "lib.ast"
+  const lib = source('ren/lib.asmo', 'pub struct Pair { Int a; Int b; }\npub process twice(Int n) -> Int { return 2 * n; }\npub Int shared;\n');
+  const s = source('ren/main.asmo', `#use "lib.asmo"
 #use std.math
 Int total = 0;
 process add(Int left, Int right) -> Int { return left + right; }
@@ -940,7 +940,7 @@ process main() {
     lib.shared$9 = pair.b;
 }
 `);
-  const other = source('ren/other.ast', '#use "lib.ast"\nprocess main() {\n    // twice is a comment, "twice" too\n    io.println("twice");\n    Pair p; p.a = lib.twice(2);\n}\n');
+  const other = source('ren/other.asmo', '#use "lib.asmo"\nprocess main() {\n    // twice is a comment, "twice" too\n    io.println("twice");\n    Pair p; p.a = lib.twice(2);\n}\n');
   c.open(s.file);
   c.open(other.file);
   const files = { [s.uri]: s.text, [lib.uri]: lib.text, [other.uri]: other.text };
@@ -952,18 +952,18 @@ process main() {
     return out;
   };
   let r = done(await rename(5, 'result'));
-  same('rename/local', [Object.keys(r), r['main.ast'].includes('Int result = math.abs(-3);\n    total = result;')], [['main.ast'], true]);
+  same('rename/local', [Object.keys(r), r['main.asmo'].includes('Int result = math.abs(-3);\n    total = result;')], [['main.asmo'], true]);
   r = done(await rename(3, 'double_it'));
-  same('rename/across_files', [Object.keys(r).sort(), r['lib.ast'].split('\n')[1], r['other.ast'].split('\n').slice(2, 5)],
-    [['lib.ast', 'main.ast', 'other.ast'], 'pub process double_it(Int n) -> Int { return 2 * n; }', ['    // twice is a comment, "twice" too', '    io.println("twice");', '    Pair p; p.a = lib.double_it(2);']]);
+  same('rename/across_files', [Object.keys(r).sort(), r['lib.asmo'].split('\n')[1], r['other.asmo'].split('\n').slice(2, 5)],
+    [['lib.asmo', 'main.asmo', 'other.asmo'], 'pub process double_it(Int n) -> Int { return 2 * n; }', ['    // twice is a comment, "twice" too', '    io.println("twice");', '    Pair p; p.a = lib.double_it(2);']]);
   r = done(await rename(2, 'first'));
-  same('rename/field', [r['lib.ast'].split('\n')[0], r['other.ast'].includes('p.first = lib'), r['main.ast'].includes('pair.first = twice')], ['pub struct Pair { Int first; Int b; }', true, true]);
+  same('rename/field', [r['lib.asmo'].split('\n')[0], r['other.asmo'].includes('p.first = lib'), r['main.asmo'].includes('pair.first = twice')], ['pub struct Pair { Int first; Int b; }', true, true]);
   r = done(await rename(9, 'common'));
-  same('rename/global', [r['lib.ast'].includes('pub Int common;'), r['main.ast'].includes('lib.common = pair.b')], [true, true]);
+  same('rename/global', [r['lib.asmo'].includes('pub Int common;'), r['main.asmo'].includes('lib.common = pair.b')], [true, true]);
   // the result compiles
   fs.mkdirSync(path.join(W, 'ren2'), { recursive: true });
-  for (const [f, t] of Object.entries(Object.assign({ 'main.ast': s.text }, done(await rename(3, 'x2'))))) { fs.writeFileSync(path.join(W, 'ren2', f), t); }
-  same('rename/compiles', spawnSync(ASTRA, ['check', 'build\\lsp_tmp\\ren2\\main.ast'], { cwd: ROOT }).status, 0);
+  for (const [f, t] of Object.entries(Object.assign({ 'main.asmo': s.text }, done(await rename(3, 'x2'))))) { fs.writeFileSync(path.join(W, 'ren2', f), t); }
+  same('rename/compiles', spawnSync(ASMORA, ['check', 'build\\lsp_tmp\\ren2\\main.asmo'], { cwd: ROOT }).status, 0);
 
   const no = async (label, n, name, part) => { const x = await rename(n, name); ok(`rename/${label}`, x.error && x.error.code === -32803 && x.error.message.includes(part), x); };
   await no('duplicate_local', 5, 'pair', 'duplicate declaration');
@@ -988,8 +988,8 @@ process main() {
   ok('rename/module', module.error && module.error.message.includes('name of its file'), module);
   same('rename/same_name', (await rename(5, 'value')).result, { changes: {} });
   // a file that is not open and does not even have the old name
-  source('ren/third.ast', '#use "lib.ast"\n#use "fourth.ast"\nprocess main() { quad(1); }\n');
-  source('ren/fourth.ast', 'pub process quad(Int n) -> Int { return n; }\n');
+  source('ren/third.asmo', '#use "lib.asmo"\n#use "fourth.asmo"\nprocess main() { quad(1); }\n');
+  source('ren/fourth.asmo', 'pub process quad(Int n) -> Int { return n; }\n');
   await no('makes_another_file_ambiguous', 3, 'quad', 'ambiguous');
   // nothing is left of the attempts
   same('rename/leaves_nothing', (await c.request('textDocument/hover', doc(s, 3))).contents.value.includes('process twice('), true);
@@ -999,17 +999,17 @@ process main() {
 }, { init: { capabilities: { workspace: { workspaceEdit: { documentChanges: true } }, textDocument: { hover: { contentFormat: ['markdown'] } } } } });
 
 tests.plain_client = async () => session([W], async (c) => {
-  const s = source('plain/a.ast', '// Doc.\nprocess f$1() { }\nprocess main() { f(); }\n');
+  const s = source('plain/a.asmo', '// Doc.\nprocess f$1() { }\nprocess main() { f(); }\n');
   c.open(s.file);
   const h = await c.request('textDocument/hover', doc(s, 1));
-  same('plain_client/hover', h.contents, { kind: 'plaintext', value: 'process f()\n\nDoc.\n\nprivate function in a.ast' });
+  same('plain_client/hover', h.contents, { kind: 'plaintext', value: 'process f()\n\nDoc.\n\nprivate function in a.asmo' });
   const r = await c.request('textDocument/rename', doc(s, 1, { newName: 'g' }));
   same('plain_client/changes', [Object.keys(r.changes), r.changes[s.uri].length], [[s.uri], 2]);
 }, { init: { capabilities: {} } });
 
 // --------------------------------------------------------- semantic tokens ---
 tests.semantic = async () => session([W], async (c) => {
-  const s = source('sem/a.ast', '#use std.math\nstruct P { Int x; }\nconst Int K = 1;\nprocess f(P p) -> Int {\n    Int v = p.x + K;\n    return math.abs(v);\n}\nprocess main() { P q; io.println(f(q)); }\n');
+  const s = source('sem/a.asmo', '#use std.math\nstruct P { Int x; }\nconst Int K = 1;\nprocess f(P p) -> Int {\n    Int v = p.x + K;\n    return math.abs(v);\n}\nprocess main() { P q; io.println(f(q)); }\n');
   c.open(s.file);
   const r = await c.request('textDocument/semanticTokens/full', { textDocument: { uri: s.uri } });
   const types = ['namespace', 'type', 'struct', 'parameter', 'variable', 'property', 'function'];
@@ -1032,9 +1032,9 @@ tests.format = async () => {
   const F = path.join(W, 'fmt');
   fs.mkdirSync(F, { recursive: true });
   await session([W], async (c) => {
-    for (const n of fs.readdirSync(dir).filter((x) => x.endsWith('.ast')).sort()) {
+    for (const n of fs.readdirSync(dir).filter((x) => x.endsWith('.asmo')).sort()) {
       const text = fs.readFileSync(path.join(dir, n), 'utf8').replace(/\r\n/g, '\n');
-      const want = fs.readFileSync(path.join(dir, n.replace('.ast', '.expected')), 'utf8').replace(/\r\n/g, '\n');
+      const want = fs.readFileSync(path.join(dir, n.replace('.asmo', '.expected')), 'utf8').replace(/\r\n/g, '\n');
       const f = path.join(F, n);
       c.open(f, text);
       const edits = await c.request('textDocument/formatting', { textDocument: { uri: uriOf(f) }, options: { tabSize: 4, insertSpaces: true } });
@@ -1044,66 +1044,66 @@ tests.format = async () => {
       c.change(f, 2, want);
       same(`format/${n}/again`, await c.request('textDocument/formatting', { textDocument: { uri: uriOf(f) }, options: {} }), []);
     }
-    const s = source('fmt/range.ast', 'process a( ){}\nprocess b( ){}\nprocess c( ){}\nprocess main(){}\n');
+    const s = source('fmt/range.asmo', 'process a( ){}\nprocess b( ){}\nprocess c( ){}\nprocess main(){}\n');
     c.open(s.file);
     let e = await c.request('textDocument/rangeFormatting', { textDocument: { uri: s.uri }, range: { start: { line: 1, character: 0 }, end: { line: 1, character: 14 } }, options: {} });
     same('format/range', apply(s.text, e), 'process a( ){}\nprocess b() { }\nprocess c( ){}\nprocess main(){}\n');
     e = await c.request('textDocument/formatting', { textDocument: { uri: s.uri }, options: { tabSize: 2, insertSpaces: false } });
     ok('format/document', apply(s.text, e).startsWith('process a() { }\n'), e);
-    const t = source('fmt/tabs.ast', 'process main() {\nif (true) {\nio.println(1);\n}\n}\n');
+    const t = source('fmt/tabs.asmo', 'process main() {\nif (true) {\nio.println(1);\n}\n}\n');
     c.open(t.file);
     e = await c.request('textDocument/formatting', { textDocument: { uri: t.uri }, options: { tabSize: 2, insertSpaces: true } });
     same('format/two_spaces', apply(t.text, e), 'process main() {\n  if (true) {\n    io.println(1);\n  }\n}\n');
     e = await c.request('textDocument/formatting', { textDocument: { uri: t.uri }, options: { tabSize: 4, insertSpaces: false } });
     same('format/tabs', apply(t.text, e), 'process main() {\n\tif (true) {\n\t\tio.println(1);\n\t}\n}\n');
-    const b = source('fmt/broken.ast', 'process main( ) { io.println("x) }\n');
+    const b = source('fmt/broken.asmo', 'process main( ) { io.println("x) }\n');
     c.open(b.file);
     same('format/not_lexable', await c.request('textDocument/formatting', { textDocument: { uri: b.uri }, options: {} }), null);
-    const br = source('fmt/braces.ast', 'process main( ) { {\n');
+    const br = source('fmt/braces.asmo', 'process main( ) { {\n');
     c.open(br.file);
     same('format/unbalanced', await c.request('textDocument/formatting', { textDocument: { uri: br.uri }, options: {} }), null);
     // CRLF stays CRLF
     const w = 'process main( ) {\r\nInt _a=1;\r\n\r\n\r\n\r\nInt _b=2;}\r\n';
-    c.open(path.join(F, 'crlf.ast'), w);
-    e = await c.request('textDocument/formatting', { textDocument: { uri: uriOf(path.join(F, 'crlf.ast')) }, options: {} });
+    c.open(path.join(F, 'crlf.asmo'), w);
+    e = await c.request('textDocument/formatting', { textDocument: { uri: uriOf(path.join(F, 'crlf.asmo')) }, options: {} });
     same('format/crlf', apply(w, e), 'process main() {\r\n    Int _a = 1;\r\n\r\n    Int _b = 2; }\r\n');
     // it does not disturb what is known of another file
     same('format/leaves_the_program', (await c.request('textDocument/documentSymbol', { textDocument: { uri: s.uri } })).length, 4);
   });
 
   // the command
-  const run = (args, cwd = F) => { const r = spawnSync(ASTRA, ['fmt', ...args], { cwd, encoding: 'utf8' }); return [r.status, (r.stdout + r.stderr).replace(/\r/g, '')]; };
+  const run = (args, cwd = F) => { const r = spawnSync(ASMORA, ['fmt', ...args], { cwd, encoding: 'utf8' }); return [r.status, (r.stdout + r.stderr).replace(/\r/g, '')]; };
   const P = path.join(W, 'fmtproj');
-  source('fmtproj/astra.toml', '[package]\nname = "p"\n[format]\nindent = 2\nmax_blank_lines = 0\n');
-  const m = source('fmtproj/src/main.ast', 'process main(){\n\n\nio.println(1);\n\n\nio.println(2);\n}\n');
-  source('fmtproj/packages/x/src/lib.ast', 'process   keep( ){}\n');
-  source('fmtproj/tests/t.ast', 'process main(){}\n');
+  source('fmtproj/asmora.toml', '[package]\nname = "p"\n[format]\nindent = 2\nmax_blank_lines = 0\n');
+  const m = source('fmtproj/src/main.asmo', 'process main(){\n\n\nio.println(1);\n\n\nio.println(2);\n}\n');
+  source('fmtproj/packages/x/src/lib.asmo', 'process   keep( ){}\n');
+  source('fmtproj/tests/t.asmo', 'process main(){}\n');
   let r = run(['--check'], P);
-  ok('format/check', r[0] === 1 && r[1].includes('main.ast') && r[1].includes('t.ast') && !r[1].includes('lib.ast'), r);
+  ok('format/check', r[0] === 1 && r[1].includes('main.asmo') && r[1].includes('t.asmo') && !r[1].includes('lib.asmo'), r);
   same('format/check_changes_nothing', fs.readFileSync(m.file, 'utf8'), m.text);
   r = run([], path.join(P, 'src'));
   same('format/project_settings', [r[0], fs.readFileSync(m.file, 'utf8')], [0, 'process main() {\n  io.println(1);\n  io.println(2);\n}\n']);
   same('format/project_again', run([], P), [0, 'nothing to change\n']);
   same('format/check_good', run(['--check'], P), [0, 'all files are formatted\n']);
-  same('format/packages_untouched', fs.readFileSync(path.join(P, 'packages/x/src/lib.ast'), 'utf8'), 'process   keep( ){}\n');
-  r = run(['broken.ast', 'range.ast']);
-  ok('format/broken_file', r[0] === 1 && r[1].includes('broken.ast') && fs.readFileSync(path.join(F, 'broken.ast'), 'utf8').includes('main( )')
-    && fs.readFileSync(path.join(F, 'range.ast'), 'utf8').startsWith('process a() { }'), r);
-  same('format/usage', [run(['--fast'])[0], run(['none.ast'])[0]], [2, 1]);
-  fs.writeFileSync(path.join(P, 'astra.toml'), '[package]\nname = "p"\n[format]\nindent = 99\n');
-  r = spawnSync(ASTRA, ['check'], { cwd: P, encoding: 'utf8' });
+  same('format/packages_untouched', fs.readFileSync(path.join(P, 'packages/x/src/lib.asmo'), 'utf8'), 'process   keep( ){}\n');
+  r = run(['broken.asmo', 'range.asmo']);
+  ok('format/broken_file', r[0] === 1 && r[1].includes('broken.asmo') && fs.readFileSync(path.join(F, 'broken.asmo'), 'utf8').includes('main( )')
+    && fs.readFileSync(path.join(F, 'range.asmo'), 'utf8').startsWith('process a() { }'), r);
+  same('format/usage', [run(['--fast'])[0], run(['none.asmo'])[0]], [2, 1]);
+  fs.writeFileSync(path.join(P, 'asmora.toml'), '[package]\nname = "p"\n[format]\nindent = 99\n');
+  r = spawnSync(ASMORA, ['check'], { cwd: P, encoding: 'utf8' });
   ok('format/bad_setting', r.status !== 0 && (r.stdout + r.stderr).includes("'format.indent' is a whole number from 1 to 16"), r.stdout + r.stderr);
 
   // every source of this repository: only white space changes, and only once
   const all = [];
-  const walk = (d) => { for (const n of fs.readdirSync(d)) { const f = path.join(d, n); if (fs.statSync(f).isDirectory()) { walk(f); } else if (n.endsWith('.ast')) { all.push(f); } } };
+  const walk = (d) => { for (const n of fs.readdirSync(d)) { const f = path.join(d, n); if (fs.statSync(f).isDirectory()) { walk(f); } else if (n.endsWith('.asmo')) { all.push(f); } } };
   for (const d of ['selfhost', 'lsp', 'std', 'tests/run', 'tests/runtime', 'tests/warnings', 'tests/diagnostics', 'tests/lifetime', 'tests/modules', 'tests/std']) { walk(path.join(ROOT, d)); }
   await session([], async (c) => {
     let changed = 0;
     const wrong = [];
     for (const f of all) {
       const text = fs.readFileSync(f, 'utf8');
-      const g = path.join(F, 'any.ast');
+      const g = path.join(F, 'any.asmo');
       c.open(g, text);
       const e = await c.request('textDocument/formatting', { textDocument: { uri: uriOf(g) }, options: {} });
       if (e === null) { continue; }
@@ -1153,15 +1153,15 @@ function applyAny(text, edits) {
 // ---------------------------------------------------- projects and packages ---
 tests.projects = async () => {
   const env = Object.assign({}, process.env, {
-    ASTRA_HOME: path.join(W, 'home'), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_COUNT: '1',
+    ASMORA_HOME: path.join(W, 'home'), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_COUNT: '1',
     GIT_CONFIG_KEY_0: `url.file:///${path.join(W, 'hub').replace(/\\/g, '/')}/.insteadOf`, GIT_CONFIG_VALUE_0: 'https://github.com/',
   });
   const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@invalid', '-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', ...a], { cwd, env, stdio: 'pipe' });
-  const astra = (cwd, ...a) => { const r = spawnSync(ASTRA, a, { cwd, env, encoding: 'utf8' }); return [r.status, r.stdout + r.stderr]; };
+  const asmora = (cwd, ...a) => { const r = spawnSync(ASMORA, a, { cwd, env, encoding: 'utf8' }); return [r.status, r.stdout + r.stderr]; };
   // a repository that stands in for GitHub
-  source('make/json/astra.toml', '[package]\nname = "json"\nversion = "1.0.0"\n');
-  const json = source('make/json/src/lib.ast', '// JSON.\n\n// The answer.\npub process value() -> Int { return inner(); }\nprocess inner() -> Int { return 42; }\n');
-  source('make/json/src/parser.ast', 'pub process parse() -> Int { return 1; }\n');
+  source('make/json/asmora.toml', '[package]\nname = "json"\nversion = "1.0.0"\n');
+  const json = source('make/json/src/lib.asmo', '// JSON.\n\n// The answer.\npub process value() -> Int { return inner(); }\nprocess inner() -> Int { return 42; }\n');
+  source('make/json/src/parser.asmo', 'pub process parse() -> Int { return 1; }\n');
   void json;
   git(path.join(W, 'make/json'), 'init', '-q');
   git(path.join(W, 'make/json'), 'add', '-A');
@@ -1169,35 +1169,35 @@ tests.projects = async () => {
   git(path.join(W, 'make/json'), 'tag', 'v1.0.0');
   fs.mkdirSync(path.join(W, 'hub/acme'), { recursive: true });
   git(W, 'clone', '-q', '--bare', path.join(W, 'make/json'), path.join(W, 'hub/acme/json.git'));
-  source('tools/astra.toml', '[package]\nname = "my-tools"\nversion = "0.2.0"\n');
-  source('tools/src/lib.ast', 'pub process tool() -> Int { return 7; }\n');
-  source('app/astra.toml', '[package]\nname = "app"\n\n[dependencies]\njson = { git = "acme/json", version = "1.0.0" }\nmy-tools = { path = "../tools" }\n');
-  const main = source('app/src/main.ast', '#use json\n#use my_tools\n#use "util.ast"\n#use json.parser\nprocess main() { io.println(json.val$1ue() + my_tools.to$2ol() + he$3lp() + parser.parse()); }\n');
-  const util = source('app/src/util.ast', 'pub process help() -> Int { return 1; }\nprocess unused_here() { Int x = 1; }\n');
-  const testfile = source('app/tests/first.ast', '#use "../src/util.ast"\nprocess main() { io.println(help()); }\n');
+  source('tools/asmora.toml', '[package]\nname = "my-tools"\nversion = "0.2.0"\n');
+  source('tools/src/lib.asmo', 'pub process tool() -> Int { return 7; }\n');
+  source('app/asmora.toml', '[package]\nname = "app"\n\n[dependencies]\njson = { git = "acme/json", version = "1.0.0" }\nmy-tools = { path = "../tools" }\n');
+  const main = source('app/src/main.asmo', '#use json\n#use my_tools\n#use "util.asmo"\n#use json.parser\nprocess main() { io.println(json.val$1ue() + my_tools.to$2ol() + he$3lp() + parser.parse()); }\n');
+  const util = source('app/src/util.asmo', 'pub process help() -> Int { return 1; }\nprocess unused_here() { Int x = 1; }\n');
+  const testfile = source('app/tests/first.asmo', '#use "../src/util.asmo"\nprocess main() { io.println(help()); }\n');
   const P = path.join(W, 'app');
-  const state = () => ['astra.toml', 'astra.lock'].map((f) => { try { return fs.readFileSync(path.join(P, f), 'utf8'); } catch (e) { return null; } });
+  const state = () => ['asmora.toml', 'asmora.lock'].map((f) => { try { return fs.readFileSync(path.join(P, f), 'utf8'); } catch (e) { return null; } });
 
   const before = state();
   await session([P], async (c) => {
     c.open(main.file);
     let d = await c.diagnosed(main.file);
-    ok('project/not_installed', codes(d).includes('E0127') && d.diagnostics[0].message.includes('see its astra.toml'), d);
+    ok('project/not_installed', codes(d).includes('E0127') && d.diagnostics[0].message.includes('see its asmora.toml'), d);
     await c.settle();
-    const toml = c.diagnostics.get(uriOf(path.join(P, 'astra.toml')));
-    ok('project/not_installed_reason', toml && toml.diagnostics[0].message.includes('run: astra install') && toml.diagnostics[0].range.start.line === 3, toml);
+    const toml = c.diagnostics.get(uriOf(path.join(P, 'asmora.toml')));
+    ok('project/not_installed_reason', toml && toml.diagnostics[0].message.includes('run: asmora install') && toml.diagnostics[0].range.start.line === 3, toml);
     // the rest of the file is still understood
     ok('project/works_without_packages', (await c.request('textDocument/hover', doc(main, 3))).contents.value.includes('process help()'));
     same('project/server_changes_nothing', [state(), fs.existsSync(path.join(P, 'packages'))], [before, false]);
-    const [rc, text] = astra(P, 'install');
+    const [rc, text] = asmora(P, 'install');
     ok('project/install', rc === 0, text);
-    c.notify('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOf(path.join(P, 'astra.lock')), type: 1 }] });
+    c.notify('workspace/didChangeWatchedFiles', { changes: [{ uri: uriOf(path.join(P, 'asmora.lock')), type: 1 }] });
     d = await c.diagnosed(main.file);
     same('project/installed', d.diagnostics, []);
     await c.settle();
-    same('project/reason_gone', c.of(path.join(P, 'astra.toml')), []);
+    same('project/reason_gone', c.of(path.join(P, 'asmora.toml')), []);
   }, { client: { env } });
-  // without Git, a home or a network; the same diagnostics as `astra check`
+  // without Git, a home or a network; the same diagnostics as `asmora check`
   const lonely = Object.assign({}, env, { GIT_CONFIG_KEY_0: 'url.file:///Z:/none/.insteadOf', PATH: 'C:\\Windows\\System32' });
   const locked = state();
   await session([P], async (c) => {
@@ -1205,19 +1205,19 @@ tests.projects = async () => {
     let d = await c.diagnosed(main.file);
     same('project/offline', d.diagnostics, []);
     const h1 = (await c.request('textDocument/hover', doc(main, 1))).contents.value;
-    same('project/hover_package', h1, '```astra\npub process value() -> Int\n```\nThe answer.\n\n*public function in json, package json 1.0.0*');
+    same('project/hover_package', h1, '```asmora\npub process value() -> Int\n```\nThe answer.\n\n*public function in json, package json 1.0.0*');
     const h2 = (await c.request('textDocument/hover', doc(main, 2))).contents.value;
     ok('project/hover_path_dependency', h2.includes('package my-tools 0.2.0'), h2);
     let r = await c.request('textDocument/definition', doc(main, 1));
-    ok('project/definition_package', pathOf(r.uri).toLowerCase().endsWith('app\\packages\\json\\src\\lib.ast') && r.range.start.line === 3, r);
+    ok('project/definition_package', pathOf(r.uri).toLowerCase().endsWith('app\\packages\\json\\src\\lib.asmo') && r.range.start.line === 3, r);
     r = await c.request('textDocument/definition', doc(main, 2));
-    ok('project/definition_path_dependency', pathOf(r.uri).toLowerCase().endsWith('lsp_tmp\\tools\\src\\lib.ast'), r);
+    ok('project/definition_path_dependency', pathOf(r.uri).toLowerCase().endsWith('lsp_tmp\\tools\\src\\lib.asmo'), r);
     r = await c.ask('textDocument/rename', doc(main, 1, { newName: 'answer' }));
     ok('project/rename_package', r.error && r.error.message.includes('belongs to the package json'), r);
     r = await c.request('textDocument/references', doc(main, 3, { context: { includeDeclaration: true } }));
-    same('project/references', r.map((x) => path.basename(pathOf(x.uri))).sort(), ['first.ast', 'main.ast', 'util.ast']);
+    same('project/references', r.map((x) => path.basename(pathOf(x.uri))).sort(), ['first.asmo', 'main.asmo', 'util.asmo']);
     r = await c.request('textDocument/rename', doc(main, 3, { newName: 'assist' }));
-    same('project/rename', r.documentChanges.map((x) => path.basename(pathOf(x.textDocument.uri))).sort(), ['first.ast', 'main.ast', 'util.ast']);
+    same('project/rename', r.documentChanges.map((x) => path.basename(pathOf(x.textDocument.uri))).sort(), ['first.asmo', 'main.asmo', 'util.asmo']);
     // a module of the project alone: judged as part of the project, no missing main
     c.open(util.file);
     d = await c.diagnosed(util.file);
@@ -1226,7 +1226,7 @@ tests.projects = async () => {
     d = await c.diagnosed(testfile.file);
     same('project/test_file', d.diagnostics, []);
     const comp = async (text) => {
-      const m = source('app/src/typed.ast', text);
+      const m = source('app/src/typed.asmo', text);
       c.open(m.file, m.text, v++);
       return labels(await c.request('textDocument/completion', { textDocument: { uri: m.uri }, position: m.at[1] }));
     };
@@ -1234,16 +1234,16 @@ tests.projects = async () => {
     same('project/complete_packages', (await comp('#use $1\n')).sort(), ['json', 'my_tools', 'std']);
     same('project/complete_package_files', (await comp('#use json.$1\n')).sort(), ['lib', 'parser']);
     same('project/complete_package_members', await comp('#use json\nprocess f() { json.$1 }\n'), ['value']);
-    c.close(path.join(P, 'src/typed.ast'));
+    c.close(path.join(P, 'src/typed.asmo'));
     const ws = await c.request('workspace/symbol', { query: '' });
     const names = ws.map((x) => x.name);
     ok('project/workspace_symbols', ['main', 'help', 'unused_here', 'value', 'tool', 'parse'].every((n) => names.includes(n)) && !names.includes('inner'), names);
-    // an edit of astra.toml, not saved yet
-    c.open(path.join(P, 'astra.toml'), before[0] + '\n[nonsense]\n');
-    d = await c.diagnosed(path.join(P, 'astra.toml'));
+    // an edit of asmora.toml, not saved yet
+    c.open(path.join(P, 'asmora.toml'), before[0] + '\n[nonsense]\n');
+    d = await c.diagnosed(path.join(P, 'asmora.toml'));
     ok('project/toml_error', d.diagnostics.length === 1 && d.diagnostics[0].message === "unknown table 'nonsense'" && d.diagnostics[0].range.start.line === 7, d);
-    c.change(path.join(P, 'astra.toml'), 2, before[0]);
-    d = await c.diagnosed(path.join(P, 'astra.toml'));
+    c.change(path.join(P, 'asmora.toml'), 2, before[0]);
+    d = await c.diagnosed(path.join(P, 'asmora.toml'));
     same('project/toml_fixed', d.diagnostics, []);
     // the entry must have a main
     c.change(main.file, 2, main.text.replace('main()', 'start()'));
@@ -1253,9 +1253,9 @@ tests.projects = async () => {
   }, { client: { env: lonely } });
 
   // two projects and a loose file in one workspace
-  source('lib2/astra.toml', '[package]\nname = "lib2"\n');
-  const l2 = source('lib2/src/lib.ast', 'pub process only_in_two() -> Int { return missing; }\n');
-  const loose = source('loose/one.ast', 'process main() { }\n');
+  source('lib2/asmora.toml', '[package]\nname = "lib2"\n');
+  const l2 = source('lib2/src/lib.asmo', 'pub process only_in_two() -> Int { return missing; }\n');
+  const loose = source('loose/one.asmo', 'process main() { }\n');
   await session([P, path.join(W, 'lib2'), path.join(W, 'loose')], async (c) => {
     c.open(main.file); c.open(l2.file); c.open(loose.file);
     await c.settle();
@@ -1265,21 +1265,21 @@ tests.projects = async () => {
     c.notify('workspace/didChangeWorkspaceFolders', { event: { added: [], removed: [{ uri: uriOf(path.join(W, 'lib2')), name: 'lib2' }] } });
     same('project/folder_removed', (await c.request('workspace/symbol', { query: 'only_in_two' })).length, 1);   // still open
     // a name of one project that another one of the workspace uses as a package
-    const tools = source('tools/src/lib.ast', 'pub process to$1ol() -> Int { return 7; }\n');
-    source('unrelated/astra.toml', '[package]\nname = "unrelated"\n');
-    source('unrelated/src/main.ast', 'process tool() { }\nprocess main() { tool(); }\n');
+    const tools = source('tools/src/lib.asmo', 'pub process to$1ol() -> Int { return 7; }\n');
+    source('unrelated/asmora.toml', '[package]\nname = "unrelated"\n');
+    source('unrelated/src/main.asmo', 'process tool() { }\nprocess main() { tool(); }\n');
     c.notify('workspace/didChangeWorkspaceFolders', { event: { added: [{ uri: uriOf(path.join(W, 'tools')), name: 'tools' }, { uri: uriOf(path.join(W, 'unrelated')), name: 'unrelated' }], removed: [] } });
     c.open(tools.file);
     const files = (list) => list.map((x) => path.relative(W, pathOf(x)).toLowerCase().replace(/\\/g, '/')).sort();
     let r = await c.request('textDocument/references', doc(tools, 1, { context: { includeDeclaration: true } }));
-    same('project/references_in_a_project_that_uses_it', files(r.map((x) => x.uri)), ['app/src/main.ast', 'tools/src/lib.ast']);
+    same('project/references_in_a_project_that_uses_it', files(r.map((x) => x.uri)), ['app/src/main.asmo', 'tools/src/lib.asmo']);
     r = await c.request('textDocument/references', doc(main, 2, { context: { includeDeclaration: true } }));
-    same('project/references_from_the_user', files(r.map((x) => x.uri)), ['app/src/main.ast', 'tools/src/lib.ast']);
+    same('project/references_from_the_user', files(r.map((x) => x.uri)), ['app/src/main.asmo', 'tools/src/lib.asmo']);
     r = await c.request('textDocument/rename', doc(tools, 1, { newName: 'gadget' }));
-    same('project/rename_in_a_project_that_uses_it', files(r.documentChanges.map((x) => x.textDocument.uri)), ['app/src/main.ast', 'tools/src/lib.ast']);
+    same('project/rename_in_a_project_that_uses_it', files(r.documentChanges.map((x) => x.textDocument.uri)), ['app/src/main.asmo', 'tools/src/lib.asmo']);
     c.change(main.file, 2, main.text.replace('help()', 'missing()'));
     r = await c.ask('textDocument/rename', doc(tools, 1, { newName: 'gadget' }));
-    ok('project/rename_not_with_errors_there', r.error && r.error.message.toLowerCase().includes('app\\src\\main.ast'), r);
+    ok('project/rename_not_with_errors_there', r.error && r.error.message.toLowerCase().includes('app\\src\\main.asmo'), r);
     c.change(main.file, 3, main.text);
     same('project/still_good', (await c.request('textDocument/hover', doc(main, 1))).contents.value.includes('package json 1.0.0'), true);
     c.close(l2.file);
@@ -1290,7 +1290,7 @@ tests.projects = async () => {
 // --------------------------------------------------------- unfinished code ---
 tests.recovery = async () => session([W], async (c) => {
   // names stay known although the text is wrong somewhere
-  const s = source('rec/a.ast', `struct P { Int x; }
+  const s = source('rec/a.asmo', `struct P { Int x; }
 process good(Int n) -> Int { return n; }
 process broken(Int a, { io.println(a);
 process after() { P p; p.x$1 = go$2od(1); }
@@ -1304,8 +1304,8 @@ process main() { after(); Int = ; good(
   r = await c.request('textDocument/documentSymbol', { textDocument: { uri: s.uri } });
   same('recovery/outline', r.map((x) => x.name), ['P', 'good', 'broken', 'after', 'main']);
   // while it is typed, letter by letter, everything is asked for
-  const text = fs.readFileSync(path.join(ROOT, 'tests/run/' + fs.readdirSync(path.join(ROOT, 'tests/run')).filter((n) => /struct.*\.ast$/.test(n))[0]), 'utf8').replace(/\r\n/g, '\n');
-  const f = path.join(W, 'rec', 'typed.ast');
+  const text = fs.readFileSync(path.join(ROOT, 'tests/run/' + fs.readdirSync(path.join(ROOT, 'tests/run')).filter((n) => /struct.*\.asmo$/.test(n))[0]), 'utf8').replace(/\r\n/g, '\n');
+  const f = path.join(W, 'rec', 'typed.asmo');
   c.open(f, '');
   let v = 2;
   let line = 0;
@@ -1331,7 +1331,7 @@ tests.fuzz = async () => {
   for (const d of ['tests/run', 'tests/modules/run', 'tests/std', 'tests/diagnostics', 'tests/lifetime/pos', 'std/string', 'std/collections']) {
     for (const n of fs.readdirSync(path.join(ROOT, d))) {
       const f = path.join(ROOT, d, n);
-      if (n.endsWith('.ast') && fs.statSync(f).size < 30000) { pool.push(f); }
+      if (n.endsWith('.asmo') && fs.statSync(f).size < 30000) { pool.push(f); }
     }
   }
   await session([], async (c) => {
@@ -1351,7 +1351,7 @@ tests.fuzz = async () => {
         else { parts.length = at + 1; }
       }
       const bad = parts.join('');
-      const g = path.join(path.dirname(f), 'fuzz_not_there.ast');
+      const g = path.join(path.dirname(f), 'fuzz_not_there.asmo');
       c.open(g, bad);
       const lines = bad.split('\n');
       for (let q = 0; q < 6; q++) {
@@ -1359,7 +1359,7 @@ tests.fuzz = async () => {
         const method = what[rnd(what.length)];
         const character = rnd(lines[line].length + 1);
         const a = await c.ask('textDocument/' + method, { textDocument: { uri: uriOf(g) }, position: { line, character }, context: { includeDeclaration: true }, newName: 'zz_new', options: {} });
-        if (a.error && a.error.code !== -32803) { failed.push([f, i, method, line, character, a.error]); fs.writeFileSync(path.join(W, `fuzz_failed_${failed.length}.ast`), bad); }
+        if (a.error && a.error.code !== -32803) { failed.push([f, i, method, line, character, a.error]); fs.writeFileSync(path.join(W, `fuzz_failed_${failed.length}.asmo`), bad); }
       }
       if (i % 4 === 0) { await c.settle(); }
       c.close(g);
@@ -1385,8 +1385,8 @@ tests.replay = async () => {
 
 // Many edits: memory does not grow with them, and the last text counts.
 tests.long_session = async () => session([W], async (c) => {
-  const text = fs.readFileSync(path.join(ROOT, 'selfhost', '45_escape.ast'), 'utf8').replace(/\r\n/g, '\n');
-  const f = path.join(W, 'long.ast');
+  const text = fs.readFileSync(path.join(ROOT, 'selfhost', '45_escape.asmo'), 'utf8').replace(/\r\n/g, '\n');
+  const f = path.join(W, 'long.asmo');
   const rss = () => Number(/(\d+)/.exec(execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${c.child.pid}).PrivateMemorySize64`]).toString())[1]);
   c.open(f, text);
   let v = 2;

@@ -4,6 +4,6 @@
 *.expected_err -text
 *.expected_warn -text
 *.exit -text
-*.ast -text
+*.asmo -text
 *.asm text
 *.inc text

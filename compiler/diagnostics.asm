@@ -4,9 +4,9 @@
 ;  Output shape (Rust-inspired):
 ;
 ;    error[E0101]: type mismatch
-;      --> main.ast:3:13
+;      --> main.asmo:3:13
 ;       |
-;     3 | Int age = "Astra";
+;     3 | Int age = "Asmora";
 ;       |             ^^^^^ expected Int, found String
 ;
 ;  Callers may preload dg_tail_ptr/len with a short detail string.
@@ -14,7 +14,7 @@
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 
 extern ExitProcess
 extern mod_show
@@ -74,8 +74,8 @@ msg_compile2:   db "' due to ", 0
 msg_prev1:      db " previous error", 0
 msg_prev_many:  db "s", 0
 msg_ok:         db "compiled successfully", 10, 0
-msg_ice:        db "astra: internal compiler error: unknown diagnostic code ", 0
-msg_ice_node:   db "astra: internal compiler error: unhandled node kind ", 0
+msg_ice:        db "asmora: internal compiler error: unknown diagnostic code ", 0
+msg_ice_node:   db "asmora: internal compiler error: unhandled node kind ", 0
 msg_too_deep:  db "error[E0203]: compiler limit exceeded: expression or call nesting is too deep", 0
 t_limit_temps: db "expression needs more than 444 temporary values at once (limit: about 444 pending operands, e.g. deeply nested calls, indexes and parenthesised operands)", 0
 T_LIMIT_TEMPS_LEN equ $ - t_limit_temps - 1

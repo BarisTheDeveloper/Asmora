@@ -18,10 +18,10 @@
 Reproduction of the historical failure, live on this tree (§8.2):
 
 ```
-$ astra.exe check Foo.ast          # Foo x;  -- an ordinary Stage-3 error
-astra: internal compiler error: unknown diagnostic code 111
+$ asmora.exe check Foo.asmo          # Foo x;  -- an ordinary Stage-3 error
+asmora: internal compiler error: unknown diagnostic code 111
 exit 3
-$ astra.exe explain E0111
+$ asmora.exe explain E0111
 E0111: no such diagnostic code
 exit 2
 ```
@@ -32,12 +32,12 @@ exit 2
 
 ```bash
 # 1. every define, with the display code its value implies
-grep -E '^\s*%define\s+[EW]_[A-Z0-9_]+\s+[0-9]+' compiler/astra.inc
+grep -E '^\s*%define\s+[EW]_[A-Z0-9_]+\s+[0-9]+' compiler/asmora.inc
 # 2. codetab
 sed -n '/^codetab:/,/^%define CODE_COUNT/p' compiler/diagnostics.asm
 # 3. code strings / titles
 grep -n '^cs_\|^ct_' compiler/diagnostics.asm
-# 4. the list `astra explain` walks
+# 4. the list `asmora explain` walks
 grep -n '^codes:' compiler/main.asm
 ```
 
@@ -49,7 +49,7 @@ value <  900  ->  "E" + %04d(value)           (1 -> E0001, 101 -> E0101, 300 -> 
 ```
 
 That rule is also the second invariant worth checking: `cs_*` must equal the string the
-number computes to, or the compiler prints one code and `astra explain` documents another.
+number computes to, or the compiler prints one code and `asmora explain` documents another.
 
 ---
 
@@ -60,7 +60,7 @@ Every one of the 25 rows is present in all four sites plus its `cs_`/`ct_` strin
 number of call sites in `lexer/parser/sema/codegen.asm` (a registration check does not need it;
 it is here because "defined, registered, and emitted by nobody" is the other way a table lies).
 
-| Code | `%define` | value | astra.inc: | codetab sev | title (`ct_`) | emitters |
+| Code | `%define` | value | asmora.inc: | codetab sev | title (`ct_`) | emitters |
 |---|---|---|---|---|---|---|
 | E0001 | `E_CHAR` | 1 | 207 | 1 | unexpected character | 1 |
 | E0002 | `E_STR` | 2 | 208 | 1 | unterminated literal | 2 |
@@ -124,7 +124,7 @@ then returns 0. Measured on this tree:
 * `CODE_COUNT` too **low** (24 instead of 25): the last entry, `E_UNUSED`, is invisible, and a
   plain unused-variable warning kills the compile —
   `error[E0111]: unknown type name …` followed by
-  `astra: internal compiler error: unknown diagnostic code 901`, exit 3.
+  `asmora: internal compiler error: unknown diagnostic code 901`, exit 3.
 * `CODE_COUNT` too **high** (26): `diag_lookup` reads a 26th record out of the `cs_char` string
   bytes that follow the table (`dd` = `"E000"` = `0x30303045`, `dq` = garbage pointers). Those
   pointers are only dereferenced on a hit, so today this is a silent out-of-bounds read rather
@@ -156,11 +156,11 @@ is unreachable dead data and `dg_ice` is never called for it. Two competing titl
 would resolve silently to whichever line came first. Duplicates must be caught statically or
 not at all — hence C3.
 
-**F6 — `astra explain` iterates a hardcoded dword list, so it is blind in one direction and
+**F6 — `asmora explain` iterates a hardcoded dword list, so it is blind in one direction and
 silently forgiving in the other.** `cmd_explain` (`main.asm:923`) walks `codes` until a `0`
 dword, calls `diag_lookup` for each number, and on a miss takes the `.next` branch:
 
-* code in `codetab`, number missing from `codes` → `astra explain E0111` prints
+* code in `codetab`, number missing from `codes` → `asmora explain E0111` prints
   `E0111: no such diagnostic code`, exit 2, for a code the compiler demonstrably emits;
 * number in `codes`, no codetab entry → `diag_lookup` returns 0, `.next` is taken, no error, the
   number is invisible. Silent, not fatal.
@@ -187,10 +187,10 @@ number.
 
 | | Option | Fails | Pros | Cons |
 |---|---|---|---|---|
-| A | NASM `%if` / `%error` inside `diagnostics.asm` | at assembly | no new tooling; impossible to bypass | `%if` runs in the preprocessor, where labels and `%rep` counters are unavailable: counting entries needs an `%assign` bump on **every** codetab line (25 new lines of the duplicate bookkeeping this review is trying to delete, and still no way to see `astra.inc`'s defines or `main.asm`'s list, which live in other translation units). A per-code `%if E_x != <number>` assert checks value drift only. |
+| A | NASM `%if` / `%error` inside `diagnostics.asm` | at assembly | no new tooling; impossible to bypass | `%if` runs in the preprocessor, where labels and `%rep` counters are unavailable: counting entries needs an `%assign` bump on **every** codetab line (25 new lines of the duplicate bookkeeping this review is trying to delete, and still no way to see `asmora.inc`'s defines or `main.asm`'s list, which live in other translation units). A per-code `%if E_x != <number>` assert checks value drift only. |
 | B | awk gate in `tools/build_compiler.sh` | **before NASM** | one additive file; catches all four sites in one pass; 0.13 s; fails loudly with one line per problem; parse failure is itself fatal | parses assembly as text — a reformat must be accompanied by a script edit (mitigated: unparseable input exits 2, never passes) |
-| C | new script under `tests/` | after the build | keeps `tools/` clean | `tests/run_tests.sh` only enumerates `tests/{run,runtime,warnings,diagnostics}/*.ast`, so a script there is never invoked without editing the runner too (a second file), it needs a successful build first, and it fires only when someone runs tests — the build would still hand out a compiler that aborts on ordinary errors |
-| D | runtime self-check / `astra doctor` | at runtime | sees what the binary really has | cannot see `%define`s that were never registered (the actual regression), needs the user to know to run it, and ships a broken compiler either way |
+| C | new script under `tests/` | after the build | keeps `tools/` clean | `tests/run_tests.sh` only enumerates `tests/{run,runtime,warnings,diagnostics}/*.asmo`, so a script there is never invoked without editing the runner too (a second file), it needs a successful build first, and it fires only when someone runs tests — the build would still hand out a compiler that aborts on ordinary errors |
+| D | runtime self-check / `asmora doctor` | at runtime | sees what the binary really has | cannot see `%define`s that were never registered (the actual regression), needs the user to know to run it, and ships a broken compiler either way |
 
 **Chosen: B.** The regression it must catch is "the compiler builds and then aborts", so the
 gate has to sit between the sources and the binary; B is the only option that does, without
@@ -211,7 +211,7 @@ Exit `0` clean, `1` drift, `2` the checker could not parse the sources.
 # Fail if a diagnostic code is not registered in EVERY table that must list it.
 #
 # The compiler keeps four hand-maintained lists of the same set of codes:
-#   1. compiler/astra.inc        %define E_xxx <number>
+#   1. compiler/asmora.inc        %define E_xxx <number>
 #   2. compiler/diagnostics.asm  codetab: (dd code, dd severity, dq cs_, dq ct_)
 #   3. compiler/diagnostics.asm  %define CODE_COUNT N
 #   4. compiler/main.asm         codes: dd <numbers>, 0
@@ -227,7 +227,7 @@ Exit `0` clean, `1` drift, `2` the checker could not parse the sources.
 set -uo pipefail
 
 ROOT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
-INC="$ROOT/compiler/astra.inc"
+INC="$ROOT/compiler/asmora.inc"
 DIAG="$ROOT/compiler/diagnostics.asm"
 MAIN="$ROOT/compiler/main.asm"
 
@@ -244,13 +244,13 @@ function hard(msg)     { printf "diag-registration: %s\n", msg > "/dev/stderr"; 
 { sub(/\r$/, "") }
 
 FNR == 1 {
-  if      (FILENAME ~ /astra\.inc$/)       mode = "inc"
+  if      (FILENAME ~ /asmora\.inc$/)       mode = "inc"
   else if (FILENAME ~ /diagnostics\.asm$/) mode = "diag"
   else if (FILENAME ~ /main\.asm$/)        mode = "main"
   else                                     mode = "other"
 }
 
-# ---- compiler/astra.inc: %define E_/W_ <number> ---------------------------
+# ---- compiler/asmora.inc: %define E_/W_ <number> ---------------------------
 mode == "inc" && $1 == "%define" && $2 ~ /^[EW]_[A-Za-z0-9_]+$/ && $3 ~ /^[0-9]+$/ {
   name = $2; val = $3 + 0
   if (name in defs)    fail("C3", "duplicate %define " name)
@@ -316,7 +316,7 @@ mode == "main" && /^codes:[ \t]*dd[ \t]+/ {
 
 END {
   # ---- did we actually see each table? (a renamed label must not pass) ---
-  if (ndef  == 0) hard("no %define E_/W_ found in astra.inc")
+  if (ndef  == 0) hard("no %define E_/W_ found in asmora.inc")
   if (ntab  == 0) hard("no codetab entries found in diagnostics.asm")
   if (!have_cc)   hard("no %define CODE_COUNT found in diagnostics.asm")
   if (ncode == 0) hard("no `codes: dd ...` list found in main.asm")
@@ -332,7 +332,7 @@ END {
     if (nm in seen_entry) fail("C3", "duplicate codetab entry " nm)
     seen_entry[nm] = 1
 
-    if (!(nm in defs)) { fail("C2", "codetab lists " nm " but astra.inc does not %define it"); continue }
+    if (!(nm in defs)) { fail("C2", "codetab lists " nm " but asmora.inc does not %define it"); continue }
     v = defs[nm]
 
     if (v in seen_val) fail("C3", "codetab registers value " v " twice (" seen_val[v] ", " nm ")")
@@ -373,7 +373,7 @@ END {
   for (s in csstr) if (!(s in usedcs)) fail("C8", "code string " s " (\"" csstr[s] "\") is not referenced by codetab")
   for (s in ctstr) if (!(s in usedct)) fail("C8", "title " s " is not referenced by codetab")
 
-  # ---- C9: the list astra explain walks ---------------------------------
+  # ---- C9: the list asmora explain walks ---------------------------------
   if (codelist[ncode] != 0)
     fail("C9", "the codes list is not terminated by 0 (last value is " codelist[ncode] ")")
   for (i = 1; i < ncode; i++) {
@@ -389,7 +389,7 @@ END {
     if (!(tabname[i] in defs)) continue
     v = defs[tabname[i]]
     if (!(v in seen_code))
-      fail("C9", "codetab registers " tabname[i] " (" v ") but the codes list omits it -- astra explain " disp(v) " says [no such diagnostic code] and exits 2")
+      fail("C9", "codetab registers " tabname[i] " (" v ") but the codes list omits it -- asmora explain " disp(v) " says [no such diagnostic code] and exits 2")
   }
 
   if (errs) { printf "diag-registration: %d problem(s) -- build refused\n", errs > "/dev/stderr"; exit 1 }
@@ -404,7 +404,7 @@ END {
 | id | assertion |
 |---|---|
 | C0/hard | a line inside the codetab region that is not `dd`/`dq`/blank/comment, a `dd` without its `dq`, a renamed `codetab:`/`CODE_COUNT`, no `codes:` list, no `%define E_*` — **exit 2**, never a silent pass |
-| C1 | every `%define E_*`/`W_*` in `astra.inc` has a `codetab` entry (the `262f28a` bug) |
+| C1 | every `%define E_*`/`W_*` in `asmora.inc` has a `codetab` entry (the `262f28a` bug) |
 | C2 | every `codetab` entry has a `%define` |
 | C3 | no duplicate define, duplicate codetab name, duplicate value, or shared number |
 | C4 | `CODE_COUNT` == number of codetab entries |
@@ -438,7 +438,7 @@ rm -f "$OBJ"/*.obj
 with:
 
 ```bash
-rm -f "$OBJ"/*.obj "$ROOT/build/astra.exe"
+rm -f "$OBJ"/*.obj "$ROOT/build/asmora.exe"
 
 # Diagnostic-code gate: a code missing from codetab / CODE_COUNT / cs_ / ct_ /
 # the codes list is a runtime abort (dg_ice, exit 3), so refuse to build one.
@@ -448,7 +448,7 @@ bash tools/check_diag_registration.sh
 ```
 
 Placement matters. Earlier (right after the toolchain check) fails faster but leaves the
-previous `build/astra.exe` in place, and `tests/run_tests.sh` only checks that the file exists —
+previous `build/asmora.exe` in place, and `tests/run_tests.sh` only checks that the file exists —
 a refused build would then be tested against the stale binary. Deleting the exe first closes
 that, at the cost of 0.13 s of work before the gate. Verified in §8.2.
 
@@ -464,7 +464,7 @@ Success (one line, so a clean build stays quiet):
 
 ```
 diag-registration: ok -- 25 codes registered in codetab, CODE_COUNT, codes list, cs_ and ct strings
-built C:/…/build/astra.exe
+built C:/…/build/asmora.exe
 ```
 
 Failure — one line per problem, then a summary, exit 1, no NASM run, no binary:
@@ -509,7 +509,7 @@ code Stage 3 emits every day):
 -        dq cs_redef_st, ct_redef_st
 ```
 
-With the gate wired in as described and an `astra.exe` from the previous good build present:
+With the gate wired in as described and an `asmora.exe` from the previous good build present:
 
 ```
 $ bash tools/build_compiler.sh
@@ -521,10 +521,10 @@ diag-registration: FAIL [C9] the codes list holds 117 but no codetab entry regis
 diag-registration: 5 problem(s) -- build refused
 $ echo $?
 1
-$ ls build/astra.exe
-ls: cannot access 'build/astra.exe': No such file or directory
+$ ls build/asmora.exe
+ls: cannot access 'build/asmora.exe': No such file or directory
 $ bash tests/run_tests.sh
-build/astra.exe missing -- run tools/build_compiler.sh
+build/asmora.exe missing -- run tools/build_compiler.sh
 $ echo $?
 1
 ```
@@ -533,11 +533,11 @@ The same mutation with the gate bypassed (`|| true`), to show what the gate is p
 this is the production behaviour of `262f28a~1`, reproduced on this tree:
 
 ```
-$ bash tools/build_compiler.sh && ./build/astra.exe check Foo.ast    # Foo x;  /  struct … P p;
-astra: internal compiler error: unknown diagnostic code 111
+$ bash tools/build_compiler.sh && ./build/asmora.exe check Foo.asmo    # Foo x;  /  struct … P p;
+asmora: internal compiler error: unknown diagnostic code 111
 $ echo $?
 3
-$ ./build/astra.exe explain E0111
+$ ./build/asmora.exe explain E0111
 E0111: no such diagnostic code
 $ echo $?
 2
@@ -547,13 +547,13 @@ And `CODE_COUNT` one short, which is a *different* way to reach the same abort �
 warning becomes fatal:
 
 ```
-$ ./build/astra.exe check Foo.ast      # CODE_COUNT 24, everything else correct
+$ ./build/asmora.exe check Foo.asmo      # CODE_COUNT 24, everything else correct
 error[E0111]: unknown type name
-  --> Foo.ast:2:9
+  --> Foo.asmo:2:9
    |
  2 |     Foo x;
    |         ^ unknown type name
-astra: internal compiler error: unknown diagnostic code 901
+asmora: internal compiler error: unknown diagnostic code 901
 $ echo $?
 3
 ```
@@ -577,16 +577,16 @@ The clean mirror reports `passed: 26 failed: 0` from `tests/run_tests.sh` (the t
   the first match, so the second entry is dead data, not an error. A duplicate therefore cannot
   be caught at runtime at all, and the "unknown code" path is the wrong place to look for it.
   C3 is the only defence.
-* **Can `astra explain` enumerate everything in `codetab`?** Not by construction — it walks the
+* **Can `asmora explain` enumerate everything in `codetab`?** Not by construction — it walks the
   hardcoded `codes` list, not `codetab`. A code in `codetab` but absent from the list is
   invisible to `explain` (exit 2, "no such diagnostic code") even though the compiler emits it;
   a number in the list with no `codetab` entry is skipped silently. Both are covered by C9,
   which is why the check must span `codetab` **and** `main.asm` and not just one of them.
 * **Should the check cover that?** Yes — and it does, in both directions. Leaving `explain`
-  out would have shipped a gate that passes while `astra explain E0117` still lies about a code
+  out would have shipped a gate that passes while `asmora explain E0117` still lies about a code
   the compiler uses.
 * One more soft spot: `cmd_explain` matches the argument with `mem_eq` against `cs_*`, so only
-  the canonical spelling works — `astra explain e0117` and `astra explain 117` both report "no
+  the canonical spelling works — `asmora explain e0117` and `asmora explain 117` both report "no
   such diagnostic code". Not a registration bug; noted so it is not mistaken for one.
 
 ---
@@ -608,7 +608,7 @@ The clean mirror reports `passed: 26 failed: 0` from `tests/run_tests.sh` (the t
 * `diag_header` could format the code from the number (`"E"`, 4 zero-padded digits via the
   existing `sb_i64`/`sb_putc` path) and the prefix from the entry's severity, deleting every
   `cs_*` string, C6, and F4 at once.
-Both shrink the surface to `astra.inc` + `codetab` + `ct_*` — and both need the 26 tests re-run
+Both shrink the surface to `asmora.inc` + `codetab` + `ct_*` — and both need the 26 tests re-run
 because they touch the diagnostic output path.
 
 **Follow-up B: make the gate cover `docs/LANGUAGE_SPEC.md`.** Add, after C9, a code-set-only
@@ -631,6 +631,6 @@ disagrees with its own display code, which is why C10 carries a one-entry except
 exception with the rename.
 
 **Follow-up D: a fixture for every registered code.** `tests/diagnostics/` covers 8 of 25 codes.
-The docs already propose `struct_unknown_type.ast` (E0111), `struct_unknown_field.ast` (E0112)
+The docs already propose `struct_unknown_type.asmo` (E0111), `struct_unknown_field.asmo` (E0112)
 and friends (`docs/STAGE3_CONTRACTS.md:773`). A registration gate cannot substitute for that —
 it only guarantees that whatever *is* emitted has a name.

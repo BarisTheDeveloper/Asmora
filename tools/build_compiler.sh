@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build astra.exe (the compiler itself) from the NASM sources in compiler/.
+# Build asmora.exe (the compiler itself) from the NASM sources in compiler/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,7 +15,7 @@ OBJ="$ROOT/build/compiler"
 mkdir -p "$OBJ" "$ROOT/build"
 # Remove the old compiler first: a build that fails must not leave a stale
 # binary behind for tests/run_tests.sh to pass against.
-rm -f "$OBJ"/*.obj "$ROOT/build/astra.exe"
+rm -f "$OBJ"/*.obj "$ROOT/build/asmora.exe"
 
 # Refuse to build a compiler that would abort on an unregistered diagnostic.
 bash tools/check_diag_registration.sh
@@ -33,11 +33,11 @@ RSP="$OBJ/link.rsp"
 {
   echo "/NOLOGO"
   echo "/SUBSYSTEM:CONSOLE"
-  echo "/ENTRY:astra_compiler_entry"
+  echo "/ENTRY:asmora_compiler_entry"
   echo "/NODEFAULTLIB"
   echo "kernel32.lib"
   for m in $MODULES; do echo "$OBJ/$m.obj"; done
-  echo "/OUT:$ROOT/build/astra.exe"
+  echo "/OUT:$ROOT/build/asmora.exe"
   echo "/PDBALTPATH:%_PDB%"
   grep '^libs=' toolchain.conf | cut -d= -f2- | tr ';' '\n' | while read -r lib; do
     [ -z "$lib" ] || echo "/LIBPATH:\"$lib\""
@@ -55,6 +55,6 @@ BAT="$OBJ/link.bat"
 # starts an interactive cmd.exe that never runs the .bat.
 MSYS2_ARG_CONV_EXCL='*' cmd.exe /c "$(cygpath -w "$BAT" 2>/dev/null || echo "$BAT")" </dev/null || {
   echo "link failed"; exit 1; }
-[ -f "$ROOT/build/astra.exe" ] || { echo "link produced no astra.exe"; exit 1; }
+[ -f "$ROOT/build/asmora.exe" ] || { echo "link produced no asmora.exe"; exit 1; }
 
-echo "built $ROOT/build/astra.exe"
+echo "built $ROOT/build/asmora.exe"

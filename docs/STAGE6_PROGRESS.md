@@ -1,6 +1,6 @@
 # Stage 6 progress: native backend from the typed IR
 
-`astra build|run|check --ir [--release]` compiles through
+`asmora build|run|check --ir [--release]` compiles through
 source -> lexer -> parser -> sema -> typed IR (`irlower`) -> IR validation ->
 optional `iropt` -> `irgen` (NASM) -> nasm -> link.exe. The AST backend is
 unchanged and stays the default. See `STAGE6_ARCHITECTURE.md`, `STAGE6_ABI.md`,

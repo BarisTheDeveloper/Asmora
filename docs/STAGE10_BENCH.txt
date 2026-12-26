@@ -1,11 +1,11 @@
 Stage 10 BASELINE, raw output of tools/bench_stage10.sh (nothing edited)
 date:          2026-12-22 10:28:27
-repo HEAD:     de06f4e (Stage 9 compilers; tools/bench_stage10.sh, tools/peak_mem.ps1 and tests/bench/alloc.ast are new and uncommitted)
+repo HEAD:     de06f4e (Stage 9 compilers; tools/bench_stage10.sh, tools/peak_mem.ps1 and tests/bench/alloc.asmo are new and uncommitted)
 cpu:           13th Gen Intel(R) Core(TM) i5-13400F, 16 threads, Windows 11
 cpu load % before the run (one sample each 2 s): 1 15 43
 repetitions:   compile 5, run 7, compile-the-compiler 3, interleaved across configurations
-base:          astrac of 3fe8130, kept fixed for the whole stage (build/self/astrac_s9.exe)
-self:          the current astrac; at this baseline it IS the same executable as base,
+base:          asmorac of 3fe8130, kept fixed for the whole stage (build/self/asmorac_s9.exe)
+self:          the current asmorac; at this baseline it IS the same executable as base,
                so base-vs-self here shows the measurement noise
 command:       bash tools/bench_stage10.sh
 note:          wall time includes process start (about 5-20 ms)
@@ -274,7 +274,7 @@ cpu load % after the run: 5 2 2
 ================================================================================
 Stage 10 FINAL, raw output of tools/bench_stage10.sh (nothing edited)
 date:          2026-12-22 21:38:09 to 21:46:02
-compilers:     self = astrac built from 9045ea9 (selfhost/ is unchanged since); base = astrac of 3fe8130
+compilers:     self = asmorac built from 9045ea9 (selfhost/ is unchanged since); base = asmorac of 3fe8130
 method:        the script, programs, flags and repetitions of the baseline above
 load:          2 to 16 % just before the run; no game running at any sample. Samples during
                the run (time, CPU %, includes the benchmark itself; blank = no reading):
@@ -599,7 +599,7 @@ date:          Wed Dec 23 10:15:10 TST 2026, compilers of b0a3d42
 cpu:           13th Gen Intel(R) Core(TM) i5-13400F, Windows 11
 cpu load % before the run (one sample each 2 s): 4 7 2 5
 repetitions:   compile 5, run 7, compile-the-compiler 3, interleaved across configurations
-base:          astrac of 3fe8130 (Stage 9, build/self/astrac_s9.exe)
+base:          asmorac of 3fe8130 (Stage 9, build/self/asmorac_s9.exe)
 note:          the first run of a new executable is often far slower than the others
 
 == compile time (ms): samples, median, best ==
@@ -862,7 +862,7 @@ run 3: 2166 ms
 ==============================================================================
 Stage 10 COMPLETION, raw output of tools/bench_stage10.sh (nothing edited)
 directly after the run above, same compilers, but
-base:          astrac of 718b4e2 (the state before the completion work)
+base:          asmorac of 718b4e2 (the state before the completion work)
 
 == compile time (ms): samples, median, best ==
 alloc     seed       samples 1068 153 131 146 116               median   146 best   116

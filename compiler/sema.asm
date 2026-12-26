@@ -7,7 +7,7 @@
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 
 global sm_errs
 global sm_nfunc
@@ -1576,7 +1576,7 @@ sm_collect_structs:
 ; sm_enum_text(rcx = N_STRUCT of an enum, rdx = its entry) -- put behind it
 ;   process Color.text(Color v) -> String {
 ;       Int n = v; if (n == 0) { return "Red"; } ... return "" + n; }
-;   The same as enum_text_fn() in selfhost/30_parser.ast.
+;   The same as enum_text_fn() in selfhost/30_parser.asmo.
 ; ---------------------------------------------------------------------------
 sm_enum_text:
         push    rbp
@@ -3506,7 +3506,7 @@ sm_breaks:
 ; ---------------------------------------------------------------------------
 ; sm_ends(rcx = statement or 0) -> eax = 1 when the place after it is never
 ; reached. Only by what it is made of: a condition other than `true` may go both
-; ways. Every node is looked at once. The same as ends() in selfhost/40_sema.ast.
+; ways. Every node is looked at once. The same as ends() in selfhost/40_sema.asmo.
 ; ---------------------------------------------------------------------------
 sm_ends:
         push    rbx
@@ -7478,7 +7478,7 @@ sm_place_root:
 ; So does the result of a call that a method is called on, if the method keeps `self`.
 ; Nothing is assumed about memory: what is stored through a pointer is kept. So what is
 ; read through one is never the address of something on the stack.
-; selfhost/45_escape.ast does the same.
+; selfhost/45_escape.asmo does the same.
 ; ===========================================================================
 %define TO_KEEP -1                      ; where a value goes: a variable, or one of these
 %define TO_USE  -2                      ; it is only used
@@ -8720,7 +8720,7 @@ sm_mismatch_code:
 ; ---------------------------------------------------------------------------
 ; `+` and `+=` with text on one side become calls of the runtime here, so that the
 ; passes behind sema see nothing new. A program without them has no trace of these
-; functions. The same as text_fn() and its neighbours in selfhost/40_sema.ast.
+; functions. The same as text_fn() and its neighbours in selfhost/40_sema.asmo.
 ; ---------------------------------------------------------------------------
 ; sm_has_text(ecx = type) -> eax = 1 for what io.print can write
 sm_has_text:

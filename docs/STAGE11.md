@@ -21,7 +21,7 @@ Status: complete. Final HEAD: the commit that contains this line (see
 ## Architecture
 
 A module is one source file. The front end has one more part between the lexer
-and the parser (`selfhost/25_modules.ast`, `compiler/module.asm`):
+and the parser (`selfhost/25_modules.asmo`, `compiler/module.asm`):
 
 ```
 root file -> read, lex -> scan its declarations and #use lines
@@ -31,7 +31,7 @@ root file -> read, lex -> scan its declarations and #use lines
 ```
 
 * **Identity.** A standard module is its name. A file is its final path as
-  Windows reports it for the open file, so `a.ast`, `./A.AST` and `x/../a.ast`
+  Windows reports it for the open file, so `a.asmo`, `./A.ASMO` and `x/../a.asmo`
   are one module, loaded and compiled once.
 * **Loading** is separate from everything after it: the importing file's tokens are
   searched for `#use`, and each import is read, lexed and searched the same way,
@@ -57,8 +57,8 @@ root file -> read, lex -> scan its declarations and #use lines
 
 ## Rules
 
-1. `#use std.x` finds `std/x/mod.ast` beside the compiler or up to two folders
-   above it. `#use "path/file.ast"` is relative to the folder of the file that
+1. `#use std.x` finds `std/x/mod.asmo` beside the compiler or up to two folders
+   above it. `#use "path/file.asmo"` is relative to the folder of the file that
    says it, never to the current folder.
 2. An imported name is reached as `module.name`: the last part of the standard
    name or the file's base name (`math.abs`, `locallib.f`). For standard modules the
@@ -86,10 +86,10 @@ A `#use` of a module that does not exist was ignored before and is an error now.
 
 | Code | Label |
 |---|---|
-| `E0127` | `cannot read '...'`, `a module path names an .ast file`, `a module is std.name or a file path in quotes`, `there is no standard module 'std.x'`, `the standard library (folder std) is not beside the compiler` |
+| `E0127` | `cannot read '...'`, `a module path names an .asmo file`, `a module is std.name or a file path in quotes`, `there is no standard module 'std.x'`, `the standard library (folder std) is not beside the compiler` |
 | `E0128` | `'f' is declared without 'pub' at FILE:LINE`, `a public declaration uses the private struct 'P'` |
-| `E0129` | `circular import: a.ast:1 -> b.ast:3 -> a.ast`; every number is the line of a `#use` |
-| `E0130` | `'f' is public in both 'std.math' and 'lib/a.ast'` |
+| `E0129` | `circular import: a.asmo:1 -> b.asmo:3 -> a.asmo`; every number is the line of a `#use` |
+| `E0130` | `'f' is public in both 'std.math' and 'lib/a.asmo'` |
 | `E0102`, `E0103`, `E0111` | `module 'geo' has no variable / function / type 'x'` |
 
 Every circle is reported once, at the `#use` that closes it. Both compilers print
@@ -98,7 +98,7 @@ the same text for everything, byte for byte.
 ## Standard library
 
 `docs/STDLIB.md`: `std.io`, `std.string`, `std.math`, `std.convert`, `std.memory`,
-`std.collections`, `std.fs`; 129 functions, all in Astra on top of the runtime
+`std.collections`, `std.fs`; 129 functions, all in Asmora on top of the runtime
 functions listed there. The compilers do not know the modules. What the language
 could not express was left out, not imitated: no generic containers (one version per
 element type; Stage 15 added them), no overloads (`max`, `maxf`), no error type (results say so).
@@ -162,7 +162,7 @@ changes what is reported for programs that are rejected anyway.
   the same base name can both be imported, but what both make public can then not
   be used.
 * Struct fields have no visibility.
-* The end of an import path must be `.ast` in small letters. Two hard links to a file are two modules.
+* The end of an import path must be `.asmo` in small letters. Two hard links to a file are two modules.
 * The library: see the notes in `docs/STDLIB.md`. `Float` output is not exact.
 
 ## Deferred

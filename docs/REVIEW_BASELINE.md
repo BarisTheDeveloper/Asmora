@@ -1,4 +1,4 @@
-# Astra — Baseline Architecture Review (before Stage 3)
+# Asmora — Baseline Architecture Review (before Stage 3)
 
 **Baseline reviewed:** commit `f501862` ("baseline: stage 1 stabilization complete,
 22/22 tests"). Every citation below is `file:line` in **that revision**, not in the
@@ -10,7 +10,7 @@ is "latent" I say so explicitly and explain why 22/22 still passes.
 
 **Note on the working tree:** at review time `git status` shows an uncommitted
 Stage-3 patch in progress (`compiler/type.asm` untracked; `parser.asm` +303 lines;
-`astra.inc` +45; `sema.asm` +42; `codegen.asm` ±3). Line numbers therefore differ
+`asmora.inc` +45; `sema.asm` +42; `codegen.asm` ±3). Line numbers therefore differ
 between this document and the working tree. Re-verify citations against
 `git show HEAD:<file>` before acting on them, or re-pin the numbers when that patch
 lands.
@@ -72,7 +72,7 @@ Consumers are the mirror image: `store_to` (`codegen.asm:320`), the argument sta
   caller-supplied buffer in `rcx`) collides head-on with the existing "int arg 0 =
   rcx" assignment in `codegen.asm:1004-1019`.
 * **One slot per entity.** `NA_SLOT` is a 32-bit *index* with no size field
-  (`astra.inc:162-167`), and `slot_off` is `8*(slot+1)` (`codegen.asm:311-315`).
+  (`asmora.inc:162-167`), and `slot_off` is `8*(slot+1)` (`codegen.asm:311-315`).
   There is no representation anywhere for "this variable occupies N bytes" or
   "this expression's value lives at an address". A 24-byte struct needs three slots
   **and** a rule for taking the address of the first — neither exists.
@@ -173,9 +173,9 @@ stored into `[rbp-(4096+8*i)]`. Register load happens only afterwards
 `max(9, fact(3))` → `max(3, 6)`.
 
 Why 22/22 passes: every nested call in the suite is either the *only* argument
-(`tests/run/multi_calls.ast:13-15,20`), or a binop operand
-(`tests/run/multi_calls.ast:21`), where the left result is saved to a *temp*, not an
-arg slot. `tests/run/functions.ast:26-28` passes only literals. No test has a call
+(`tests/run/multi_calls.asmo:13-15,20`), or a binop operand
+(`tests/run/multi_calls.asmo:21`), where the left result is saved to a *temp*, not an
+arg slot. `tests/run/functions.asmo:26-28` passes only literals. No test has a call
 in a non-first argument position.
 
 Why it matters for Stage 3: the same code path must carry by-value aggregates.
@@ -226,8 +226,8 @@ Every record stores a **type id as a 32-bit scalar** (`L_TYPE`/`G_TYPE`/`F_RET`/
 `F_PTYPES`) and a **slot index**. There is no:
 
 * **size** (bytes) — needed for zeroing, copying, frame budgeting, by-value
-  argument passing and return. `NA_SLOT` (`astra.inc:164`) cannot express it.
-* **type table / type id space** — `TY_*` are 0-8 (`astra.inc:179-187`). Identity
+  argument passing and return. `NA_SLOT` (`asmora.inc:164`) cannot express it.
+* **type table / type id space** — `TY_*` are 0-8 (`asmora.inc:179-187`). Identity
   of a struct type cannot be expressed; `types_assignable` compares two integers
   and allows only exact equality plus `Int→Float` plus `TY_ERROR` wildcards
   (`sema.asm:978-994`).
@@ -276,7 +276,7 @@ Every record stores a **type id as a 32-bit scalar** (`L_TYPE`/`G_TYPE`/`F_RET`/
   sequence is: rhs bits stored to a temp, `movsd xmm0,[f]` reloads the old value,
   `add rax, rcx` adds two *bit patterns*, and `store_to` writes `xmm0` back
   unchanged — **the statement is a silent no-op**; `f /= 2.0` feeds `emit_divseq`
-  garbage and can call `astra_div_zero` (exit 101) on a valid program.
+  garbage and can call `asmora_div_zero` (exit 101) on a valid program.
 * **Float `++`/`--`** is accepted (`sema.asm:1361-1372`) despite
   `docs/LANGUAGE_SPEC.md:142`, and postfix returns the *new* value
   (`codegen.asm:937-948` has no restore step, unlike the int path at
@@ -334,7 +334,7 @@ Every record stores a **type id as a 32-bit scalar** (`L_TYPE`/`G_TYPE`/`F_RET`/
 | `.vardecl` `1534-1557` | one `cg_expr` + `store_to` | array/struct initialisers |
 | `emit_globals` `1957-2018` | `dq <literal>` per global | needs `times N db 0`, alignment, aggregate initialisers; `gname_prefix` (`387`) has no module prefix, so real modules will collide |
 | `emit_strings` `1892-1952` | `dq len` + `db bytes` descriptors in `.rdata` | heap strings do not have this header (§7) |
-| header externs `codegen.asm:49-58` | fixed extern list | `astra_alloc`/`astra_free`/`astra_panic` are **not** in it; adding a runtime call without editing this list is a link error |
+| header externs `codegen.asm:49-58` | fixed extern list | `asmora_alloc`/`asmora_free`/`asmora_panic` are **not** in it; adding a runtime call without editing this list is a link error |
 | `strtab` `42`, `str_register` `281-290` | 4096 entries × 32 B, **no bound check** | >4096 literals writes into `globs` (`43`) |
 | `cg_breaklab`/`cg_continuelab` `44-45`, `1666-1673`, `1694-1710` | 32-deep loop stacks, no bound check | >32 nested loops corrupts adjacent `.bss` |
 
@@ -359,7 +359,7 @@ linearly by `diag_lookup` (`diagnostics.asm:243-270`) for `CODE_COUNT` iteration
 (`%define CODE_COUNT 17` at `diagnostics.asm:106`):
 
 ```
-+0  dd code        ; E_* numeric value from astra.inc
++0  dd code        ; E_* numeric value from asmora.inc
 +4  dd severity    ; 1 = error, 2 = warning
 +8  dq code_str    ; "E0101"
 +16 dq title       ; "type mismatch"
@@ -372,11 +372,11 @@ linearly by `diag_lookup` (`diagnostics.asm:243-270`) for `CODE_COUNT` iteration
 
 A new diagnostic requires, in lockstep:
 
-1. `%define E_*` in `compiler/astra.inc:189-206`,
+1. `%define E_*` in `compiler/asmora.inc:189-206`,
 2. an entry appended to `codetab` **before** the string table (`diagnostics.asm:71-105`),
 3. `CODE_COUNT` bumped (`diagnostics.asm:106`),
 4. the code added to `codes` in `compiler/main.asm:112` (the third copy, used by
-   `astra explain` — `main.asm:922-936`).
+   `asmora explain` — `main.asm:922-936`).
 
 If (2) and (3) disagree, `diag_lookup` returns 0 → `diag_header` returns 0
 (`diagnostics.asm:352-355`) → `diag_error` **skips both the message and
@@ -423,11 +423,11 @@ Ordered by blast radius. Each is currently untested, which is why the suite is g
 
 **L2 (P0). Top-level `const` gets no storage.** `parser.asm:577-583` (`.const`)
 sets only `FL_CONST`; `pass1` registers the declaration as a global anyway
-(`sema.asm:536-551`); references load through `[rel astra_g_NAME]`
+(`sema.asm:536-551`); references load through `[rel asmora_g_NAME]`
 (`codegen.asm:489-514`); but `emit_globals` emits a slot only when `FL_GLOBAL` is
 set (`codegen.asm:1969-1971`). So `const Int MAX = 100;` at top level produces no
 label and the emitted `.asm` fails to assemble (`symbol not defined`). The only
-const test declares it *inside* a function (`tests/diagnostics/const_reassign.ast:2`).
+const test declares it *inside* a function (`tests/diagnostics/const_reassign.asmo:2`).
 Plain top-level `Int x = 5;` is unaffected because `parser.asm:591-596` ORs
 `FL_GLOBAL`.
 
@@ -487,13 +487,13 @@ prologue at `1896-1897` saves only `rbx`/`r12`). Harmless today only because
 `comp_main` keeps no live state in callee-saved registers (`main.asm:1178-1191`) and
 `build` keeps its state in `[rbp-n]` (`main.asm:806-820`).
 
-**L15 (P3). `astra_panic` prints 2 bytes past its message.**
-`runtime/runtime.asm:511-518` passes `rdx = 23` for `"astra: runtime panic\n"`,
+**L15 (P3). `asmora_panic` prints 2 bytes past its message.**
+`runtime/runtime.asm:511-518` passes `rdx = 23` for `"asmora: runtime panic\n"`,
 which is 21 bytes; the two extra bytes are the start of `rt_divzero`
 (`runtime.asm:58-59`).
 
 **L16 (P3). The `eprint*` redirection window opens too early.**
-`codegen.asm:1070-1076` emits `astra_set_target(2)` *before* evaluating the
+`codegen.asm:1070-1076` emits `asmora_set_target(2)` *before* evaluating the
 argument, and restores it only after the print (`1120-1126`). Any output produced
 while evaluating that argument is redirected, and a nested `eprint` inside the
 argument restores the target to stdout before the outer print happens.
@@ -502,7 +502,7 @@ nestable by construction.
 
 **L17 (P3). `FL_TEST` is written into the wrong field.** `parser.asm:570-576` does
 `or dword [rax+NA_E], FL_TEST` on the `N_FN` node — `NA_E` is the *resolved callee*
-field used by `N_CALL` (`astra.inc:158`, `sema.asm:1396`). No code reads a function
+field used by `N_CALL` (`asmora.inc:158`, `sema.asm:1396`). No code reads a function
 node's `NA_E`, so nothing breaks, but function flags currently live in two different
 fields depending on where you look (`NA_FLAGS` for vars
 `parser.asm:582,589`, `NA_E` for functions), and `F_FLAGS` is never populated (§3.2).
@@ -520,13 +520,13 @@ instead of diagnosing it. Type names will make nesting cheaper to write.
 | Claim | Document | Reality |
 |---|---|---|
 | Stack frame 8 KiB, 400 local slots | `MEMORY_MODEL.md:12-18` | frame is 8 KiB (`codegen.asm:25`), but 500 slots are allowed (`sema.asm:944-946`) and `MAXSLOT 400` is unreferenced |
-| "Nothing is heap allocated by generated code" | `MEMORY_MODEL.md:20-22` | true today; `astra_alloc`/`astra_free` are only reachable from hand-written asm (`codegen.asm:49-58` does not even extern them) |
-| `String` = pointer to `{len: i64, bytes...}` in `.rdata`, immutable, stable | `MEMORY_MODEL.md:24-36`, `LANGUAGE_SPEC.md:28` | true for literals: `emit_strings` (`codegen.asm:1892-1952`) emits `dq len` + `db`, and `t_prns` (`codegen.asm:161`) reads `[rax]`/`rax+8`. **No runtime helper constructs such a header.** `astra_alloc` returns a raw zeroed `HeapAlloc` block with no length prefix (`runtime.asm:441-458`), so a heap string built by generated code must be hand-assembled as `{len, bytes}` or the representation must change. There is no `astra_str_new`, `astra_str_concat` or `astra_str_len` in the runtime export list (`runtime.asm:22-36`). |
+| "Nothing is heap allocated by generated code" | `MEMORY_MODEL.md:20-22` | true today; `asmora_alloc`/`asmora_free` are only reachable from hand-written asm (`codegen.asm:49-58` does not even extern them) |
+| `String` = pointer to `{len: i64, bytes...}` in `.rdata`, immutable, stable | `MEMORY_MODEL.md:24-36`, `LANGUAGE_SPEC.md:28` | true for literals: `emit_strings` (`codegen.asm:1892-1952`) emits `dq len` + `db`, and `t_prns` (`codegen.asm:161`) reads `[rax]`/`rax+8`. **No runtime helper constructs such a header.** `asmora_alloc` returns a raw zeroed `HeapAlloc` block with no length prefix (`runtime.asm:441-458`), so a heap string built by generated code must be hand-assembled as `{len, bytes}` or the representation must change. There is no `asmora_str_new`, `asmora_str_concat` or `asmora_str_len` in the runtime export list (`runtime.asm:22-36`). |
 | "A function call copies at most four arguments into registers; there is no hidden spill area and no copy of aggregates" | `MEMORY_MODEL.md:45-47` | still true, and it is the promise value-semantics structs repeal: a by-value aggregate parameter is a hidden copy (or a hidden pointer plus a copy the callee performs). Decide explicitly before writing codegen. |
-| "No hidden allocations" | `MEMORY_MODEL.md:20` | `astra_alloc` returns `0` on OOM (`runtime.asm:441-458`) and **no generated code checks for null**; `astra_free(NULL)` is a tolerated no-op (`runtime.asm:463-468`) but there is no double-free or use-after-free protection, and no size bookkeeping, so `free` cannot validate anything. |
+| "No hidden allocations" | `MEMORY_MODEL.md:20` | `asmora_alloc` returns `0` on OOM (`runtime.asm:441-458`) and **no generated code checks for null**; `asmora_free(NULL)` is a tolerated no-op (`runtime.asm:463-468`) but there is no double-free or use-after-free protection, and no size bookkeeping, so `free` cannot validate anything. |
 | Ownership "explicit allocation with documented cost" | `MEMORY_MODEL.md:1-6` | no language construct, no destructor, no scope-exit hook (`MEMORY_MODEL.md:60-61`), and no ownership annotation exists in the grammar. Stage 3 has to invent the rule, not implement one. |
 | Deep recursion overflows without a diagnostic | `MEMORY_MODEL.md:58-59` | correct, and a larger frame for aggregates makes it happen sooner. |
-| Panic path | `README.md:73-74`, `STANDARD_LIBRARY.md:35` | `astra_div_zero` and `astra_panic` both `ExitProcess(101)` (`runtime.asm:490-506`, `511-520`); `astra_panic` is not emitted by any generator path, so it is currently unreachable from Astra source. |
+| Panic path | `README.md:73-74`, `STANDARD_LIBRARY.md:35` | `asmora_div_zero` and `asmora_panic` both `ExitProcess(101)` (`runtime.asm:490-506`, `511-520`); `asmora_panic` is not emitted by any generator path, so it is currently unreachable from Asmora source. |
 
 Allocator note for the compiler itself: `arena_alloc` returns `0` on exhaustion
 (`mem.asm:155-158`) and returns are unchecked at every call site in `sema.asm`
@@ -541,7 +541,7 @@ fixed 128 MiB `VirtualAlloc` (`main.asm:1182`) that never grows.
 | # | Risk | Sev | Justification |
 |---|---|---|---|
 | R1 | Argument staging is not nesting-safe; a call in a non-first argument is miscompiled | **P0** | `codegen.asm:302-306`, `957-988`, `989-1058`; doc claim at `COMPILER_ARCHITECTURE.md:116-120` |
-| R2 | No size field anywhere on a value/symbol; all addressing is `slot*8` | **P0** | `astra.inc:162-167`, `sema.asm:34`, `codegen.asm:295-315` |
+| R2 | No size field anywhere on a value/symbol; all addressing is `slot*8` | **P0** | `asmora.inc:162-167`, `sema.asm:34`, `codegen.asm:295-315` |
 | R3 | Fixed 8 KiB frame emitted before the body is known; aggregate locals cannot be sized without a second pass | **P0** | `codegen.asm:25`, `1763-1769`; `COMPILER_ARCHITECTURE.md:104-114` |
 | R4 | The only guard against locals colliding with `ARGBASE` is a magic `500`; `MAXSLOT` is dead | **P0** | `sema.asm:944-946` vs `codegen.asm:26-28`, `311-315` |
 | R5 | Diagnostics table fails open: a new code missing from `codetab`/`CODE_COUNT` drops the error *and* the count | **P1** | `diagnostics.asm:71-106`, `243-270`, `494-524`; `main.asm:112`, `477-482` |
@@ -556,10 +556,10 @@ fixed 128 MiB `VirtualAlloc` (`main.asm:1182`) that never grows.
 | R14 | No compiler-side recursion/nesting limit | **P2** | `parser.asm:190-191` is the only bound; `sema.asm:1027`, `codegen.asm:393` recurse |
 | R15 | `zero_var`/`store_to` ignore `FL_GLOBAL`; global nodes carry `NA_SLOT == 0` | **P2** | `codegen.asm:1460-1475`, `320-352`; `sema.asm:536-551` |
 | R16 | Shadowing is rejected despite the spec, because no scope-depth field exists | **P2** | `sema.asm:31-38`, `206-251`, `907-915`; `LANGUAGE_SPEC.md:105` |
-| R17 | Heap strings have no constructor and no header writer; `astra_alloc` returns raw bytes | **P2** | `runtime.asm:441-458`; `codegen.asm:161`; `MEMORY_MODEL.md:24-36` |
+| R17 | Heap strings have no constructor and no header writer; `asmora_alloc` returns raw bytes | **P2** | `runtime.asm:441-458`; `codegen.asm:161`; `MEMORY_MODEL.md:24-36` |
 | R18 | No null check on any allocation result (generated code or compiler code) | **P2** | `runtime.asm:441-458`; `mem.asm:155-158`, `217`; `sema.asm:451-456` |
 | R19 | Callee-saved `rbx`/`r13` clobbered by `sys_args` / `emit_strings` | **P3** | `mem.asm:746`; `codegen.asm:1930-1938` |
-| R20 | `astra_panic` over-reads its message by 2 bytes; `eprint` window opens before argument evaluation | **P3** | `runtime.asm:511-518`; `codegen.asm:1070-1076`, `1120-1126` |
+| R20 | `asmora_panic` over-reads its message by 2 bytes; `eprint` window opens before argument evaluation | **P3** | `runtime.asm:511-518`; `codegen.asm:1070-1076`, `1120-1126` |
 | R21 | Documentation drift on the frame layout (three mutually inconsistent descriptions) | **P3** | `codegen.asm:12-13`, `COMPILER_ARCHITECTURE.md:106-110`, `MEMORY_MODEL.md:14-18` |
 
 ---
@@ -579,7 +579,7 @@ Concrete, in dependency order. Each maps to a risk above.
    constant used by both `sema` and `codegen`. R4.
 4. **Make the diagnostics table self-checking** before adding any new code. R5.
 5. **Remove the default arms from `cg_expr`/`cg_stmt`** (or turn them into an
-   internal `astra_panic`), so an unhandled node kind cannot compile. R6.
+   internal `asmora_panic`), so an unhandled node kind cannot compile. R6.
 6. **Close the sema holes first, cheaply**: reject `TY_ANY` in parameters, returns
    and globals; reject compound assignment and `++`/`--` on non-Int (or implement
    them); type-check global initialisers; OR `FL_GLOBAL` for top-level `const`.
@@ -592,7 +592,7 @@ Concrete, in dependency order. Each maps to a risk above.
    (`codegen.asm:1740-1836`) and `.regloop` (`989-1058`), because both `rcx` uses
    collide. R3, R10.
 9. **Give the runtime a string/aggregate constructor** (or freeze the representation
-   at `{len, bytes}` and emit a small `astra_str_new`) and add those symbols to
+   at `{len, bytes}` and emit a small `asmora_str_new`) and add those symbols to
    `codegen.asm:49-58` at the same time. R17.
 10. **Extend the three hardcoded type-token lists** in the parser —
     `parse_decl` (`parser.asm:544-555`), `parse_stmt` (`951-962`), `parse_for`
@@ -604,11 +604,11 @@ Concrete, in dependency order. Each maps to a risk above.
 
 ## Appendix — verification notes
 
-* Reads: `compiler/astra.inc`, `parser.asm`, `sema.asm`, `codegen.asm`,
+* Reads: `compiler/asmora.inc`, `parser.asm`, `sema.asm`, `codegen.asm`,
   `diagnostics.asm`, `mem.asm`, `main.asm`, `runtime/runtime.asm`,
   `docs/LANGUAGE_SPEC.md`, `docs/COMPILER_ARCHITECTURE.md`, `docs/MEMORY_MODEL.md`,
   `docs/STANDARD_LIBRARY.md`, `docs/ROADMAP.md`, `README.md`,
-  `tests/run/*.ast`, `tests/diagnostics/*.ast`, `tests/run_tests.sh`.
+  `tests/run/*.asmo`, `tests/diagnostics/*.asmo`, `tests/run_tests.sh`.
 * Line numbers were taken from `git show HEAD:<file>` (commit `f501862`) and
   checked mechanically against the extracted blobs; 110 of 119 spot checks matched
   on the first pass, the remaining nine were re-located and corrected.
@@ -616,5 +616,5 @@ Concrete, in dependency order. Each maps to a risk above.
   taken from the task statement and `README.md:34`.
 * Two findings (R1/L1, R12/L10) are *predictions* from reading, not observations:
   they are marked with the exact instruction sequence that produces the wrong
-  result so they can be confirmed with a five-line `.ast` file before any fix is
+  result so they can be confirmed with a five-line `.asmo` file before any fix is
   designed.

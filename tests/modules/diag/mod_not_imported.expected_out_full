@@ -1,16 +1,16 @@
 error[E0102]: undefined variable
-  --> tests/modules/diag/mod_not_imported.ast:3:5
+  --> tests/modules/diag/mod_not_imported.asmo:3:5
    |
  3 |     std.io.println("x");
    |     ^^^ not found in this scope
 error[E0102]: undefined variable
-  --> tests/modules/diag/mod_not_imported.ast:4:12
+  --> tests/modules/diag/mod_not_imported.asmo:4:12
    |
  4 |     return geo.x + geo.f();
    |            ^^^ not found in this scope
 error[E0103]: undefined function
-  --> tests/modules/diag/mod_not_imported.ast:4:20
+  --> tests/modules/diag/mod_not_imported.asmo:4:20
    |
  4 |     return geo.x + geo.f();
    |                    ^^^ not found in this scope
-error: could not compile 'tests/modules/diag/mod_not_imported.ast' due to 3 previous errors
+error: could not compile 'tests/modules/diag/mod_not_imported.asmo' due to 3 previous errors

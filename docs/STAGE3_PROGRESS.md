@@ -20,7 +20,7 @@ heap, pointers.
 
 ## Architecture decisions (Orchestrator)
 
-1. **Shared files are serialised.** `compiler/astra.inc`, `parser.asm`,
+1. **Shared files are serialised.** `compiler/asmora.inc`, `parser.asm`,
    `sema.asm`, `codegen.asm`, `diagnostics.asm`, `main.asm` and
    `tests/run_tests.sh` are edited only by the Orchestrator, one change at a
    time, with the full suite run between changes. Agents investigate and
@@ -33,7 +33,7 @@ heap, pointers.
    declaration order. No packing attributes.
 4. **Locals are byte offsets** from `rbp` (`sm_slot_bytes`), 8-aligned, with
    `FRAME_LOCAL_MAX 3904` guarding the argument area at `ARGBASE 4096`.
-5. **Diagnostics must stay registered.** Every `E_*` in `astra.inc` needs an
+5. **Diagnostics must stay registered.** Every `E_*` in `asmora.inc` needs an
    entry in `codetab`, `cs_*`/`ct_*` strings, `CODE_COUNT` and the `codes:`
    list in `main.asm`. Phase 4 wires an automated guard for this.
 
@@ -127,7 +127,7 @@ went to 426 together with the pointer lifetime work above.
 
 | Commit | Change |
 |--------|--------|
-| `0f2b4d8` | `cld` at both entry points; stack-overflow handler and `astra_chkstk` probing; heap runtime hardened (side table, 1 GiB cap, double/invalid delete); scientific Float format |
+| `0f2b4d8` | `cld` at both entry points; stack-overflow handler and `asmora_chkstk` probing; heap runtime hardened (side table, 1 GiB cap, double/invalid delete); scientific Float format |
 | `1d28886` | variable-size frames (32 MiB of locals, 8192 variables), block slot reuse, per-variable escape ids |
 | `09fac6c` | `Void`/`AnyType` rejected as value types (`E0121`/`E0300`); recursive array structs (`E0118`); fixed compiler limits report `E0201`/`E0203` |
 | `825c4c2` | blocks whose locals have their address taken keep their slots |
@@ -161,7 +161,7 @@ Stage 3 is not complete. This is not memory safety.
 
 ## Stage 3.8: memory safety and final verification
 
-Done by one agent, no subagents. Astra is **not memory safe**.
+Done by one agent, no subagents. Asmora is **not memory safe**.
 
 * **Heap alias lifetime escape** (`a5cdf85`). Before the fix, 11 of the first
   20 probe programs that keep a dead local's address were accepted. Alias

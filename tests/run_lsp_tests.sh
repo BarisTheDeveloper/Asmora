@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The language server, the formatter and the VS Code extension (docs/LSP.md).
 #   bash tests/run_lsp_tests.sh [--verbose]
-# Builds build/self/astra-lsp.exe with build/self/astrac.exe first. Needs Node.js, no
+# Builds build/self/asmora-lsp.exe with build/self/asmorac.exe first. Needs Node.js, no
 # packages and no network. Output is in build/lsp_tmp/ and build/vscode_tmp/.
 cd "$(dirname "$0")/.." || exit 1
 pass=0
@@ -29,8 +29,8 @@ group() { # NAME COMMAND...: its lines and its totals count here
 }
 group server node tests/lsp/run.js
 # again, with every text moved on every edit and freed memory overwritten
-ASTRA_LSP_TIDY=1 ROUNDS=150 group server_strict node tests/lsp/run.js
-# the diagnostics of every fixture are those of `astra check`
+ASMORA_LSP_TIDY=1 ROUNDS=150 group server_strict node tests/lsp/run.js
+# the diagnostics of every fixture are those of `asmora check`
 if node tests/lsp/compare.js > build/lsp_compare.log 2>&1; then ok lsp/diagnostics_equal_the_compiler; else bad lsp/diagnostics_equal_the_compiler; tail -20 build/lsp_compare.log; fi
 group vscode node editors/vscode/test/run.js
 finish

@@ -1,11 +1,11 @@
 # Stage 3 test matrix — structs, arrays, heap, pointers
 
 Status: **plan only.** Nothing in `tests/`, `compiler/` or `runtime/` was changed to
-produce this document. Every fixture below is a *proposal*: copy the `.ast` file and
+produce this document. Every fixture below is a *proposal*: copy the `.asmo` file and
 the expectation files into the directory named in its heading and the existing runner
 will pick it up (see §1 for exactly why).
 
-Written against the stage-2 tree. At the time of writing `build/astra.exe` still
+Written against the stage-2 tree. At the time of writing `build/asmora.exe` still
 rejects every stage-3 construct (measurements in §2), so this matrix is deliberately
 independent of the implementation: it fixes the **observable contract**, and §3 lists
 the one thing that cannot be independent — the syntax spellings the fixtures encode.
@@ -35,17 +35,17 @@ the one thing that cannot be independent — the syntax spellings the fixtures e
 ### 1.1 Discovery
 
 `tests/run_tests.sh` is a single 148-line bash script. It `cd`s to the repo root,
-requires `build/astra.exe`, and then runs four hardcoded loops. There is **no**
+requires `build/asmora.exe`, and then runs four hardcoded loops. There is **no**
 recursive walk, no manifest, no test-name filter, and no parallelism. Discovery is
-purely "glob one directory for `*.ast`", and a `.ast` file is only *considered* if a
+purely "glob one directory for `*.asmo`", and a `.asmo` file is only *considered* if a
 sibling marker file exists:
 
 | Section | Glob | Marker required to be considered | If marker is missing |
 |---|---|---|---|
-| `tests/run` | `tests/run/*.ast` | `<name>.expected` | file is **silently skipped** |
-| `tests/runtime` | `tests/runtime/*.ast` | `<name>.exit` | file is **silently skipped** |
-| `tests/warnings` | `tests/warnings/*.ast` | `<name>.expected_warn` | file is **silently skipped** |
-| `tests/diagnostics` | `tests/diagnostics/*.ast` | `<name>.expected_err` | file is **silently skipped** |
+| `tests/run` | `tests/run/*.asmo` | `<name>.expected` | file is **silently skipped** |
+| `tests/runtime` | `tests/runtime/*.asmo` | `<name>.exit` | file is **silently skipped** |
+| `tests/warnings` | `tests/warnings/*.asmo` | `<name>.expected_warn` | file is **silently skipped** |
+| `tests/diagnostics` | `tests/diagnostics/*.asmo` | `<name>.expected_err` | file is **silently skipped** |
 
 The glob is non-recursive, so subdirectories under `tests/run/` are invisible.
 
@@ -53,45 +53,45 @@ The glob is non-recursive, so subdirectories under `tests/run/` are invisible.
 
 | Section | Command run | Exit code assertion | stdout assertion | stderr assertion |
 |---|---|---|---|---|
-| `run` | `astra run <f>` | must be **0** (any non-zero = FAIL) | **exact** vs `.expected` | exact vs `.expected_stderr` *only if that file exists*; otherwise stderr is **ignored entirely** |
-| `runtime` | `astra run <f>` | **exact** vs `.exit` | exact vs `.expected` *if present* | exact vs `.expected_stderr` *if present* |
-| `warnings` | `astra check <f>` | must be **0** | n/a (stdout+stderr merged with `2>&1`) | the **first line** of `.expected_warn` must appear as a literal substring (`grep -qF`) |
-| `diagnostics` | `astra check <f>` | must be **1** (exactly) | n/a (merged `2>&1`) | the **first line** of `.expected_err` must appear as a literal substring (`grep -qF`) |
+| `run` | `asmora run <f>` | must be **0** (any non-zero = FAIL) | **exact** vs `.expected` | exact vs `.expected_stderr` *only if that file exists*; otherwise stderr is **ignored entirely** |
+| `runtime` | `asmora run <f>` | **exact** vs `.exit` | exact vs `.expected` *if present* | exact vs `.expected_stderr` *if present* |
+| `warnings` | `asmora check <f>` | must be **0** | n/a (stdout+stderr merged with `2>&1`) | the **first line** of `.expected_warn` must appear as a literal substring (`grep -qF`) |
+| `diagnostics` | `asmora check <f>` | must be **1** (exactly) | n/a (merged `2>&1`) | the **first line** of `.expected_err` must appear as a literal substring (`grep -qF`) |
 
 Three details that matter a lot for stage 3:
 
 1. **stdout is line-shifted.** Both `run_one` and `runtime_one` do
    `out="$(printf '%s\n' "$out" | tail -n +2)"` — they throw away the *first line* of
    the program's combined stdout. That line is normally the build banner,
-   `built build\<name>.exe`, which `astra run` prints before running anything.
+   `built build\<name>.exe`, which `asmora run` prints before running anything.
 2. **Comparisons are exact strings**, after `$(...)` strips trailing newlines, so a
    `.expected` file may or may not end with a newline. Extra blank lines are a
    mismatch.
-3. **Diagnostics go to stdout, not stderr.** `astra check tests/diagnostics/type_mismatch.ast`
+3. **Diagnostics go to stdout, not stderr.** `asmora check tests/diagnostics/type_mismatch.asmo`
    writes the whole error block to **stdout** and leaves stderr empty; the runner hides
    this with `2>&1`. Any fixture or tooling that assumes "errors are on stderr" is wrong
    for this compiler today.
 
 Exit codes used by the compiler itself: `0` = ok, `1` = compile error or bad
 invocation, `3` = nasm/link failure (documented in `docs/COMPILER_ARCHITECTURE.md`),
-`101` = runtime panic (`astra_div_zero` / `astra_panic`).
+`101` = runtime panic (`asmora_div_zero` / `asmora_panic`).
 
 ### 1.3 What a new test must ship
 
-* `run`: `<name>.ast` **and** `<name>.expected`; optional `<name>.expected_stderr`.
+* `run`: `<name>.asmo` **and** `<name>.expected`; optional `<name>.expected_stderr`.
   Program must exit 0. First line of program output is discarded, so the file must
   print at least one line (an empty `.expected` works only if the program prints
   exactly *nothing*, because the shift leaves an empty string rather than a blank line).
-* `runtime`: `<name>.ast` **and** `<name>.exit` (decimal, no newline required — it is
+* `runtime`: `<name>.asmo` **and** `<name>.exit` (decimal, no newline required — it is
   string-compared, so `101` not `101\n`); optional `.expected`, `.expected_stderr`.
-* `warnings`: `<name>.ast` + `<name>.expected_warn` where line 1 is the literal text to
+* `warnings`: `<name>.asmo` + `<name>.expected_warn` where line 1 is the literal text to
   find, e.g. `warning[W0001]: unused variable`.
-* `diagnostics`: `<name>.ast` + `<name>.expected_err` where line 1 is the literal text
+* `diagnostics`: `<name>.asmo` + `<name>.expected_err` where line 1 is the literal text
   to find, e.g. `error[E0101]: type mismatch`.
 
 Names must be **unique per basename across all sections**, because every build writes
-`build/<basename>.exe`; `tests/run/foo.ast` and `tests/runtime/foo.ast` would share an
-artifact and an `.astra-artifacts.txt` entry.
+`build/<basename>.exe`; `tests/run/foo.asmo` and `tests/runtime/foo.asmo` would share an
+artifact and an `.asmora-artifacts.txt` entry.
 
 ### 1.4 Landmines: things fixtures depend on without saying so
 
@@ -99,12 +99,12 @@ These are not hypothetical — they are live bugs in the runner's assumptions, a
 stage-3 fixture has to work around them until §7 lands.
 
 **L1 — the `tail -n +2` shift is tied to the banner's existence and position.**
-`astra run` prints *warnings before the banner*. Observed:
+`asmora run` prints *warnings before the banner*. Observed:
 
 ```
-$ build/astra.exe run tests/warnings/unused_var.ast 2>/dev/null
+$ build/asmora.exe run tests/warnings/unused_var.asmo 2>/dev/null
 warning[W0001]: unused variable
-  --> tests/warnings/unused_var.ast:2:9
+  --> tests/warnings/unused_var.asmo:2:9
    |
  2 |     Int unused = 5;
    |         ^^^^^^ prefix the name with '_' if it is intentional
@@ -120,7 +120,7 @@ unused locals (this document uses `_`-prefixed names where a variable is genuine
 unused, since `W0001` is suppressed for those).
 
 **L2 — a missing or misspelled marker file silently disables a test.** `[ -f "$exp" ] && run_one`
-means `struct_copy.ast` + `struct_copy.expecteds` (typo) is reported as *nothing*: the
+means `struct_copy.asmo` + `struct_copy.expecteds` (typo) is reported as *nothing*: the
 suite stays green and the case is unrun. This is the single easiest way to ship a stage-3
 "tested" feature with zero tests.
 
@@ -181,7 +181,7 @@ to inspect `build/<name>.asm`, which no section currently does.
 
 Run on a scratch path, not in the repo:
 
-```astra
+```asmora
 struct Point { Int x; Int y; }
 process main() -> Void { Point p = Point(); p.x = 1; io.println(p.x); }
 ```
@@ -199,13 +199,13 @@ error[E0100]: syntax error
 error: could not compile ... due to 2 previous errors
 ```
 
-```astra
+```asmora
 Int[4] a = 0;   a[0] = 7;
 ```
 → `E0100` at the `[` ("expected an identifier"), then a cascade that hits the 20-error
 cap and reports "21 previous errors".
 
-```astra
+```asmora
 Int* p = &x;    Int y = *x;    Int* q = null;
 ```
 → `E0100` at the `*` ("expected an identifier") and at the unary `*` / `&`
@@ -224,7 +224,7 @@ to match the existing 22.
 
 ## 3. Syntax assumptions the fixtures encode
 
-A test plan cannot dodge this: the `.ast` sources have to be spelled *some* way. The
+A test plan cannot dodge this: the `.asmo` sources have to be spelled *some* way. The
 choices below are the smallest extensions consistent with the existing language
 (type-first declarations, C-like operators, `TT_LBRACKET`/`TT_STAR`/`TT_AMP`/`TT_DOT`
 already exist as tokens). **If stage 3 picks a different spelling, only the fixtures'
@@ -236,7 +236,7 @@ declaration lines change** — the assertions and expected output do not.
 | A2 | Declaration without initialiser zero-fills (spec §3) | `Point p;` is all-zeroes | if a constructor is required, add `Point()`/`Point{0,0}` per site |
 | A3 | Fixed array, type-first | `Int[4] a;` | C-style `Int a[4];` — mechanical rewrite of `T[n] name` → `T name[n]` |
 | A4 | Pointers | `Int* p;` `&x` `*p` `p + i` (scaled by `sizeof(elem)`) `p == null` | if `null` is not a literal, use `0`; if pointer arithmetic is absent, the two `*(q + 1)` lines in T12/T13 become `q[1]` |
-| A5 | Heap | `alloc(Int bytes) -> T*` (16-byte aligned, zeroed, **null on failure**), `free(T*)` (no-op on null) | `astra_alloc`/`astra_free`, `mem.alloc`/`mem.free`, or `new T` / `new T[n]` — see the table under §3.1 |
+| A5 | Heap | `alloc(Int bytes) -> T*` (16-byte aligned, zeroed, **null on failure**), `free(T*)` (no-op on null) | `asmora_alloc`/`asmora_free`, `mem.alloc`/`mem.free`, or `new T` / `new T[n]` — see the table under §3.1 |
 | A6 | Size introspection | `sizeof(T)` and `sizeof(T[n])` → `Int` | without any size primitive, T6 only (see §6 and gap G8) |
 | A7 | Casts | `(Int*)(raw + 1)` | without casts, T15/T16 are unreachable — see §5.6 note and gap G8 |
 | A8 | Distinct panic exit codes | `102` index OOB, `103` null deref, `104` allocation failure (see §4) | if all panics stay `101`, T17–T19 still work but can no longer prove *which* panic fired; message text must then be exact (it is — `.expected_stderr` is an exact compare) |
@@ -244,11 +244,11 @@ declaration lines change** — the assertions and expected output do not.
 ### 3.1 If A5 is spelled differently
 
 The runtime already exports a stable ABI (`docs/STANDARD_LIBRARY.md`):
-`astra_alloc(rcx = bytes) -> rax` (16-byte aligned, **zeroed, or 0**) and
-`astra_free(rcx = ptr)`. The fixtures assume the language surfaces exactly that pair as
+`asmora_alloc(rcx = bytes) -> rax` (16-byte aligned, **zeroed, or 0**) and
+`asmora_free(rcx = ptr)`. The fixtures assume the language surfaces exactly that pair as
 `alloc`/`free`, because it is the smallest possible surface and it makes size explicit
 (which the OOM and misalignment cases need). Three plausible alternatives, all
-mechanically convertible (`alloc(n)` → `astra_alloc(n)` is a rename; `new Int` needs
+mechanically convertible (`alloc(n)` → `asmora_alloc(n)` is a rename; `new Int` needs
 `sizeof` internally and cannot express a raw byte count, so T14/T15 would need a
 size-taking form anyway).
 
@@ -257,23 +257,23 @@ size-taking form anyway).
 ## 4. Runtime contract stage 3 must define
 
 `docs/LANGUAGE_SPEC.md` documents exactly one panic: integer `/` or `%` by zero →
-`astra: division by zero` on stderr, exit **101**. Stage 3 adds at least three more
+`asmora: division by zero` on stderr, exit **101**. Stage 3 adds at least three more
 failure modes and they must not collide, or every test in `tests/runtime` becomes a
 test of "something went wrong", not "this went wrong".
 
 | Class | Message (stderr, single line) | Exit | Existing? |
 |---|---|---|---|
-| integer div/mod by zero | `astra: division by zero` | 101 | **yes** — two tests pin it, do not change |
-| generic panic | `astra: runtime panic` | 101 | yes (`astra_panic`, 23-byte literal) |
-| array index out of bounds | `astra: index out of bounds` | **102** (proposed) | no |
-| null pointer dereference | `astra: null pointer dereference` | **103** (proposed) | no |
-| allocation failure (if panicking) | `astra: allocation failed` | **104** (proposed) | no |
+| integer div/mod by zero | `asmora: division by zero` | 101 | **yes** — two tests pin it, do not change |
+| generic panic | `asmora: runtime panic` | 101 | yes (`asmora_panic`, 23-byte literal) |
+| array index out of bounds | `asmora: index out of bounds` | **102** (proposed) | no |
+| null pointer dereference | `asmora: null pointer dereference` | **103** (proposed) | no |
+| allocation failure (if panicking) | `asmora: allocation failed` | **104** (proposed) | no |
 
-Cheapest implementation: generalise `astra_panic` to take `(rcx = msg ptr, rdx = len,
+Cheapest implementation: generalise `asmora_panic` to take `(rcx = msg ptr, rdx = len,
 r8 = code)` and `ExitProcess(r8)`, keeping the existing zero-arg entry point so
-`astra_div_zero` and the current 101 tests are untouched.
+`asmora_div_zero` and the current 101 tests are untouched.
 
-**Design note on OOM.** The documented ABI says `astra_alloc` returns **0** on failure,
+**Design note on OOM.** The documented ABI says `asmora_alloc` returns **0** on failure,
 and that is the better contract to test: it makes allocation failure *handleable* in the
 language (`if (p == null) { ... } else { ... }`) instead of fatal. T14 asserts the
 null-return contract; T20 asserts the panic variant and should be deleted if the
@@ -295,32 +295,32 @@ language surface that does not exist in any form yet (A6, A7).
 
 | ID | File | Section | Proves | Deps |
 |----|------|---------|--------|------|
-| T1 | `struct_decl.ast` | run | declaration parses, storage allocated, zero-init of fields | A1 A2 |
-| T2 | `struct_field_rw.ast` | run | field read/write for all five value types, field `+=`, field in expression | A1 A2 |
-| T3 | `struct_nested.ast` | run | nested struct layout, dotted path, nested member copy | A1 A2 |
-| T4 | `struct_copy_value.ast` | run | copy on init, on assignment, on argument passing, on array element assignment — no aliasing | A1–A3 |
-| T5 | `struct_return.ast` | run | return by value, 16-byte (rax:rdx) and 24-byte (hidden pointer) structs, identity through param+return | A1 |
-| T6 | `struct_size_align.ast` | run | `sizeof` of structs with padding, of primitives, of arrays | A1 A6 |
-| T7 | `struct_stride.ast` | run | array-of-struct stride (16- and 24-byte elements) without `sizeof` | A1 A3 |
-| T8 | `arr_decl.ast` | run | fixed arrays of Int/Float/Bool, length 1, zero-init | A3 |
-| T9 | `arr_index_rw.ast` | run | read/write with literal, variable and computed index; element `+=`; boundary indices 0 and n-1 | A3 |
-| T10 | `arr_of_structs.ast` | run | `arr[i].field` read/write, array element struct copy is a value copy | A1 A3 |
-| T11 | `agg_globals.ast` | run | `global` struct and `global` array: static storage, zero-init, RIP-relative field/element access | A1 A2 A3 |
-| T12 | `heap_alloc.ast` | run | `alloc` returns non-null, zeroed memory; store/load; pointer arithmetic scales by element size | A4 A5 |
-| T13 | `heap_free.ast` | run | `free` releases without corrupting neighbouring blocks; `free(null)` is a no-op | A4 A5 |
-| T14 | `alloc_fail.ast` | run | OOM returns null and is **handleable** in source | A4 A5 |
-| T15 | `struct_with_array.ast` | run | struct field of array type, `h.v[i]` path, `sizeof` of the whole struct | A1 A3 A6 |
-| T16 | `misaligned_scalar.ast` | run | odd-address Int/Float/Char load+store does not fault | A4 A5 A7 |
-| T17 | `misaligned_struct_copy.ast` | run | 16-byte struct copy at an odd address (must not use `movdqa`/`movaps`) | A4 A5 A7 |
-| T18 | `arr_oob_neg.ast` | runtime | negative index → 102, message, no partial garbage | A3 A8 |
-| T19 | `arr_oob_high.ast` | runtime | index == length → 102; index == length-1 is legal | A3 A8 |
-| T20 | `alloc_fail_panic.ast` | runtime | *(alternative contract)* OOM panics → 104 | A5 A8 |
-| T21 | `null_deref.ast` | runtime | null deref → 103, checked not faulted | A4 A8 |
-| T22 | `deref_non_ptr.ast` | diagnostics | `*int` rejected at compile time | — |
-| T23 | `ptr_type_mismatch.ast` | diagnostics | `Float* = &Int` rejected | — |
-| T24 | `struct_unknown_field.ast` | diagnostics | `p.z` rejected | A1 |
-| T25 | `array_size_invalid.ast` | diagnostics | `Int[0]` rejected | A3 |
-| T26 | `agg_frame_overflow.ast` | diagnostics | oversized stack aggregate is a diagnostic, not a stack overflow | A3 |
+| T1 | `struct_decl.asmo` | run | declaration parses, storage allocated, zero-init of fields | A1 A2 |
+| T2 | `struct_field_rw.asmo` | run | field read/write for all five value types, field `+=`, field in expression | A1 A2 |
+| T3 | `struct_nested.asmo` | run | nested struct layout, dotted path, nested member copy | A1 A2 |
+| T4 | `struct_copy_value.asmo` | run | copy on init, on assignment, on argument passing, on array element assignment — no aliasing | A1–A3 |
+| T5 | `struct_return.asmo` | run | return by value, 16-byte (rax:rdx) and 24-byte (hidden pointer) structs, identity through param+return | A1 |
+| T6 | `struct_size_align.asmo` | run | `sizeof` of structs with padding, of primitives, of arrays | A1 A6 |
+| T7 | `struct_stride.asmo` | run | array-of-struct stride (16- and 24-byte elements) without `sizeof` | A1 A3 |
+| T8 | `arr_decl.asmo` | run | fixed arrays of Int/Float/Bool, length 1, zero-init | A3 |
+| T9 | `arr_index_rw.asmo` | run | read/write with literal, variable and computed index; element `+=`; boundary indices 0 and n-1 | A3 |
+| T10 | `arr_of_structs.asmo` | run | `arr[i].field` read/write, array element struct copy is a value copy | A1 A3 |
+| T11 | `agg_globals.asmo` | run | `global` struct and `global` array: static storage, zero-init, RIP-relative field/element access | A1 A2 A3 |
+| T12 | `heap_alloc.asmo` | run | `alloc` returns non-null, zeroed memory; store/load; pointer arithmetic scales by element size | A4 A5 |
+| T13 | `heap_free.asmo` | run | `free` releases without corrupting neighbouring blocks; `free(null)` is a no-op | A4 A5 |
+| T14 | `alloc_fail.asmo` | run | OOM returns null and is **handleable** in source | A4 A5 |
+| T15 | `struct_with_array.asmo` | run | struct field of array type, `h.v[i]` path, `sizeof` of the whole struct | A1 A3 A6 |
+| T16 | `misaligned_scalar.asmo` | run | odd-address Int/Float/Char load+store does not fault | A4 A5 A7 |
+| T17 | `misaligned_struct_copy.asmo` | run | 16-byte struct copy at an odd address (must not use `movdqa`/`movaps`) | A4 A5 A7 |
+| T18 | `arr_oob_neg.asmo` | runtime | negative index → 102, message, no partial garbage | A3 A8 |
+| T19 | `arr_oob_high.asmo` | runtime | index == length → 102; index == length-1 is legal | A3 A8 |
+| T20 | `alloc_fail_panic.asmo` | runtime | *(alternative contract)* OOM panics → 104 | A5 A8 |
+| T21 | `null_deref.asmo` | runtime | null deref → 103, checked not faulted | A4 A8 |
+| T22 | `deref_non_ptr.asmo` | diagnostics | `*int` rejected at compile time | — |
+| T23 | `ptr_type_mismatch.asmo` | diagnostics | `Float* = &Int` rejected | — |
+| T24 | `struct_unknown_field.asmo` | diagnostics | `p.z` rejected | A1 |
+| T25 | `array_size_invalid.asmo` | diagnostics | `Int[0]` rejected | A3 |
+| T26 | `agg_frame_overflow.asmo` | diagnostics | oversized stack aggregate is a diagnostic, not a stack overflow | A3 |
 
 Ordering advice: land T1–T5 first (they define the semantics everything else assumes),
 then T8/T9/T10, then T7/T15, then T11/T12/T13/T14, then the diagnostics block, and
@@ -330,11 +330,11 @@ T6/T16/T17 last because they depend on surface (A6/A7) that stage 3 may not reac
 
 ### 5.1 Struct declaration and field access
 
-#### T1 — `struct_decl.ast`
+#### T1 — `struct_decl.asmo`
 
-`tests/run/struct_decl.ast`
+`tests/run/struct_decl.asmo`
 
-```astra
+```asmora
 #use std.io
 
 // A declaration without an initialiser must zero the whole object (spec §3).
@@ -361,11 +361,11 @@ exit 0, no `.expected_stderr`.
 
 ---
 
-#### T2 — `struct_field_rw.ast`
+#### T2 — `struct_field_rw.asmo`
 
-`tests/run/struct_field_rw.ast`
+`tests/run/struct_field_rw.asmo`
 
-```astra
+```asmora
 #use std.io
 
 // Every value type as a field, written then read back, plus a field used in a
@@ -384,7 +384,7 @@ process main() -> Void {
     r.score = 1.5;
     r.active = true;
     r.grade = 'B';
-    r.name = "astra";
+    r.name = "asmora";
 
     io.println(r.id);
     io.println(r.score);
@@ -405,7 +405,7 @@ process main() -> Void {
 1.5
 true
 B
-astra
+asmora
 50
 3.0
 ```
@@ -417,11 +417,11 @@ field expression.
 
 ---
 
-#### T3 — `struct_nested.ast`
+#### T3 — `struct_nested.asmo`
 
-`tests/run/struct_nested.ast`
+`tests/run/struct_nested.asmo`
 
-```astra
+```asmora
 #use std.io
 
 struct Inner {
@@ -473,11 +473,11 @@ process main() -> Void {
 
 ---
 
-#### T4 — `struct_copy_value.ast`
+#### T4 — `struct_copy_value.asmo`
 
-`tests/run/struct_copy_value.ast`
+`tests/run/struct_copy_value.asmo`
 
-```astra
+```asmora
 #use std.io
 
 // Value semantics in all four places a copy can happen: initialisation,
@@ -541,11 +541,11 @@ pass on a completely broken implementation.
 
 ---
 
-#### T5 — `struct_return.ast`
+#### T5 — `struct_return.asmo`
 
-`tests/run/struct_return.ast`
+`tests/run/struct_return.asmo`
 
-```astra
+```asmora
 #use std.io
 
 // Two sizes: 16 bytes (returned in rax:rdx) and 24 bytes (returned through a
@@ -617,16 +617,16 @@ process main() -> Void {
 `pass_through` is the identity path: param by value in, return by value out, no local
 copy in between — the one place a lazy implementation aliases the caller's storage.
 Treat this as stretch if return-by-value is not in the first cut; if it is cut,
-`struct_return.ast` becomes a `diagnostics` case asserting `E0300`, so the decision is
+`struct_return.asmo` becomes a `diagnostics` case asserting `E0300`, so the decision is
 recorded either way.
 
 ---
 
-#### T15 — `struct_with_array.ast`
+#### T15 — `struct_with_array.asmo`
 
-`tests/run/struct_with_array.ast`
+`tests/run/struct_with_array.asmo`
 
-```astra
+```asmora
 #use std.io
 
 // An aggregate inside an aggregate: the array must be laid out inline, not as a
@@ -676,11 +676,11 @@ survives as a check that `n` sits at offset 24 and not offset 8.
 
 ### 5.2 Arrays
 
-#### T8 — `arr_decl.ast`
+#### T8 — `arr_decl.asmo`
 
-`tests/run/arr_decl.ast`
+`tests/run/arr_decl.asmo`
 
-```astra
+```asmora
 #use std.io
 
 process main() -> Void {
@@ -737,11 +737,11 @@ a float and formatted as one.
 
 ---
 
-#### T9 — `arr_index_rw.ast`
+#### T9 — `arr_index_rw.asmo`
 
-`tests/run/arr_index_rw.ast`
+`tests/run/arr_index_rw.asmo`
 
-```astra
+```asmora
 #use std.io
 
 process main() -> Void {
@@ -806,11 +806,11 @@ copied from a variable, and that the multiply/add inside `[]` uses the right pre
 
 ---
 
-#### T10 — `arr_of_structs.ast`
+#### T10 — `arr_of_structs.asmo`
 
-`tests/run/arr_of_structs.ast`
+`tests/run/arr_of_structs.asmo`
 
-```astra
+```asmora
 #use std.io
 
 struct Item {
@@ -862,11 +862,11 @@ process main() -> Void {
 1
 ```
 
-#### T7 — `struct_stride.ast`
+#### T7 — `struct_stride.asmo`
 
-`tests/run/struct_stride.ast`
+`tests/run/struct_stride.asmo`
 
-```astra
+```asmora
 #use std.io
 
 // Stride check that needs no sizeof: neighbouring elements must not overlap,
@@ -931,11 +931,11 @@ This is the test that catches a stride computed as `sizeof(field)` instead of
 `sizeof(struct)`: with a 16-byte struct and an 8-byte stride, `a[1].val = 77` lands on
 `a[0]`'s second word and `io.println(a[0].val)` prints `77`.
 
-#### T11 — `agg_globals.ast`
+#### T11 — `agg_globals.asmo`
 
-`tests/run/agg_globals.ast`
+`tests/run/agg_globals.asmo`
 
-```astra
+```asmora
 #use std.io
 
 // Aggregates in static storage: the layout must be resolvable at link time, the
@@ -992,11 +992,11 @@ the struct/array placement is what is new here.
 
 ### 5.3 Size and alignment
 
-#### T6 — `struct_size_align.ast` (needs A6 `sizeof`)
+#### T6 — `struct_size_align.asmo` (needs A6 `sizeof`)
 
-`tests/run/struct_size_align.ast`
+`tests/run/struct_size_align.asmo`
 
-```astra
+```asmora
 #use std.io
 
 // Layout assertions. Numbers below are "Layout A" from §6: Bool and Char are one
@@ -1070,17 +1070,17 @@ Pick one *before* writing the expected file, and write the choice into
 
 ### 5.4 Heap
 
-#### T12 — `heap_alloc.ast`
+#### T12 — `heap_alloc.asmo`
 
-`tests/run/heap_alloc.ast`
+`tests/run/heap_alloc.asmo`
 
-```astra
+```asmora
 #use std.io
 
 process main() -> Void {
     Int* p = alloc(8);
     io.println(p == null);   // false: 8 bytes must succeed
-    io.println(*p);          // 0: astra_alloc zeroes the block
+    io.println(*p);          // 0: asmora_alloc zeroes the block
     *p = 42;
     io.println(*p);
 
@@ -1109,11 +1109,11 @@ false
 done
 ```
 
-#### T13 — `heap_free.ast`
+#### T13 — `heap_free.asmo`
 
-`tests/run/heap_free.ast`
+`tests/run/heap_free.asmo`
 
-```astra
+```asmora
 #use std.io
 
 process main() -> Void {
@@ -1167,14 +1167,14 @@ visible. Do not add a double-free test — Windows heap behaviour there is
 non-deterministic and the runtime would need a check to make it testable, which is out
 of scope.
 
-#### T14 — `alloc_fail.ast`
+#### T14 — `alloc_fail.asmo`
 
-`tests/run/alloc_fail.ast`
+`tests/run/alloc_fail.asmo`
 
-```astra
+```asmora
 #use std.io
 
-// astra_alloc returns 0 when HeapAlloc fails (STANDARD_LIBRARY.md, stable ABI).
+// asmora_alloc returns 0 when HeapAlloc fails (STANDARD_LIBRARY.md, stable ABI).
 // Requesting INT64_MAX bytes is the only deterministic way to fail without a
 // mock allocator: the request is arithmetically impossible to satisfy.
 process main() -> Void {
@@ -1208,11 +1208,11 @@ instead of panicking — which is what the runtime ABI already does. If stage 3 
 to panic instead, use T20 and delete this one; do not ship both, because they are
 mutually exclusive contracts.
 
-#### T20 — `alloc_fail_panic.ast` (alternative contract)
+#### T20 — `alloc_fail_panic.asmo` (alternative contract)
 
-`tests/runtime/alloc_fail_panic.ast`
+`tests/runtime/alloc_fail_panic.asmo`
 
-```astra
+```asmora
 #use std.io
 
 process main() -> Void {
@@ -1230,7 +1230,7 @@ start
 `tests/runtime/alloc_fail_panic.expected_stderr`
 
 ```
-astra: allocation failed
+asmora: allocation failed
 ```
 `tests/runtime/alloc_fail_panic.exit`
 
@@ -1253,11 +1253,11 @@ casts, they are unreachable — record that as a deliberate gap rather than dele
 them silently, because the alternative (a `packed`/`align(1)` struct attribute) is a
 bigger language change than the cast that removes the need for it.
 
-#### T16 — `misaligned_scalar.ast`
+#### T16 — `misaligned_scalar.asmo`
 
-`tests/run/misaligned_scalar.ast`
+`tests/run/misaligned_scalar.asmo`
 
-```astra
+```asmora
 #use std.io
 
 process main() -> Void {
@@ -1290,11 +1290,11 @@ process main() -> Void {
 Q
 ```
 
-#### T17 — `misaligned_struct_copy.ast`
+#### T17 — `misaligned_struct_copy.asmo`
 
-`tests/run/misaligned_struct_copy.ast`
+`tests/run/misaligned_struct_copy.asmo`
 
-```astra
+```asmora
 #use std.io
 
 struct Pair {
@@ -1340,11 +1340,11 @@ These three are `runtime` section because they must assert a **non-zero exit cod
 (`.expected_stderr` is an exact string compare, not a substring), so even if all codes
 stay 101 the *class* is still pinned by the message.
 
-#### T18 — `arr_oob_neg.ast`
+#### T18 — `arr_oob_neg.asmo`
 
-`tests/runtime/arr_oob_neg.ast`
+`tests/runtime/arr_oob_neg.asmo`
 
-```astra
+```asmora
 #use std.io
 
 process main() -> Void {
@@ -1370,7 +1370,7 @@ start
 `tests/runtime/arr_oob_neg.expected_stderr`
 
 ```
-astra: index out of bounds
+asmora: index out of bounds
 ```
 `tests/runtime/arr_oob_neg.exit`
 
@@ -1378,11 +1378,11 @@ astra: index out of bounds
 102
 ```
 
-#### T19 — `arr_oob_high.ast`
+#### T19 — `arr_oob_high.asmo`
 
-`tests/runtime/arr_oob_high.ast`
+`tests/runtime/arr_oob_high.asmo`
 
-```astra
+```asmora
 #use std.io
 
 process main() -> Void {
@@ -1410,7 +1410,7 @@ start
 `tests/runtime/arr_oob_high.expected_stderr`
 
 ```
-astra: index out of bounds
+asmora: index out of bounds
 ```
 `tests/runtime/arr_oob_high.exit`
 
@@ -1421,11 +1421,11 @@ astra: index out of bounds
 The `9` on stdout before the panic is intentional: it proves the check is at the access,
 not at function entry, and that stdout written before a panic is flushed.
 
-#### T21 — `null_deref.ast`
+#### T21 — `null_deref.asmo`
 
-`tests/runtime/null_deref.ast`
+`tests/runtime/null_deref.asmo`
 
-```astra
+```asmora
 #use std.io
 
 process main() -> Void {
@@ -1449,7 +1449,7 @@ true
 `tests/runtime/null_deref.expected_stderr`
 
 ```
-astra: null pointer dereference
+asmora: null pointer dereference
 ```
 `tests/runtime/null_deref.exit`
 
@@ -1485,11 +1485,11 @@ defensible choice, but then the `.expected_err` first line changes to
 `error[E0101]: type mismatch` and the test no longer distinguishes "wrong type" from
 "this is not a pointer at all". Pick one and document it in `LANGUAGE_SPEC.md` §9.
 
-#### T22 — `deref_non_ptr.ast`
+#### T22 — `deref_non_ptr.asmo`
 
-`tests/diagnostics/deref_non_ptr.ast`
+`tests/diagnostics/deref_non_ptr.asmo`
 
-```astra
+```asmora
 process main() -> Void {
     Int _x = 5;
     Int _y = *_x;
@@ -1502,11 +1502,11 @@ process main() -> Void {
 error[E0202]: cannot dereference a non-pointer
 ```
 
-#### T23 — `ptr_type_mismatch.ast`
+#### T23 — `ptr_type_mismatch.asmo`
 
-`tests/diagnostics/ptr_type_mismatch.ast`
+`tests/diagnostics/ptr_type_mismatch.asmo`
 
-```astra
+```asmora
 process main() -> Void {
     Int _i = 5;
     Float* _fp = &_i;
@@ -1523,11 +1523,11 @@ Add the struct variant (`struct P { Int x; }` + `P* p = &_i;`) as a second file 
 want the diagnostic to prove it reports both type names; a single-line message cannot
 show that, which is gap G2.
 
-#### T24 — `struct_unknown_field.ast`
+#### T24 — `struct_unknown_field.asmo`
 
-`tests/diagnostics/struct_unknown_field.ast`
+`tests/diagnostics/struct_unknown_field.asmo`
 
-```astra
+```asmora
 struct P {
     Int x;
 }
@@ -1544,11 +1544,11 @@ process main() -> Void {
 error[E0206]: no such field
 ```
 
-#### T25 — `array_size_invalid.ast`
+#### T25 — `array_size_invalid.asmo`
 
-`tests/diagnostics/array_size_invalid.ast`
+`tests/diagnostics/array_size_invalid.asmo`
 
-```astra
+```asmora
 process main() -> Void {
     Int[0] _a;
 }
@@ -1560,15 +1560,15 @@ process main() -> Void {
 error[E0205]: array length must be a positive constant
 ```
 
-Second file worth adding in the same shape (`array_size_nonconst.ast`): `Int n = 4; Int[n] _a;`
+Second file worth adding in the same shape (`array_size_nonconst.asmo`): `Int n = 4; Int[n] _a;`
 must fail with the same code — a fixed-size array whose length is only known at runtime
 is the classic stage-3 hole, since the frame is sized before codegen.
 
-#### T26 — `agg_frame_overflow.ast`
+#### T26 — `agg_frame_overflow.asmo`
 
-`tests/diagnostics/agg_frame_overflow.ast`
+`tests/diagnostics/agg_frame_overflow.asmo`
 
-```astra
+```asmora
 process main() -> Void {
     Int[1000] _a;
 }
@@ -1581,7 +1581,7 @@ error[E0201]: too many local bytes
 ```
 
 Why this is not optional: the locals region is `FRAME_LOCAL_MAX = 3904` bytes
-(`compiler/astra.inc`) and `sm_slot_bytes` rounds every aggregate up to a multiple of 8,
+(`compiler/asmora.inc`) and `sm_slot_bytes` rounds every aggregate up to a multiple of 8,
 so `Int[1000]` is 8000 bytes — 2× the frame. Without this diagnostic the generated
 `sub rsp` would either be wrong or silently overlap the argument staging area at
 `rbp-4096`, which produces memory corruption that no other test in this matrix would
@@ -1595,14 +1595,14 @@ layout is re-tuned. `Int[1000]` is safely over it either way.
 
 | File | Section | Asserts |
 |---|---|---|
-| `assign_array.ast` | diagnostics | `Int[2] a; Int[2] b; a = b;` — either rejected (C behaviour) or a value copy; decide and test, do not leave undefined |
-| `struct_field_dup.ast` | diagnostics | `struct P { Int x; Int x; }` → `E0105` |
-| `struct_redecl.ast` | diagnostics | two `struct P` → `E0105`; also `struct Int` clashing with a primitive |
-| `array_assign_struct.ast` | run | `xs[0] = xs[1]` where elements are 24 bytes (exercises the non-SSE copy path) |
-| `arr_oob_loop.ast` | runtime | `for (i = 0; i <= 3; i += 1)` on `Int[3]` → 102 after exactly 3 prints |
-| `arr_oob_const.ast` | diagnostics | literal `a[3]` on `Int[3]` → `E0204`, if the compiler folds constant indices |
-| `heap_use_after_free.ast` | — | **cannot be written**: no sanitizer and no allocator introspection on Windows; noted as a permanent blind spot |
-| `alloc_zero.ast` | run | `alloc(0)` must not crash and must return something `free` accepts |
+| `assign_array.asmo` | diagnostics | `Int[2] a; Int[2] b; a = b;` — either rejected (C behaviour) or a value copy; decide and test, do not leave undefined |
+| `struct_field_dup.asmo` | diagnostics | `struct P { Int x; Int x; }` → `E0105` |
+| `struct_redecl.asmo` | diagnostics | two `struct P` → `E0105`; also `struct Int` clashing with a primitive |
+| `array_assign_struct.asmo` | run | `xs[0] = xs[1]` where elements are 24 bytes (exercises the non-SSE copy path) |
+| `arr_oob_loop.asmo` | runtime | `for (i = 0; i <= 3; i += 1)` on `Int[3]` → 102 after exactly 3 prints |
+| `arr_oob_const.asmo` | diagnostics | literal `a[3]` on `Int[3]` → `E0204`, if the compiler folds constant indices |
+| `heap_use_after_free.asmo` | — | **cannot be written**: no sanitizer and no allocator introspection on Windows; noted as a permanent blind spot |
+| `alloc_zero.asmo` | run | `alloc(0)` must not crash and must return something `free` accepts |
 
 ---
 
@@ -1636,7 +1636,7 @@ additive wherever possible — nothing here requires rewriting the 148-line scri
 only G6 requires changing anything outside `tests/`.
 
 **G1 — the first stdout line is discarded unconditionally.** *(`tail -n +2`, lines 30
-and 63.)* Currently correct only because `astra run` always prints exactly one banner
+and 63.)* Currently correct only because `asmora run` always prints exactly one banner
 line first and no warnings. Any stage-3 fixture with an unused local gets a
 meaningless diff (L1), and if the banner ever moves to stderr every `run`/`runtime`
 test breaks at once.
@@ -1657,7 +1657,7 @@ migration of the existing 7:
 
 ```bash
 # in diag_one(), after `out` and `rc` are known
-_exp_full="${src%.ast}.expected_err_full"
+_exp_full="${src%.asmo}.expected_err_full"
 if [ -f "$_exp_full" ]; then
   # first error block only: from the first "error[" line up to the next
   # warning[/error: line
@@ -1679,9 +1679,9 @@ loop guards with `[ -f "$exp" ] && run_one ...`, so a typo silently removes the 
 Fix: invert the guard into a hard failure.
 
 ```bash
-for src in tests/run/*.ast; do
+for src in tests/run/*.asmo; do
   [ -e "$src" ] || continue
-  exp="${src%.ast}.expected"
+  exp="${src%.asmo}.expected"
   if [ ! -f "$exp" ]; then
     echo "FAIL $src (missing .expected)"; fail=$((fail+1)); continue
   fi
@@ -1704,8 +1704,8 @@ if [ ! -f "$exp_err" ] && [ -n "$err" ]; then
 fi
 ```
 
-**G5 — distinct panic classes cannot be distinguished.** `astra_panic` and
-`astra_div_zero` both exit 101, so a `null_deref` fixture asserting 101 would also pass
+**G5 — distinct panic classes cannot be distinguished.** `asmora_panic` and
+`asmora_div_zero` both exit 101, so a `null_deref` fixture asserting 101 would also pass
 if the program panicked for any other reason. This is a runtime/compiler change, not a
 runner change (§4): reserve 102/103/104. With them, `.exit` plus the exact
 `.expected_stderr` compare pins the class precisely — the `runtime` section is otherwise
@@ -1720,18 +1720,18 @@ belongs in the review checklist, not in someone's head.
 **G7 — no way to assert anything about generated code.** `build/<name>.asm` is emitted
 and nothing looks at it. `movdqa` vs `movdqu` (T17), `sub rsp` size, or "the aggregate
 copy used `rep movsb`" are only observable there. `tests/codegen` already exists and is
-empty. Smallest addition — a fifth loop, ~10 lines, using `astra build` then `grep -F`
+empty. Smallest addition — a fifth loop, ~10 lines, using `asmora build` then `grep -F`
 against a `.expected_asm` file:
 
 ```bash
 echo "== codegen =="
-for src in tests/codegen/*.ast; do
+for src in tests/codegen/*.asmo; do
   [ -e "$src" ] || continue
-  name="$(basename "$src" .ast)"
+  name="$(basename "$src" .asmo)"
   exp="tests/codegen/$name.expected_asm"
   [ -f "$exp" ] || continue
-  build/astra.exe clean >/dev/null 2>&1
-  if ! build/astra.exe build "$src" >/dev/null 2>&1; then
+  build/asmora.exe clean >/dev/null 2>&1
+  if ! build/asmora.exe build "$src" >/dev/null 2>&1; then
     echo "FAIL codegen/$name (build failed)"; fail=$((fail+1)); continue
   fi
   if grep -qF "$(head -1 "$exp")" "build/$name.asm"; then
@@ -1752,10 +1752,10 @@ is out of scope for stage 3, say so explicitly in the roadmap and accept T7 as t
 only layout coverage — do not leave T6 half-written.
 
 **G9 — artifacts accumulate and names collide.** Every build writes `build/<basename>.exe`
-and appends to `build/.astra-artifacts.txt`; two sections sharing a basename share an
-artifact, and nothing cleans between tests (`astra clean` exists and is never called by
+and appends to `build/.asmora-artifacts.txt`; two sections sharing a basename share an
+artifact, and nothing cleans between tests (`asmora clean` exists and is never called by
 the runner). Minimum: keep basenames unique across sections (this matrix does), and
-consider `astra clean` once before the suite.
+consider `asmora clean` once before the suite.
 
 **G10 — failure reasons are coarse.** A timeout reports `FAIL name (exit 124)` and a
 toolchain failure `(exit 3)`; both look like ordinary failures. Two `case` arms in the
@@ -1777,7 +1777,7 @@ risk, with the failure mode that would *not* be caught by the test itself:
 
 | Rank | Test | Why it is exposed | Would a failure be visible? |
 |---|---|---|---|
-| 1 | `diagnostics/type_mismatch` | `E0101` is the code every new aggregate check will reuse. If `types_assignable` grows structural/pointer cases, `Int age = "Astra"` must still be rejected *and* still underline column 15 with 7 carets. The runner only checks the first line, so a column regression passes unnoticed here — it would only show in `astra explain` output. | partly — code yes, span no |
+| 1 | `diagnostics/type_mismatch` | `E0101` is the code every new aggregate check will reuse. If `types_assignable` grows structural/pointer cases, `Int age = "Asmora"` must still be rejected *and* still underline column 15 with 7 carets. The runner only checks the first line, so a column regression passes unnoticed here — it would only show in `asmora explain` output. | partly — code yes, span no |
 | 2 | `run/nested_expr` | Temporaries are allocated by a depth counter from `rbp-4608`; aggregate temporaries (struct copies, array element addressing) will want that region, and a changed depth base or a missed decrement silently clobbers one operand. This test is the only one that nests four deep with mixed Int/Float. | yes, but the diff will look like an arithmetic bug |
 | 3 | `run/multi_calls` | Argument slots live at `rbp-4096..rbp-4128`, a fixed 4×8 region. Struct arguments cannot fit that shape (a 16-byte aggregate is passed by reference), so this region will be reworked. `inc(dbl(2)) + dbl(inc(2))` is the case where a wrong staging base breaks two calls in one expression. | yes |
 | 4 | `runtime/div_zero` + `runtime/mod_zero` | If panics are unified into one exit path (§4), the message and code 101 must survive. These are the canaries: they are the only tests that assert a specific panic. | yes, loudly |
@@ -1808,7 +1808,7 @@ A defensible "stage 3 done":
   `Bool` width decision deferred) written into `ROADMAP.md` §"Known gaps",
 * `docs/LANGUAGE_SPEC.md` §2 carries the chosen field layout, §9 carries the new
   diagnostic codes, and `docs/MEMORY_MODEL.md` drops the sentence "no language
-  construct calls `astra_alloc`".
+  construct calls `asmora_alloc`".
 
 That is 20 of 26 mandatory plus 6 conditional — and, importantly, none of it requires
 touching the runner. G1, G2, G3 and G4 should land before the *second* batch of stage-3
@@ -1826,7 +1826,7 @@ before writing fixtures:
   ty_size/ty_elem/ty_len/ty_sid/ty_eq/ty_is_agg/ty_ptr/ty_array/ty_struct` over a 32-byte
   descriptor, with `TY_MAX 256` entries. It registers `Bool` and `Char` with **size 8**
   — the Layout B option in §6.
-* `compiler/astra.inc` already defines `TY_STRUCT 9`, `TY_ARRAY 10`, `TY_PTR 11`,
+* `compiler/asmora.inc` already defines `TY_STRUCT 9`, `TY_ARRAY 10`, `TY_PTR 11`,
   `TY_NAMED 12` (a named-type/alias entry, not in the roadmap text), `FRAME_LOCAL_MAX 3904`
   and `E_FRAME 201`.
 * `compiler/sema.asm` has `sm_slot_bytes`, which rounds an aggregate's size up to a
@@ -1837,7 +1837,7 @@ before writing fixtures:
   tokens. So delimiters are already there and the remaining work is parser + a few
   keywords/builtins — which is why §3's assumptions are small.
 
-Despite that scaffolding, the shipped `build/astra.exe` still rejects struct, array and
+Despite that scaffolding, the shipped `build/asmora.exe` still rejects struct, array and
 pointer syntax at the parser (§2), so no stage-3 syntax is final.
 
 ## Appendix B — fixture hygiene rules for this codebase

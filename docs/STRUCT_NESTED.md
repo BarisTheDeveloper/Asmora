@@ -1,4 +1,4 @@
-# Nested struct support in Astra — observed behaviour and fix specification
+# Nested struct support in Asmora — observed behaviour and fix specification
 
 Status: investigation complete on `stage3-wip` @ `fb01e03`, compiler built with
 `bash tools/build_compiler.sh`. Every claim below is backed by a program that was
@@ -32,14 +32,14 @@ process codes, captured without a pipe.
 | 5 | nested `Float` field (`V{fx,y}`, `P{V pos; Float f}`) | `1.5 2 2.5`, exit 0. Correct. |
 | 6 | **inner struct declared *after* the outer** (`struct P{V pos;Int hp;} struct V{Int x;Int y;}`) | **`9` `8` `9` then SIGSEGV, exit 139.** Expected `7 8 9`. |
 | 7 | three-level forward chain `A{B b} B{C c;Int pad} C{Int x}` (`a.b.c.x=12; a.b.pad=13`) | **`13` `13`, exit 0.** Expected `12 13`. Silent wrong values. |
-| 8 | **self-reference** `struct Node{Node next;Int v;}` | accepted (`astra check` → `ok`, exit 0), builds, prints `5`, exit 0 |
+| 8 | **self-reference** `struct Node{Node next;Int v;}` | accepted (`asmora check` → `ok`, exit 0), builds, prints `5`, exit 0 |
 | 9 | **unknown field type** `struct A{Bogus b;Int x;}` | accepted, prints `4`, exit 0 (no E0111) |
 | 10 | **array of a struct as a field** `struct A{V[2] vs;Int t;}` (`a.t=5`) | prints `5` but the store is at `[rbp-8+32]` = `rbp+24`, i.e. **above the frame**; only 8 of 40 bytes reserved |
 | 11 | `q = p;` where both are `P` (identical type) | `error[E0101]: type mismatch … expected unknown, found unknown`, exit 1 |
 | 12 | `a = a;` (same variable) | compiles (identity check passes) |
 | 13 | `io.println(p.pos)` | builds, prints `413123214584` (an address) — contract wants E0119 |
 | 14 | `io.println(p)` | prints `0` (first 8 bytes of the struct as Int) — contract wants E0119 |
-| 15 | `global P g;` + `g.pos.x = 1` | **NASM rejects the generated asm** (`lea rax, [rel astra_g_g], rax`), exit 3 |
+| 15 | `global P g;` + `g.pos.x = 1` | **NASM rejects the generated asm** (`lea rax, [rel asmora_g_g], rax`), exit 3 |
 | 16 | 72 type-name uses then `B b; b.y = 7` | `error[E0112]: no such field` — the 65th+ name id silently aliases name id 0 |
 | 17 | 600-field struct | fields past 256 silently dropped → `E0112` on `f599` |
 | 18 | 11-level nesting | accepted and **works** (contract limit is 8, `E0203`) |
@@ -82,7 +82,7 @@ Two codegen defects do exist, but neither is about accumulation:
 * `cg_addr .ident .global` (`codegen.asm:361-371`) closes the `lea` with
   `t_closeb`, which is `"] , rax\n"` (`codegen.asm:72`, shared with the *store*
   path where `], rax` is the value operand). Result:
-  `lea rax, [rel astra_g_g], rax` → NASM error. So **any member access rooted at
+  `lea rax, [rel asmora_g_g], rax` → NASM error. So **any member access rooted at
   a global struct is uncompilable** (finding 15). `t_lea_global`
   (`codegen.asm:1287`) needs its own `"]\n"` terminator.
 * `cg_addr` returns 0 for an unsupported base kind and `.member` never checks it,
@@ -167,10 +167,10 @@ recomputed after the recount.
 Nothing distinguishes "declared later" from "is myself": the name map for any
 already-parsed struct resolves, and a self-reference just defers forever. Because
 `.defer` ends the pass silently, `Node{Node next;}` is accepted with `size = -1`
-(finding 8) and `astra check` exits 0. Likewise `MAX_STRUCT` (64) and
+(finding 8) and `asmora check` exits 0. Likewise `MAX_STRUCT` (64) and
 `MAX_FIELDS` (256) are enforced by *silently stopping* (`sema.asm:737-739`,
 `756-758`), there is no depth limit (finding 18), and no size limit — `E0203`
-from `docs/STAGE3_CONTRACTS.md` §3.2 is not defined in `astra.inc` at all.
+from `docs/STAGE3_CONTRACTS.md` §3.2 is not defined in `asmora.inc` at all.
 
 ### 2.3 Why copy and print fail (codegen-adjacent, not layout)
 
@@ -189,7 +189,7 @@ from `docs/STAGE3_CONTRACTS.md` §3.2 is not defined in `astra.inc` at all.
   (Unreachable today only because sema rejects the assignment first.)
 * `io.println(struct)` is not rejected (findings 13, 14): the builtin arg check
   accepts anything assignable to `TY_ANY`, and `cg_expr .member`/`.ident`
-  leave an address or a first-field value in `rax`, which `astra_print_int`
+  leave an address or a first-field value in `rax`, which `asmora_print_int`
   happily prints.
 
 ---
@@ -435,7 +435,7 @@ Two repairs:
 
 1. close the global `lea` correctly: add `t_lea_close: db "]", 10, 0` and use it
    at `codegen.asm:368` instead of `t_closeb`, so the emitted line is
-   `lea rax, [rel astra_g_<name>]`;
+   `lea rax, [rel asmora_g_<name>]`;
 2. make `.member` fail closed:
 
 ```
@@ -583,15 +583,15 @@ documented: a `String` field copies the descriptor, which is sound only while
   `E0203 struct too large / too many fields / too deeply nested`.
 * `io.println(p)` / `io.println(p.pos)` must hit E0119 in the builtin arg check
   in `check_call`/`.call_member` rather than falling through to
-  `astra_print_int` (findings 13, 14).
+  `asmora_print_int` (findings 13, 14).
 
 ---
 
 ## 5. Tests to add
 
-Fixtures follow `tests/run_tests.sh`: `tests/run/<name>.ast` + `<name>.expected`
-(stdout, without the `built …` line), and `tests/diagnostics/<name>.ast` +
-`<name>.expected_err` (first error line, and `astra build` must fail **and leave
+Fixtures follow `tests/run_tests.sh`: `tests/run/<name>.asmo` + `<name>.expected`
+(stdout, without the `built …` line), and `tests/diagnostics/<name>.asmo` +
+`<name>.expected_err` (first error line, and `asmora build` must fail **and leave
 no exe**). A sibling suite already exists at `tests/stage3_struct/{run,diag,pending}`
 with `self_referential`, `mutual_recursive`, `copy_*`; **extend it, do not
 duplicate or renumber its files.**
@@ -641,7 +641,7 @@ fixtures `struct_nested_depth2` / `_positions` are the only ones that pass today
 
 ### Regression note
 
-`tests/run/struct_fields.ast` (flat fields) and the 15 pre-existing run tests must
+`tests/run/struct_fields.asmo` (flat fields) and the 15 pre-existing run tests must
 stay byte-identical: the copy path in 4.6 only adds a branch taken for
 `ty_is_agg`, and 4.2/4.3 must not change any offset that is already correct — the
 depth-2 asm quoted in §1 is the reference output to diff against

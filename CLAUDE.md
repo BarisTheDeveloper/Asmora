@@ -1,4 +1,4 @@
-# CLAUDE.md — working on Astra
+# CLAUDE.md — working on Asmora
 
 Handoff notes for an AI coding agent continuing this project. Read this before
 touching anything; it records the constraints, the commands, and the traps that
@@ -6,14 +6,14 @@ have already cost real debugging time.
 
 ## What this is
 
-Astra is a statically typed, native-compiled language for Windows x86-64.
+Asmora is a statically typed, native-compiled language for Windows x86-64.
 The **compiler is written entirely in NASM assembly** (~19,000 lines across
 `compiler/` and `runtime/`). It emits NASM text, assembles with the `nasm.exe` of this
 repository and links a Windows PE with the linker that `toolchain.conf` names: MSVC `link.exe`
-or our own (`linker/`, in Astra), which is the one that users get.
+or our own (`linker/`, in Asmora), which is the one that users get.
 
 ```
-source.ast -> lexer -> parser -> AST -> sema -> NASM text -> nasm.exe -> link.exe -> .exe
+source.asmo -> lexer -> parser -> AST -> sema -> NASM text -> nasm.exe -> link.exe -> .exe
 ```
 
 **Hard constraints — do not violate:**
@@ -32,7 +32,7 @@ source.ast -> lexer -> parser -> AST -> sema -> NASM text -> nasm.exe -> link.ex
 | | |
 |---|---|
 | Branch | `stage3-wip` |
-| Tests | **8805/8805** expected (about 25 minutes; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `bash tools/run_tests_parallel.sh` runs the same tests in parallel copies on all threads in about 6 minutes, with `2` behind it on two) |
+| Tests | **8807/8807** expected (about 25 minutes; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `bash tools/run_tests_parallel.sh` runs the same tests in parallel copies on all threads in about 6 minutes, with `2` behind it on two) |
 | Phase | Stage 3.9 — architecture review done (`docs/ARCHITECTURE_REVIEW_STAGE3_9.md`); aggregate params/returns, pointers, `new`/`delete` done. Stages 4 and 5: typed IR, validator and lowering of the whole accepted language, **not integrated** (`docs/STAGE4_PROGRESS.md`, `docs/STAGE5_PROGRESS.md`) |
 
 Working: Int/Float/Bool/Char/String/Void, typed declarations, `const`,
@@ -64,16 +64,16 @@ runtime info, async, exceptions, cross-block optimisation, inlining.
 Verify before you touch anything:
 
 ```bash
-bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 8805/8805
+bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 8807/8807
 ```
 
 The build script used to skip the link step under Git Bash and report a stale
-`astra.exe` as built. It now deletes the old exe first; keep it that way.
+`asmora.exe` as built. It now deletes the old exe first; keep it that way.
 
 ## What is left
 
 Stage 15, the everyday conveniences, is done (`docs/STAGE15.md`). No stage is planned behind
-it. The version is 1.0.0 since 2026-12-26 (the author's decision) and published on GitHub as `v1.0.0`. After it, in December 2026: memory frees itself, use after `delete`
+it. Version 1.0.0 was published on GitHub on 2026-12-26 under the old name, Astra; the same day the author had the language renamed to Asmora (1.1.0). After it, in December 2026: memory frees itself, use after `delete`
 and an `Int` that overflows stop the program, addresses of local variables can be kept, long paths.
 Then the standalone download (`docs/STAGE15.md`, part 10). The author chose the licence on
 2026-12-26: Apache-2.0 with LLVM Exceptions (`LICENSE`, `docs/LICENSING.md`). Never change the
@@ -81,7 +81,7 @@ licence or publish a release without being asked to, and keep programs written f
 
 **Out of scope until explicitly asked:** classes, async, exceptions, `AnyType` runtime type info.
 
-**Stage 8 (done)**: `selfhost/` is a second compiler written in Astra, built by
+**Stage 8 (done)**: `selfhost/` is a second compiler written in Asmora, built by
 the seed and then by itself (`bash tools/bootstrap.sh`, stage2 == stage3). The
 seed stays the reference implementation and the one the test suite runs: a
 change to the language or to a diagnostic goes into both. See
@@ -97,14 +97,14 @@ for byte. `tools/diff_diag.sh` mutates fixtures and compares both;
 `docs/STDLIB.md`). A module is one file; a declaration `f` of module N is `f@N`
 inside both compilers, and a line number carries its module (seed: above bit 24,
 self-hosted: above bit 32), so mask it before printing. Names are bound just
-before an expression is checked (`compiler/module.asm`, `selfhost/25_modules.ast`);
+before an expression is checked (`compiler/module.asm`, `selfhost/25_modules.asmo`);
 later passes know nothing of modules. After a change there also run
 `MODULES=1 bash tools/diff_diag.sh`, `MODULES=1 ... tools/diff_test.sh` and
 `bash tools/test_selfhost_modules.sh`. `std/` is found relative to the compiler's
-own path: a copied `astra.exe` needs a copy of `std/`.
+own path: a copied `asmora.exe` needs a copy of `std/`.
 
-**Stage 12 (done)**: projects (`astra.toml`), incremental builds, `new`, `test`
-(`docs/STAGE12.md`). All of it is in the self-hosted compiler (`selfhost/75_units.ast`,
+**Stage 12 (done)**: projects (`asmora.toml`), incremental builds, `new`, `test`
+(`docs/STAGE12.md`). All of it is in the self-hosted compiler (`selfhost/75_units.asmo`,
 `82`-`88`); the seed only forwards the command line (`try_project` in
 `compiler/main.asm`, which must decide as `is_project_command` does). An object is
 reused when its key (`unit_key`) matches, so anything new that the code of a module
@@ -114,30 +114,30 @@ incremental and fresh builds must be byte-identical).
 
 **Stage 13 (done)**: packages from GitHub and folders (`docs/PACKAGES.md` for users,
 `docs/STAGE13.md` for how). In `selfhost/89`-`93`; the seed forwards. Only the commands
-choose and download; a build follows `astra.lock` and never uses the network. What comes
+choose and download; a build follows `asmora.lock` and never uses the network. What comes
 from a package, a lock file or the cache is untrusted: check it before it becomes a path
 or an argument. After a change there: `bash tests/run_package_tests.sh` (local
 repositories stand in for GitHub).
 
-**Stage 14 (done)**: language server, `astra fmt`, VS Code extension (`docs/LSP.md`,
+**Stage 14 (done)**: language server, `asmora fmt`, VS Code extension (`docs/LSP.md`,
 `docs/EDITOR_SETUP.md` for users, `docs/STAGE14.md` for how). `tools/build_lsp.sh` makes
-`build/self/astra-lsp.exe` out of the front end in `selfhost/` and of `lsp/`; there is no
-second parser or checker, and there must not be one. `selfhost/05_host.ast` has the hooks (empty in
+`build/self/asmora-lsp.exe` out of the front end in `selfhost/` and of `lsp/`; there is no
+second parser or checker, and there must not be one. `selfhost/05_host.asmo` has the hooks (empty in
 the compiler), `RECOVER` is the mode for unfinished code: it answers questions, it never
 makes diagnostics. New global state of the front end has to go into `reset_front_end()`
-(`lsp/96_analyze.ast`). A String lives as long as its arena: what is kept for later needs
-`keep()`; `ASTRA_LSP_TIDY=1` finds what was forgotten. After a change in `selfhost/00`-`45`,
+(`lsp/96_analyze.asmo`). A String lives as long as its arena: what is kept for later needs
+`keep()`; `ASMORA_LSP_TIDY=1` finds what was forgotten. After a change in `selfhost/00`-`45`,
 `82`, `89`-`92` or `lsp/`: `bash tests/run_lsp_tests.sh`. A new keyword or literal also goes
-into `editors/vscode/syntaxes/astra.tmLanguage.json` (the grammar test compares with the lexer).
+into `editors/vscode/syntaxes/asmora.tmLanguage.json` (the grammar test compares with the lexer).
 
 **Stage 15 (done)**: conveniences, methods, generics (`docs/STAGE15.md`). A method is a
 function `Point.move`, an instance of a generic is read again from the tokens of the
-declaration under a name like `List#Int~` (`compiler/generic.asm`, `selfhost/32_generics.ast`)
+declaration under a name like `List#Int~` (`compiler/generic.asm`, `selfhost/32_generics.asmo`)
 and checked only when something calls it; passes behind the type checker know neither. So
 several functions can have the same token as their place: never look a declaration up by its
 token alone. Names for messages go through `mod_shown`, `shown_name`.
 
-**Stage 15, the download (done)**: `linker/astra-link.ast` (`docs/LINKER.md`), `tools/make_dist.ps1`,
+**Stage 15, the download (done)**: `linker/asmora-link.asmo` (`docs/LINKER.md`), `tools/make_dist.ps1`,
 `tools/make_release.sh` (`docs/RELEASING.md`), `tools/dist/`, `examples/beginner/`. A new function of
 kernel32 also goes into the list `KERNEL32` of the linker. `VERSION` is the one version;
 `docs/RELEASING.md` lists where else it stands. A path in `toolchain.conf` that is not absolute starts at that file; `libs=`
@@ -148,7 +148,7 @@ section, import or relocation of generated code: `bash tests/run_dist_tests.sh`.
 compiler (`docs/STAGE10.md`: passes, invariants, limits, measurements). The
 seed's code generator is unchanged. After a change there: `bash
 tools/bootstrap.sh`, `bash tools/test_selfhost_opt.sh`, and random programs with
-`SELF=build/self/astrac.exe OPT=1 bash tools/diff_test.sh FIRST COUNT`. A value
+`SELF=build/self/asmorac.exe OPT=1 bash tools/diff_test.sh FIRST COUNT`. A value
 of the IR never leaves its block; passes mark, `rebuild()` rewrites.
 
 ## Ground rules that keep this project honest
@@ -163,12 +163,12 @@ of the IR never leaves its block; passes mark, `rebuild()` rewrites.
 
 ```bash
 python tools/setup_toolchain.py     # once: finds nasm/link/SDK, writes toolchain.conf
-bash tools/build_compiler.sh        # -> build/astra.exe
+bash tools/build_compiler.sh        # -> build/asmora.exe
 bash tests/run_tests.sh             # full suite
 bash tests/run_tests.sh --verbose   # per-test names
 ```
 
-CLI: `build/astra.exe {build,run,check,clean,explain,tokens,version} <file.ast>`,
+CLI: `build/asmora.exe {build,run,check,clean,explain,tokens,version} <file.asmo>`,
 and for projects and `--file`: `docs/STAGE12.md`
 
 Run the compiler from the repo root: the driver resolves `build\<base>.asm`
@@ -178,7 +178,7 @@ gives a misleading `NASM failed` (exit 3).
 ## Repository map
 
 ```
-compiler/astra.inc      all shared constants: TT_* tokens, N_* node kinds,
+compiler/asmora.inc      all shared constants: TT_* tokens, N_* node kinds,
                         TY_* types, NA_* node field offsets, E_* codes, externs
 compiler/mem.asm        bump arena, growable string builders (sb_*), b2_* text
                         buffers, Win32 file/process layer, mem_eq
@@ -189,18 +189,18 @@ compiler/generic.asm    generics: finding them, instances (between lexer and par
 compiler/parser.asm     recursive descent + precedence climbing -> AST
 compiler/sema.asm       symbol tables, scopes, struct table, type checking
 compiler/codegen.asm    AST -> NASM text
-compiler/ir.inc         typed IR layout, limits, codes (not part of astra.exe)
+compiler/ir.inc         typed IR layout, limits, codes (not part of asmora.exe)
 compiler/ir.asm         IR tables and builder
 compiler/irverify.asm   IR validator; tests in tests/ir, tools/build_ir_test.sh
-compiler/irlower.asm    AST-to-IR lowering: program, functions, statements (not part of astra.exe); tests
+compiler/irlower.asm    AST-to-IR lowering: program, functions, statements (not part of asmora.exe); tests
                         in tests/irlower, tools/build_irlower_test.sh
 compiler/irlexpr.asm    AST-to-IR lowering: expressions and addresses
 compiler/diagnostics.asm table of diagnostic codes + Rust-style rendering
 compiler/main.asm       CLI, toolchain config, build/run/check/clean
-lsp/                    language server and formatter, in Astra, on the front end of selfhost/
+lsp/                    language server and formatter, in Asmora, on the front end of selfhost/
 editors/vscode/         the VS Code extension: plain JavaScript, no packages
-linker/astra-link.ast   the linker, in Astra
-std/<name>/mod.ast      the standard library, in Astra; every function is in docs/STDLIB.md
+linker/asmora-link.asmo   the linker, in Asmora
+std/<name>/mod.asmo      the standard library, in Asmora; every function is in docs/STDLIB.md
 runtime/runtime.asm     freestanding runtime: printing, str_eq, alloc, panic
 runtime/heap.asm        the heap of a program: `new`, `delete`, texts, the collector, and the
                         shadow in which generated code looks before it uses a pointer
@@ -231,14 +231,14 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
    (`L = align16(max slot)`, `FRAME_LOCAL_MAX 0x2000008` = 32 MiB, `E0201`
    beyond; `MAX_VARS 8192`), temporaries sit below (`TEMP_MAX 444`, a
    spanned `E0203`; `check` runs codegen, so it reports it too), then 32
-   bytes of shadow space. The prologue is `mov eax, astra_frame_X` /
-   `call astra_chkstk` / `sub rsp, astra_frame_X`. Sibling blocks reuse slots;
+   bytes of shadow space. The prologue is `mov eax, asmora_frame_X` /
+   `call asmora_chkstk` / `sub rsp, asmora_frame_X`. Sibling blocks reuse slots;
    call blocks die with their statement. Call arguments are staged in
    temporaries; aggregate copies and results live in per-call blocks of locals.
    Layout and limits: `docs/FUNCTION_ABI.md` (Frame), `docs/ABI_HARDENING.md`.
-4. **Diagnostic codes live in five places**: `%define E_*` (warnings: `W_*`) in `astra.inc`,
+4. **Diagnostic codes live in five places**: `%define E_*` (warnings: `W_*`) in `asmora.inc`,
    `codetab` in `diagnostics.asm`, the `cs_*` code strings, the `ct_*` titles
-   (+ `CODE_COUNT`), and the `codes:` list in `main.asm` for `astra explain`.
+   (+ `CODE_COUNT`), and the `codes:` list in `main.asm` for `asmora explain`.
    An unregistered code is now fatal (`dg_ice`, exit 3), so forgetting one
    turns a normal error into a compiler crash. This has already happened once.
 5. **Node field widths.** `NA_LEN` (+76) and `NA_SPAN` (+80) are adjacent i32s;
@@ -253,7 +253,7 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
 
 * `runtime/runtime.obj` is tracked and changes on every build; restore it before
   committing unless the runtime changed. `toolchain.conf` and
-  `build/.astra-artifacts.txt` are machine-specific and not tracked.
+  `build/.asmora-artifacts.txt` are machine-specific and not tracked.
 * Paths over 259 characters: every path that goes to a Windows function goes through
   `uc_path` (`runtime/unicode.asm`); the Microsoft linker cannot open them, so it works in
   a short folder then (`mid_exe` in the seed, `WORK_DIR`/`short_dir`). The current folder
@@ -261,8 +261,8 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
 * The collector (`runtime/heap.asm`) finds pointers on the stack, in registers, in the
   sections of global variables and in objects, nowhere else: a runtime function that keeps
   the only pointer to a String or an object in memory of its own loses it. After a change to
-  the runtime or a code generator run fixtures with `ASTRA_HEAP_EVERY=1`. A checked pointer
-  is good only until the next call or `delete` (`may_delete` in `selfhost/63_cse.ast`,
+  the runtime or a code generator run fixtures with `ASMORA_HEAP_EVERY=1`. A checked pointer
+  is good only until the next call or `delete` (`may_delete` in `selfhost/63_cse.asmo`,
   `d_stamp` in `compiler/iropt.asm`).
 * A node of the tree of the seed can have two parents (`s += t` on a String shares its target): a
   pass that rewrites nodes has to mark what it has done.
@@ -275,12 +275,12 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
 * **P2**: a block whose locals have their address taken keeps its frame slots
   (a pointer to one may be used until the function ends); such arrays in sibling
   blocks add up against the 32 MiB limit. Other blocks reuse slots.
-* Stack overflow (64 MiB stack) prints `astra: stack overflow` and exits 101.
+* Stack overflow (64 MiB stack) prints `asmora: stack overflow` and exits 101.
   Deep recursion is otherwise unchecked: a one-parameter function worked
   100000 deep and overflowed at 1000000.
-* Every `add`, `sub`, `imul` and `neg` of an `Int` is followed by `jo astra_overflow` unless
+* Every `add`, `sub`, `imul` and `neg` of an `Int` is followed by `jo asmora_overflow` unless
   the result is known to fit (`IRIF_EXACT` in the seed, `overflows()` in
-  `selfhost/50_lower.ast`). Code of our own that wants to wrap uses `__wadd`, `__wsub`,
+  `selfhost/50_lower.asmo`). Code of our own that wants to wrap uses `__wadd`, `__wsub`,
   `__wmul`, which the self-hosted compiler makes one instruction of.
   Known limitations are classified in `docs/ABI_HARDENING.md`.
 * Same-named sources share `build\<name>.exe`; `build` refuses while the
@@ -290,24 +290,24 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
 
 ## Test runner contract
 
-* `tests/run/*.ast` — needs `.expected` (stdout). Optional `.expected_stderr`.
+* `tests/run/*.asmo` — needs `.expected` (stdout). Optional `.expected_stderr`.
   Unexpected stderr fails the test.
-* `tests/runtime/*.ast` — needs `.exit` (exact exit code) and optional
+* `tests/runtime/*.asmo` — needs `.exit` (exact exit code) and optional
   `.expected` / `.expected_stderr`.
-* `tests/warnings/*.ast` — needs `.expected_warn`; must exit 0. With `.expected` it is
+* `tests/warnings/*.asmo` — needs `.expected_warn`; must exit 0. With `.expected` it is
   also run and its output compared; `.expected_warn_full` is the whole output of `check`.
-* `tests/lifetime/pos/*.ast` — run tests: needs `.expected` (stdout), same as
-  `tests/run`. `tests/lifetime/neg/*.ast` — diagnostics: needs `.expected_err`
+* `tests/lifetime/pos/*.asmo` — run tests: needs `.expected` (stdout), same as
+  `tests/run`. `tests/lifetime/neg/*.asmo` — diagnostics: needs `.expected_err`
   (and optionally `.expected_err_full`, the exact first error block); must exit
-  1 and `astra build` must leave no `.exe`.
-* `tests/modules/run/*.ast` and `diag/*.ast` — as `tests/run` and
+  1 and `asmora build` must leave no `.exe`.
+* `tests/modules/run/*.asmo` and `diag/*.asmo` — as `tests/run` and
   `tests/diagnostics`, but of several files; those in `tests/modules/lib/` are
-  only imported. `tests/std/*.ast` run tests and `tests/std/runtime/*.ast`
+  only imported. `tests/std/*.asmo` run tests and `tests/std/runtime/*.asmo`
   runtime tests of the standard library.
 * `tests/diagnostics` may also carry `.expected_err_full`: when present the
   first four lines of output must match it exactly.
-* `tests/diagnostics/*.ast` — needs `.expected_err`; must exit 1, emit that
-  line, **and** `astra build` must fail leaving no `.exe`.
+* `tests/diagnostics/*.asmo` — needs `.expected_err`; must exit 1, emit that
+  line, **and** `asmora build` must fail leaving no `.exe`.
 * `== generated limit tests ==` builds sources on the fly (chain length, nesting,
   arena exhaustion) under `build/gen_*`.
 * `== cli ==` checks argument, name and path limits and the parser error cap,
@@ -315,15 +315,15 @@ docs/                   spec, architecture, memory model, roadmap, stage logs
 * `tests/run_package_tests.sh` (section `self-packages`): the package manager, in
   `build/pk_tmp/`, without a network.
 * `tests/run_lsp_tests.sh` (section `self-lsp`): server, formatter and extension, in
-  `build/lsp_tmp/` and `build/vscode_tmp/`; needs Node.js. `tests/lsp/format/*.ast` have the
+  `build/lsp_tmp/` and `build/vscode_tmp/`; needs Node.js. `tests/lsp/format/*.asmo` have the
   formatted text in `.expected`.
 * `tests/run_dist_tests.sh` (section `self-dist`): the linker, the ZIP file, installer and beginner
-  examples with only Windows in `PATH`, in `build/dist_tmp/`; `tests/dist/dist_tests.ast` is the program.
+  examples with only Windows in `PATH`, in `build/dist_tmp/`; `tests/dist/dist_tests.asmo` is the program.
 * `tests/run_build_tests.sh` (section `self-build`): the build system, in
   `build/bs_tmp/`; `tests/build/config/{good,bad}/*.toml` with the lines the output
   must have.
-* `tests/check_examples.ast` (not part of the suite; `build/astra.exe run tests/check_examples.ast`,
-  needs the self-hosted compiler): `examples/beginner/*.ast` in every mode of both compilers
+* `tests/check_examples.asmo` (not part of the suite; `build/asmora.exe run tests/check_examples.asmo`,
+  needs the self-hosted compiler): `examples/beginner/*.asmo` in every mode of both compilers
   against their `.expected`. A new example goes into its list `names` too.
 * A fixture missing its marker file is a **failure**, not a skip.
 * Line endings are normalised, so a CRLF checkout does not fail everything.

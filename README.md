@@ -1,27 +1,27 @@
-# Astra
+# Asmora
 
 A compiled, statically typed, low-level language for Windows x86-64.
 
 **The compiler is written in NASM assembly** — no C, no Rust, no Python, no
-TypeScript anywhere in the compiler or runtime. It parses `.ast` source,
+TypeScript anywhere in the compiler or runtime. It parses `.asmo` source,
 type-checks it, emits x86-64 NASM, assembles it with the `nasm.exe` that comes with it, and
-links a native PE with a linker of its own, written in Astra.
+links a native PE with a linker of its own, written in Asmora.
 
 ```
-> astra run hello.ast
-Hello, Astra!
+> asmora run hello.asmo
+Hello, Asmora!
 ```
 
 ## Using it
 
-**[Download Astra](https://github.com/BarisTheDeveloper/AstraLang/releases/latest)**: one
+**[Download Asmora](https://github.com/BarisTheDeveloper/Asmora/releases/latest)**: one
 ZIP file of about 1 MB with everything in it. No assembler, no Visual Studio and no administrator
 needed. Extract it, double-click `install.cmd`, and in a
 new terminal:
 
 ```
-astra new hello
-astra run hello
+asmora new hello
+asmora run hello
 ```
 
 Then read `docs/BEGINNER_GUIDE.md`, `docs/INSTALLATION.md` and the programs in
@@ -29,12 +29,16 @@ Then read `docs/BEGINNER_GUIDE.md`, `docs/INSTALLATION.md` and the programs in
 
 ## Status
 
-Version 1.0.0, the first public release. The language, the self-hosted compiler, modules,
+Version 1.1.0. The language, the self-hosted compiler, modules,
 projects, packages, the language server, the everyday conveniences and the standalone download of
 Stage 15 (`docs/STAGE15.md`) are done. Programs written for 1.0 are meant to keep working with
 every 1.x.
 
-Astra is open source under the Apache License 2.0 with LLVM Exceptions (`LICENSE`). Programs
+Until version 1.0.0 Asmora was called Astra. To move a program: files end in `.asmo` instead of
+`.ast` (also behind `#use`), `astra.toml` and `astra.lock` are `asmora.toml` and `asmora.lock`,
+and the command is `asmora`. The language itself is the same.
+
+Asmora is open source under the Apache License 2.0 with LLVM Exceptions (`LICENSE`). Programs
 that you compile with it are yours, without conditions: `docs/LICENSING.md`. What others wrote is
 in `THIRD_PARTY_NOTICES.md`.
 
@@ -69,20 +73,20 @@ Working today:
 * diagnostics with source excerpts and carets
 * CLI: `new`, `build`, `run`, `check`, `test`, `clean`, `add`, `remove`, `install`,
   `update`, `list`, `tree`, `fmt`, `lsp`, `explain`, `tokens`, `version`
-* **projects** with `astra.toml`, debug and release profiles, and incremental
+* **projects** with `asmora.toml`, debug and release profiles, and incremental
   builds: only modules that a change can affect are compiled again
   (`docs/STAGE12.md`)
-* **packages** from GitHub and from folders: `astra add owner/repo`, `astra.lock`,
+* **packages** from GitHub and from folders: `asmora add owner/repo`, `asmora.lock`,
   exact and repeatable versions, offline builds, no registry (`docs/PACKAGES.md`)
 * a **language server** made of the compiler's own front end, and an extension for
   **VS Code**: errors while you type, completion, hover, navigation, checked rename,
   highlighting (`docs/EDITOR_SETUP.md`)
-* a **formatter**, `astra fmt` (`docs/LSP.md`)
-* **modules**: `#use "file.ast"`, `#use std.name`, `pub` and private declarations,
+* a **formatter**, `asmora fmt` (`docs/LSP.md`)
+* **modules**: `#use "file.asmo"`, `#use std.name`, `pub` and private declarations,
   `module.name` (`docs/LANGUAGE_SPEC.md`, section 8)
-* a **standard library** in Astra: `std.io`, `std.string`, `std.math`,
+* a **standard library** in Asmora: `std.io`, `std.string`, `std.math`,
   `std.convert`, `std.memory`, `std.collections`, `std.fs`, `std.sys` (`docs/STDLIB.md`)
-* 8805 automated tests (`bash tests/run_tests.sh`)
+* 8807 automated tests (`bash tests/run_tests.sh`)
 
 Not implemented: heap arrays (use `List[T]`), pointer arithmetic, classes,
 `AnyType`, namespaces, macros, async, threads,
@@ -95,44 +99,44 @@ Known limitations are listed in `CLAUDE.md`.
 ```
 compiler/     the compiler (NASM): lexer, parser, sema, codegen, diagnostics, CLI
 runtime/      freestanding runtime (NASM, kernel32 only)
-std/          the standard library, written in Astra
+std/          the standard library, written in Asmora
 examples/     sample programs; beginner/ has 15 small ones in learning order and 15 by subject
 tests/        run + diagnostics test suites
 docs/         specification, architecture, memory model, roadmap
-selfhost/     the compiler written in Astra
+selfhost/     the compiler written in Asmora
 tools/        NASM, toolchain discovery, build and bootstrap scripts
 lsp/          the language server and formatter, with the front end of selfhost/
 editors/      the extension for VS Code
-linker/       the linker, written in Astra
+linker/       the linker, written in Asmora
 ```
 
 ## Building
 
-This is for working on Astra itself. It needs Git Bash, Python and, for the first build,
-Microsoft's linker or the `astra-link.exe` of an Astra download:
+This is for working on Asmora itself. It needs Git Bash, Python and, for the first build,
+Microsoft's linker or the `asmora-link.exe` of an Asmora download:
 
 ```bash
 python tools/setup_toolchain.py     # once: finds nasm/link/SDK
-bash tools/build_compiler.sh        # builds build/astra.exe
+bash tools/build_compiler.sh        # builds build/asmora.exe
 bash tests/run_tests.sh             # runs the suite
 ```
 
-Projects need the compiler written in Astra as well, made once by
+Projects need the compiler written in Asmora as well, made once by
 `bash tools/bootstrap.sh`:
 
 ```bash
-build/astra.exe new hello
-build/astra.exe run hello
-build/astra.exe build --file examples/hello.ast --output hello.exe --release
+build/asmora.exe new hello
+build/asmora.exe run hello
+build/asmora.exe build --file examples/hello.asmo --output hello.exe --release
 ```
 
-A project uses a package after `astra add owner/repo` in its folder
+A project uses a package after `asmora add owner/repo` in its folder
 (`docs/PACKAGES.md`); this needs Git.
 
 For an editor, build the language server, too, and see `docs/EDITOR_SETUP.md`:
 
 ```bash
-bash tools/build_lsp.sh             # build/self/astra-lsp.exe
+bash tools/build_lsp.sh             # build/self/asmora-lsp.exe
 ```
 
 Details and troubleshooting: `docs/BUILDING.md`.
@@ -144,7 +148,7 @@ Details and troubleshooting: `docs/BUILDING.md`.
   registers (`--no-opt` turns the optimiser off, `--ast` selects the old
   backend). `--release` and `--ultra` only drop debug information.
 * Frames are sized per function (up to 32 MiB of locals, 64 MiB of stack).
-  Running out of stack prints `astra: stack overflow` and exits 101.
+  Running out of stack prints `asmora: stack overflow` and exits 101.
   See `docs/COMPILER_ARCHITECTURE.md` and `docs/ABI_HARDENING.md`.
 * Memory is freed by itself when nothing uses it any more; `delete` is optional, and using
   an object after it stops the program. `docs/ABI_HARDENING.md` classifies the known
@@ -154,7 +158,7 @@ Details and troubleshooting: `docs/BUILDING.md`.
 * Float printing is 6 fractional digits, not shortest round-trip.
 * Runtime failures (integer overflow, division by zero, index out of bounds, null dereference, use after `delete`, bad `delete`, out of memory, stack overflow) print to stderr and exit
   with code 101. There is no unwinding.
-* A second compiler, written in Astra (`selfhost/`), is built by the NASM one
+* A second compiler, written in Asmora (`selfhost/`), is built by the NASM one
   and then builds itself to identical output (`bash tools/bootstrap.sh`). It
   prints the same diagnostics as the NASM one and is part of the test suite. The
   runtime stays NASM. See
@@ -165,9 +169,9 @@ Details and troubleshooting: `docs/BUILDING.md`.
 | File | Contents |
 |------|----------|
 | `docs/INSTALLATION.md` | download, install, update, remove, problems |
-| `docs/BEGINNER_GUIDE.md` | first steps, for people who have never written Astra |
+| `docs/BEGINNER_GUIDE.md` | first steps, for people who have never written Asmora |
 | `docs/PACKAGES.md`, `docs/EDITOR_SETUP.md` | packages; VS Code |
-| `docs/BUILDING.md`, `docs/RELEASING.md` | building Astra; making a release |
+| `docs/BUILDING.md`, `docs/RELEASING.md` | building Asmora; making a release |
 | `docs/LINKER.md` | the linker |
 | `docs/STAGE15.md` | the last stage: conveniences and the standalone download |
 | `docs/LICENSING.md`, `THIRD_PARTY_NOTICES.md` | what the licence means for you; what others wrote |
@@ -177,7 +181,7 @@ Details and troubleshooting: `docs/BUILDING.md`.
 | `docs/ABI_HARDENING.md` | compiler limits and a classification of every known limitation |
 | `docs/SEMANTICS_AUDIT.md` | edge-case behaviour: findings, fixes and what is unresolved |
 | `docs/LIFETIME_ANALYSIS.md` | pointers to local variables: which variables live on the heap |
-| `docs/STAGE8_SELF_HOSTING.md` | the compiler written in Astra: bootstrap, design, limits |
+| `docs/STAGE8_SELF_HOSTING.md` | the compiler written in Asmora: bootstrap, design, limits |
 | `docs/STAGE8_1_HARDENING.md` | its verification, stress and differential tests, performance |
 | `docs/MEMORY_MODEL.md` | stack/global layout, what allocation exists |
 | `docs/POINTER_DESIGN.md` | pointer and heap semantics, and what can go wrong |

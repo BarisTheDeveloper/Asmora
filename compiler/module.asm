@@ -8,12 +8,12 @@
 ;  each use before the expression is checked: later passes see one program with
 ;  distinct names. Module 0 is the main file and keeps its names.
 ;
-;  Rules: docs/STAGE11.md. The same in Astra: selfhost/25_modules.ast.
+;  Rules: docs/STAGE11.md. The same in Asmora: selfhost/25_modules.asmo.
 ; ============================================================================
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 
 extern ExitProcess
 extern uc_winpath
@@ -124,7 +124,7 @@ extern dg_inst
 %define MAX_CAND    64
 %define KD_FN       0
 %define KD_VAR      1
-%define KD_TYPE     2                   ; KD_GEN is in astra.inc
+%define KD_TYPE     2                   ; KD_GEN is in asmora.inc
 %define UNKNOWN     0
 %define REPORTED    -1
 
@@ -196,14 +196,14 @@ x_empty:        db 0
 x_bad:          db "@"
 x_stddot:       db "std.", 0
 x_stddir:       db "std/", 0
-x_modfile:      db "/mod.ast", 0
+x_modfile:      db "/mod.asmo", 0
 x_up:           db "..\", 0
-x_iofile:       db "std\io\mod.ast", 0
+x_iofile:       db "std\io\mod.asmo", 0
 x_quote:        db "'", 0
 x_arrow:        db " -> ", 0
 x_circle:       db "circular import: ", 0
 x_noread:       db "cannot read '", 0
-x_badpath:      db "a module path names an .ast file", 0
+x_badpath:      db "a module path names an .asmo file", 0
 x_badname:      db "a module is std.name or a file path in quotes", 0
 x_nostd:        db "there is no standard module '", 0
 x_nolib:        db "the standard library (folder std) is not beside the compiler", 0
@@ -522,10 +522,12 @@ import_file:
         call    set_at
         mov     rsi, [r13+TK_PTR]
         mov     r14d, [r13+TK_LEN]
-        ; at least x.ast, and no NUL in it
-        cmp     r14, 5
+        ; at least x.asmo, and no NUL in it
+        cmp     r14, 6
         jb      .invalid
-        cmp     dword [rsi+r14-4], '.ast'
+        cmp     byte [rsi+r14-5], '.'
+        jne     .invalid
+        cmp     dword [rsi+r14-4], 'asmo'
         jne     .invalid
         xor     ecx, ecx
 .nul:

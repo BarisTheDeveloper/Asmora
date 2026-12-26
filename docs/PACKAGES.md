@@ -1,29 +1,29 @@
 # Packages
 
-A package is a project (`astra.toml`, see `STAGE12.md`) that other projects import. It
+A package is a project (`asmora.toml`, see `STAGE12.md`) that other projects import. It
 comes from a GitHub repository or from a folder. There is no registry: GitHub is where
 packages are, and `owner/repository` is how they are found.
 
 You need [Git](https://git-scm.com) in `PATH` for packages from GitHub (not for
-folders, and not to build), and the compiler written in Astra
+folders, and not to build), and the compiler written in Asmora
 (`bash tools/bootstrap.sh`).
 
 ## In short
 
 ```
-astra new app
+asmora new app
 cd app
-astra add owner/json              newest version, now in astra.toml and astra.lock
+asmora add owner/json              newest version, now in asmora.toml and asmora.lock
 ```
 ```
 #use json
 process main() { io.println(json.value()); }
 ```
 ```
-astra run
+asmora run
 ```
 
-Commit `astra.toml` and `astra.lock`. Do not commit `packages\`; `astra install` makes
+Commit `asmora.toml` and `asmora.lock`. Do not commit `packages\`; `asmora install` makes
 it again from the lock.
 
 ## Commands
@@ -32,35 +32,35 @@ They act on the project in the current folder.
 
 | Command | Does |
 |---|---|
-| `astra add OWNER/REPO` | adds the newest version (below: Which version) |
-| `astra add OWNER/REPO@v1.2.0` | adds exactly that tag |
-| `astra add OWNER/REPO@main` | adds a branch: the commit it has now is locked |
-| `astra add OWNER/REPO@<40 hex digits>` | adds exactly that commit |
-| `astra add --path ../lib` | adds the package in a folder |
-| `astra add NAME --path ../lib` | the same, called NAME in this project |
-| `astra add OWNER/REPO --as NAME` | the same for GitHub |
-| `astra add NAME@1.2.0 --from-global` | uses a globally installed package |
-| `astra remove NAME` | takes the dependency out |
-| `astra install` | makes `packages\` what `astra.lock` says; chooses only what the lock lacks |
-| `astra update [NAME]` | newer versions, of everything or of one package |
-| `astra list`, `astra tree` | what is locked, and which package needs it |
-| `astra add OWNER/REPO[@REF] --global` | installs for this user, below |
-| `astra remove NAME[@VERSION] --global`, `install`, `update`, `list --global` | the same for these |
-| `astra clean --package-cache` | deletes the downloaded archives |
+| `asmora add OWNER/REPO` | adds the newest version (below: Which version) |
+| `asmora add OWNER/REPO@v1.2.0` | adds exactly that tag |
+| `asmora add OWNER/REPO@main` | adds a branch: the commit it has now is locked |
+| `asmora add OWNER/REPO@<40 hex digits>` | adds exactly that commit |
+| `asmora add --path ../lib` | adds the package in a folder |
+| `asmora add NAME --path ../lib` | the same, called NAME in this project |
+| `asmora add OWNER/REPO --as NAME` | the same for GitHub |
+| `asmora add NAME@1.2.0 --from-global` | uses a globally installed package |
+| `asmora remove NAME` | takes the dependency out |
+| `asmora install` | makes `packages\` what `asmora.lock` says; chooses only what the lock lacks |
+| `asmora update [NAME]` | newer versions, of everything or of one package |
+| `asmora list`, `asmora tree` | what is locked, and which package needs it |
+| `asmora add OWNER/REPO[@REF] --global` | installs for this user, below |
+| `asmora remove NAME[@VERSION] --global`, `install`, `update`, `list --global` | the same for these |
+| `asmora clean --package-cache` | deletes the downloaded archives |
 
 `--offline` (add, remove, install, update) fails where the network would be needed.
 `--verbose` tells more. `add` for a package that is there already changes its version.
 The source can be written `owner/repo`, `https://github.com/owner/repo` or with `.git`
 at the end; other hosts, `http://` and `git@...` are refused.
 
-There is no `astra search`: GitHub's search does not know which repositories are Astra
+There is no `asmora search`: GitHub's search does not know which repositories are Asmora
 packages.
 
 Exit codes: 0 done; 1 the dependencies are wrong or cannot be satisfied; 2 wrong
-command line; 3 Git, the network or a file failed. After an error `astra.toml` and
-`astra.lock` are as they were.
+command line; 3 Git, the network or a file failed. After an error `asmora.toml` and
+`asmora.lock` are as they were.
 
-## astra.toml
+## asmora.toml
 
 ```toml
 [package]
@@ -77,7 +77,7 @@ shared = { global = "2.0.0" }
 js     = { git = "owner/other-json", tag = "v1.0.0", package = "json" }
 ```
 
-* The key is the package's own name, as its `astra.toml` has it; the name of the
+* The key is the package's own name, as its `asmora.toml` has it; the name of the
   repository does not matter. With `package = "..."` the key may be anything.
 * A dependency has one source: `git`, `path` or `global`. With `git` go exactly one of
   `version`, `tag`, `rev`, `branch`.
@@ -86,25 +86,25 @@ js     = { git = "owner/other-json", tag = "v1.0.0", package = "json" }
   asked for.
 * The standard TOML forms `json.git = "..."` and `[dependencies.json]` are read too.
   `add` and `remove` change only entries on one line `name = { ... }`.
-* A key that is not in this list is an error, as everywhere in `astra.toml`.
+* A key that is not in this list is an error, as everywhere in `asmora.toml`.
 
 ## Making a package
 
-A repository with an `astra.toml` at its top and a library:
+A repository with an `asmora.toml` at its top and a library:
 
 ```
-astra.toml          [package] name = "json", version = "1.2.0"
-src\lib.ast         what `#use json` imports
-src\parser.ast      what `#use json.parser` imports
+asmora.toml          [package] name = "json", version = "1.2.0"
+src\lib.asmo         what `#use json` imports
+src\parser.asmo      what `#use json.parser` imports
 ```
 
-`[library] entry = "src/other.ast"` names another file. Without `src\lib.ast`, a file
-`src\NAME.ast` is taken. A package without `src\main.ast` is a library: `astra check`
-and `astra test` work, `astra build` says that there is no program.
+`[library] entry = "src/other.asmo"` names another file. Without `src\lib.asmo`, a file
+`src\NAME.asmo` is taken. A package without `src\main.asmo` is a library: `asmora check`
+and `asmora test` work, `asmora build` says that there is no program.
 
-To release a version, set it in `astra.toml`, commit, and push a tag like `v1.2.0` (or
+To release a version, set it in `asmora.toml`, commit, and push a tag like `v1.2.0` (or
 `1.2.0`). A GitHub Release is such a tag with notes, so it needs nothing else; files
-attached to a Release are not used. If tag and `astra.toml` differ, there is a warning,
+attached to a Release are not used. If tag and `asmora.toml` differ, there is a warning,
 and the tag decides whether the version fits.
 
 ## Importing
@@ -112,19 +112,19 @@ and the tag decides whether the version fits.
 | In a source | Means |
 |---|---|
 | `#use json` | the library of the dependency `json`; use `json.value()` |
-| `#use json.parser` | `parser.ast` beside that library; use `parser.parse()` |
+| `#use json.parser` | `parser.asmo` beside that library; use `parser.parse()` |
 | `#use text_tools` | the dependency `text-tools`: `-` is written `_` |
-| `#use std.io`, `#use "file.ast"` | as always |
+| `#use std.io`, `#use "file.asmo"` | as always |
 
 * Only what the package itself declares in `[dependencies]` can be imported. What a
   dependency needs is not visible to the project, and the other way round.
 * A file of a package can import files of the same package, its dependencies and `std`.
 * A package is compiled once, whoever imports it, and only `pub` declarations are seen.
-* With `--file`, or `astra build p.ast`, there are no packages.
+* With `--file`, or `asmora build p.asmo`, there are no packages.
 
 ## Which version
 
-`astra add OWNER/REPO` takes the highest tag that is a version by
+`asmora add OWNER/REPO` takes the highest tag that is a version by
 [Semantic Versioning](https://semver.org) and no prerelease. 1.10.0 is higher than
 1.9.0. Other tags (`release-one`) are not guessed at: if there is no version tag, the
 command says so and asks for a tag, branch or commit.
@@ -145,13 +145,13 @@ Two different packages with the same name, and packages that depend on each othe
 circle, are errors too. Older versions of the packages in between are not tried; name
 one of them exactly to choose it.
 
-## astra.lock
+## asmora.lock
 
 Written by the commands above, never by a build. It has every package, also indirect
 ones, sorted by name:
 
 ```
-# Written by astra. Do not edit: change astra.toml, or run `astra update`.
+# Written by asmora. Do not edit: change asmora.toml, or run `asmora update`.
 format = 1
 integrity = "<SHA-256 of what follows>"
 
@@ -170,10 +170,10 @@ name = "tools"
 version = "0.1.0"
 source = "path"
 path = "../tools"
-fingerprint = "<SHA-256 of what counts in its astra.toml>"
+fingerprint = "<SHA-256 of what counts in its asmora.toml>"
 ```
 
-* A locked version stays while it fits `astra.toml`. Only `update`, or `add` of the same
+* A locked version stays while it fits `asmora.toml`. Only `update`, or `add` of the same
   package, changes it. If a tag was moved on GitHub, `update` warns and keeps the commit.
 * `checksum` covers the path, size and content of every file, not dates.
 * The same dependencies and tags give the same file, byte for byte.
@@ -182,13 +182,13 @@ fingerprint = "<SHA-256 of what counts in its astra.toml>"
 
 ## What a build does
 
-It reads `astra.toml` and `astra.lock`, compares every installed package with its
+It reads `asmora.toml` and `asmora.lock`, compares every installed package with its
 checksum, and compiles. It uses no network and installs nothing. If something is
 missing, was changed or no longer fits, it stops:
 
 ```
 error: not installed: json
-       run: astra install
+       run: asmora install
 ```
 
 Installed files are not meant to be edited: `install` replaces a package that was
@@ -201,16 +201,16 @@ version compiles again only what differs.
 
 `path` starts at the project that has the entry, uses `/`, and cannot be absolute.
 Nothing is copied: a change there is seen by the next build. If the name, version,
-dependencies or library in its `astra.toml` change, run `astra install`. A package from
+dependencies or library in its `asmora.toml` change, run `asmora install`. A package from
 GitHub cannot depend on a folder. None of this needs a network.
 
 ## Global packages
 
-`astra add OWNER/REPO --global` installs a package and what it needs for the current
+`asmora add OWNER/REPO --global` installs a package and what it needs for the current
 Windows user, in
 
 ```
-%LOCALAPPDATA%\Astra\            or the full path in ASTRA_HOME
+%LOCALAPPDATA%\Asmora\            or the full path in ASMORA_HOME
     packages\NAME\VERSION-COMMIT\
     global.lock
     cache\
@@ -223,12 +223,12 @@ to says so:
 json = { global = "1.2.0" }
 ```
 
-or `astra add json@1.2.0 --from-global`. The lock then has `source = "global"` with the
+or `asmora add json@1.2.0 --from-global`. The lock then has `source = "global"` with the
 commit and checksum, so another machine needs the same package installed globally; the
 error message has the command. What the global package needs is taken from the global
 installation too.
 
-**Which one is used:** always the source in `astra.toml`. An import that is not declared
+**Which one is used:** always the source in `asmora.toml`. An import that is not declared
 is an error even if a global package has that name. If the project also gets the same
 repository from GitHub, the copy in `packages\` is used and has to be the same commit.
 
@@ -248,7 +248,7 @@ is in the cache.
 ## Private repositories
 
 Git's own login is used (`git config credential.helper`). If you can `git clone` it
-over HTTPS without being asked, Astra can use it. Astra never asks for, stores or prints
+over HTTPS without being asked, Asmora can use it. Asmora never asks for, stores or prints
 a password or token, and refuses a URL that has one.
 
 ## Security
@@ -259,7 +259,7 @@ What comes from GitHub is not trusted:
   commit; `checksum` checks them again on every machine;
 * nothing in a package is run: no install scripts, hooks or filters (also not through
   `.gitattributes`). There is no setting for one. A package's code runs when you run a program that uses it;
-* the archive is unpacked by Astra after every path was checked. Refused: absolute paths,
+* the archive is unpacked by Asmora after every path was checked. Refused: absolute paths,
   `..`, `\`, `:`, control and non-ASCII characters, names of Windows devices, `.git`, names
   that end in a dot or space, two names that are the same on Windows, links, submodules;
 * limits: 4096 files, 16 MiB a file, 32 MiB in all, paths of 150 characters. Git is

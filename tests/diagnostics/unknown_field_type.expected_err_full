@@ -1,4 +1,4 @@
 error[E0111]: unknown type name
-  --> tests/diagnostics/unknown_field_type.ast:3:13
+  --> tests/diagnostics/unknown_field_type.asmo:3:13
    |
  3 |     Unknown n;

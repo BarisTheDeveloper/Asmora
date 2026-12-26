@@ -14,7 +14,7 @@ compile time, or stopped at run time with a message), **Known and permitted**,
 architecture**. Behaviour that was correct but undocumented at the audit is now
 in `LANGUAGE_SPEC.md`.
 
-This milestone does not complete Stage 3 and does not make Astra memory safe.
+This milestone does not complete Stage 3 and does not make Asmora memory safe.
 
 There is **no constant folding** of operators. The only compile-time evaluation
 is the sign fold of a negated literal. `const`/`global` initialisers must be
@@ -25,13 +25,13 @@ today. If folding is ever added it must reuse the rules below.
 
 | Area | Rule |
 |---|---|
-| `+ - *`, unary `-`, `++`, `--`, compound forms | A result that does not fit is a runtime panic: `astra: integer overflow`, exit 101 (since 2026-12-25; before that it wrapped). `std.math` has `wrapping_add`, `wrapping_sub`, `wrapping_mul`. |
+| `+ - *`, unary `-`, `++`, `--`, compound forms | A result that does not fit is a runtime panic: `asmora: integer overflow`, exit 101 (since 2026-12-25; before that it wrapped). `std.math` has `wrapping_add`, `wrapping_sub`, `wrapping_mul`. |
 | `/` and `%` | Truncating division, `%` takes the sign of the dividend. Divisor 0 is a runtime panic (exit 101). `min / -1` overflows, `min % -1 == 0`, never a hardware fault. |
-| `<<` and `>>` (and `<<=` `>>=`) | Valid counts are 0..63. A literal count outside the range is a compile-time error. A variable count outside the range is a runtime panic `astra: shift count out of range`, exit 101. The result is never produced by hardware count masking. `>>` is an **arithmetic** shift. |
+| `<<` and `>>` (and `<<=` `>>=`) | Valid counts are 0..63. A literal count outside the range is a compile-time error. A variable count outside the range is a runtime panic `asmora: shift count out of range`, exit 101. The result is never produced by hardware count masking. `>>` is an **arithmetic** shift. |
 | Escapes in string and char literals | `\n \t \r \0 \\ \" \'`. Any other escape is a compile-time error. A `\` always consumes the following byte when the end of a literal is searched. |
 | `-0.0` | Printed as `-0.0`. |
 | Compiler limits | Each limit has an explicit documented value and a spanned diagnostic where a source position exists. No limit may fail with a crash or a wrong exit status. |
-| Compiler CLI | A command line that does not fit the compiler's tables is an error (exit 2), never silently truncated. Output names derive from the real `.ast` suffix only. Paths handed to `nasm` and `link` are quoted. |
+| Compiler CLI | A command line that does not fit the compiler's tables is an error (exit 2), never silently truncated. Output names derive from the real `.asmo` suffix only. Paths handed to `nasm` and `link` are quoted. |
 
 ## Integer and arithmetic
 
@@ -39,12 +39,12 @@ today. If folding is ever added it must reuse the rules below.
 |---|---|---|
 | Literals `-9223372036854775808`, `9223372036854775807` | accepted | Correctly implemented |
 | Literal `9223372036854775808` and larger | `E0203` | Safely rejected |
-| `-min`, `- -9223372036854775808` | `astra: integer overflow`, exit 101 | Safely rejected |
-| `max + 1`, `min - 1`, `max * 2`, `max * max`, `min * -1` | `astra: integer overflow`, exit 101 | Safely rejected |
-| `++ -- += -= *= /=` past the limits | `astra: integer overflow`, exit 101 | Safely rejected |
+| `-min`, `- -9223372036854775808` | `asmora: integer overflow`, exit 101 | Safely rejected |
+| `max + 1`, `min - 1`, `max * 2`, `max * max`, `min * -1` | `asmora: integer overflow`, exit 101 | Safely rejected |
+| `++ -- += -= *= /=` past the limits | `asmora: integer overflow`, exit 101 | Safely rejected |
 | `-7 % 3`, `7 % -3`, `-7 / 2`, `7 / -2` | -1, 1, -3, -3 | Correctly implemented |
-| `min / -1`, `min % -1` | `astra: integer overflow`; 0 (codegen special-cases -1) | Correctly implemented |
-| `/ 0`, `% 0`, `/= 0` | `astra: division by zero`, exit 101 | Safely rejected |
+| `min / -1`, `min % -1` | `asmora: integer overflow`; 0 (codegen special-cases -1) | Correctly implemented |
+| `/ 0`, `% 0`, `/= 0` | `asmora: division by zero`, exit 101 | Safely rejected |
 | `1 << 0`, `1 << 63` | 1, min | Correctly implemented |
 | `1 << 64`, `1 << 65`, `1 >> 64`, `1 <<= 64` | 1, 2, 1, 1 (hardware masking) | Safely rejected (was SM); fixed in `1cf3931`: literal count `E0125`, otherwise a runtime panic |
 | `1 << -1`, `5 >> -1`, `min >> 64` | min, 0, min | Safely rejected (was SM); fixed in `1cf3931` |
@@ -90,7 +90,7 @@ today. If folding is ever added it must reuse the rules below.
 | Case | Observed | Class |
 |---|---|---|
 | Literal index out of range (`a[4]`, `a[-1]`) | `E0114` at compile time | Safely rejected |
-| Variable index `-1`, `== length`, `INT_MAX`, `INT_MIN` | `astra: index out of bounds`, exit 101 | Correctly implemented |
+| Variable index `-1`, `== length`, `INT_MAX`, `INT_MIN` | `asmora: index out of bounds`, exit 101 | Correctly implemented |
 | Constant expression index (`a[2+2]`) | run-time check, not compile-time | Correctly implemented |
 | Multi-dimensional, global, `a[i]++`, `a[i] += 1` | checked | Correctly implemented |
 | Null dereference (read and write), `delete null` | exit 101 / ok | Safely rejected |
@@ -108,12 +108,12 @@ today. If folding is ever added it must reuse the rules below.
 | Arena (128 MiB, committed up front) | `check` stops with `E0203` at about 1.05 MB of statement-heavy source, exit 1 | Correctly implemented |
 | Arena exhaustion in `build` at 62,500 to 85,000 statements | correct message, then **exit 139 (crash)** instead of exit 1; no `.exe`, no corruption | Safely rejected (was BUG); fixed in `02a9fc4`: exit 1. About 60,000 `a = a + 1;` statements (0.72 MB) fit, 65,000 do not |
 | Compiler `argv`: `sys_args` stops at 64 tokens | tokens past 64 are dropped silently; a file name or `--release` past slot 64 is lost | Safely rejected (was SM); fixed in `7685929`: more than 64 arguments is exit 2 |
-| Output base name | `derive_base` truncates to 200 and always removes the last 4 bytes, so distinct names can map to one `.exe`, and a name without `.ast` loses characters | Safely rejected (was SM); fixed in `7685929`: only `.ast` is stripped, `build`/`run` require it, a base name over 200 bytes is exit 2 |
+| Output base name | `derive_base` truncates to 200 and always removes the last 4 bytes, so distinct names can map to one `.exe`, and a name without `.asmo` loses characters | Safely rejected (was SM); fixed in `7685929`: only `.asmo` is stripped, `build`/`run` require it, a base name over 200 bytes is exit 2 |
 | `copy_cstr` clamps a path to 1000 bytes | silent (the OS refuses such paths first) | Safely rejected (was BUG); fixed in `7685929`: a path over 1000 bytes is exit 2 |
 | File name with a space | `check` works, `build` fails because `nasm`/`link` paths are not quoted | Correctly implemented (was BUG); fixed in `7685929` |
 | Non-ASCII file name | ANSI APIs only, name mangled, clean "cannot read source file" | Correctly implemented (was unsupported); fixed after Stage 15 |
 | Unknown `--flags` | silently ignored | Known and permitted |
-| Astra programs have no `argv` | no runtime argument API exists | Unsupported by current architecture |
+| Asmora programs have no `argv` | no runtime argument API exists | Unsupported by current architecture |
 | Parser error cap | at 20 errors the parser jumps to end of input, summary says 22, no notice that parsing stopped | Safely rejected (was BUG); fixed in `7685929`: prints "parsing stopped after 20 syntax errors" |
 | Sema and lexer errors | uncapped (tested to 200); a limit error such as `E0203` string-literal limit hides the others | Known and permitted |
 | Rendering: 100000-character line, 5000-character identifier, CRLF | truncated at about 405 characters, no overflow | Correctly implemented |
@@ -130,9 +130,9 @@ current list is in `ARCHITECTURE_REVIEW_STAGE3_9.md`.
 | Unknown `--flags` ignored | Known and permitted |
 | The same file name in different directories writes the same `build\<name>.exe` | Known and permitted |
 | Non-ASCII file names (ANSI Win32 APIs) | Correctly implemented since Stage 15 (a manifest makes them UTF-8) |
-| No program arguments (`argv`) for Astra programs | Unsupported by current architecture |
+| No program arguments (`argv`) for Asmora programs | Unsupported by current architecture |
 | Compiler arena of 128 MiB | Safely rejected |
-| Tab characters shift the caret | Correctly implemented (`tests/diagnostics/tab_caret.ast`) |
+| Tab characters shift the caret | Correctly implemented (`tests/diagnostics/tab_caret.asmo`) |
 | Sema and lexer errors are uncapped; a limit error hides later ones | Known and permitted |
 | Build commands over 8190 bytes (message exists in `mem.asm`) | Not yet investigated |
 | Non-ASCII bytes in source beyond the lexer tests | Not yet investigated |

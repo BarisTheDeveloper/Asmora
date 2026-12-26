@@ -1,3 +1,0 @@
-#use "geo.ast"
-#use "ring_a.ast"
-pub process c() -> Int { return 1; }

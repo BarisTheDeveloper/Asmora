@@ -27,7 +27,7 @@ Read alongside `docs/LANGUAGE_SPEC.md`, `docs/COMPILER_ARCHITECTURE.md`,
 * `TT_STRUCT` at declaration position is rejected with `E0300`
   (`parse_decl .unimpl_struct`); `N_MEMBER` parses but `check_expr .member`
   rejects anything that is not the `io` namespace.
-* `runtime.asm` exports `astra_alloc`/`astra_free` (raw `HeapAlloc`/
+* `runtime.asm` exports `asmora_alloc`/`asmora_free` (raw `HeapAlloc`/
   `HeapFree`, no header, no size bookkeeping). No language construct calls
   them.
 
@@ -39,11 +39,11 @@ do". Re-check with `git diff` before starting.
 
 | Already present | Where |
 |---|---|
-| `N_STRUCT 26`, `N_FIELD 27`, `N_INDEX 28`, `N_ADDR 29`, `N_DEREF 30`, `N_NEW 31`, `N_DELETE 32` | `astra.inc` |
-| `TY_STRUCT 9`, `TY_ARRAY 10`, `TY_PTR 11`, `TY_NAMED 12`, `TY_MAX 256` | `astra.inc` |
-| `NA_TLEN 88`, `NA_SIZE 112` (**not** 96 — the task brief is stale) | `astra.inc` |
-| `FRAME_LOCAL_MAX 3904` | `astra.inc` |
-| `E0111`–`E0117`, `E0201` | `astra.inc` |
+| `N_STRUCT 26`, `N_FIELD 27`, `N_INDEX 28`, `N_ADDR 29`, `N_DEREF 30`, `N_NEW 31`, `N_DELETE 32` | `asmora.inc` |
+| `TY_STRUCT 9`, `TY_ARRAY 10`, `TY_PTR 11`, `TY_NAMED 12`, `TY_MAX 256` | `asmora.inc` |
+| `NA_TLEN 88`, `NA_SIZE 112` (**not** 96 — the task brief is stale) | `asmora.inc` |
+| `FRAME_LOCAL_MAX 3904` | `asmora.inc` |
+| `E0111`–`E0117`, `E0201` | `asmora.inc` |
 | `compiler/type.asm` (32-byte type table, 256 entries) | new file, in `MODULES` |
 | locals are byte offsets: `sm_slot_bytes`, `slot_off` = identity | `sema.asm:193`, `codegen.asm:311` |
 | `Ptr[T]`, `T[N]` suffixes, `TY_NAMED` objects, `ps_name_id` (64-entry) | `parser.asm` |
@@ -77,7 +77,7 @@ Probes were assembled with the repo's `nasm.exe` and linked with the repo's
 * A **double free** through `HeapFree` does **not** return an error. It
   terminates the process with `0xC0000374` (`STATUS_HEAP_CORRUPTION`,
   observed exit code `-1073740940`). Therefore double-free detection must be
-  ours; the OS will not report it and `astra_free` cannot be made safe by
+  ours; the OS will not report it and `asmora_free` cannot be made safe by
   checking a return value.
 
 ---
@@ -256,7 +256,7 @@ A declaration without an initialiser zeroes the **whole** object:
 `zero_var` (`codegen.asm:1460`) grows a size parameter for this; it must keep
 the existing single-`qword` shape for scalars so the 22 passing tests keep
 byte-identical output. Aggregate globals emit `align 8` + `times <size> db 0`
-in `emit_globals`, and `cg_expr .id_global` uses `lea rax, [rel astra_g_x]`
+in `emit_globals`, and `cg_expr .id_global` uses `lea rax, [rel asmora_g_x]`
 instead of `mov rax, [rel …]` for aggregates.
 
 ### 3.4 Copy semantics
@@ -277,7 +277,7 @@ instead of `mov rax, [rel …]` for aggregates.
 * `==` / `!=` on structs or arrays: **not supported** (`E0119`). Field-wise
   comparison is written by hand. Ordering operators likewise.
 * `io.print(struct)`: `E0119` (otherwise the backend's builtin dispatch falls
-  through to `astra_print_int` and prints an address).
+  through to `asmora_print_int` and prints an address).
 
 ### 3.5 Member access
 
@@ -331,17 +331,17 @@ address already in temp `[rbp-T]`):
     jb  .Lok<id>
     mov rcx, rax
     mov edx, <L>
-    call astra_bounds_fail  ; never returns
+    call asmora_bounds_fail  ; never returns
 .Lok<id>:
     imul rax, <E>           ; shl for E = 1/2/4/8
-    mov rcx, [rbp-<T>]      ; or lea rcx,[rbp-off] / lea rcx,[rel astra_g_x]
+    mov rcx, [rbp-<T>]      ; or lea rcx,[rbp-off] / lea rcx,[rel asmora_g_x]
     add rax, rcx
     mov rax, [rax]          ; load by element type; aggregates keep the address
 ```
 
-`astra_bounds_fail(rcx = index, rdx = length)` writes
-`astra: index out of bounds` to stderr and exits 101 (same shape as
-`astra_div_zero`, `runtime.asm:490`).
+`asmora_bounds_fail(rcx = index, rdx = length)` writes
+`asmora: index out of bounds` to stderr and exits 101 (same shape as
+`asmora_div_zero`, `runtime.asm:490`).
 
 ### 4.3 What is explicitly not supported
 
@@ -385,7 +385,7 @@ unilaterally).
   `NA_TTYPE` stay a bare dword); appending `TY_NULL` after the composites
   would give it an index that does not equal its id and `ty_kind(TY_NULL)`
   would read an empty descriptor. All in-flight code uses the symbols, not
-  literals, so this is one central edit in `astra.inc` + `type.asm`.
+  literals, so this is one central edit in `asmora.inc` + `type.asm`.
 * `&x` → `N_ADDR`; `*p` → `N_DEREF`.
 
 ### 5.3 Compatibility rules (`types_assignable`)
@@ -428,7 +428,7 @@ Deref always guards null:
 ```
     test rax, rax
     jnz  .Ld<id>
-    call astra_null_deref      ; never returns
+    call asmora_null_deref      ; never returns
 .Ld<id>:
 ```
 
@@ -460,7 +460,7 @@ delete p;
 32-byte header, payload immediately after it:
 
 ```
-payload-32  +0   magic   dq 0x504C4841_52545341   ; "ASTRAHLP"
+payload-32  +0   magic   dq 0x504C4841_52545341   ; "ASMORAHLP"
 payload-24  +8   bytes   dq payload size in bytes
 payload-16  +16  count   dq element count
 payload-8   +24  esize   dq element size in bytes
@@ -480,45 +480,45 @@ aligned. Do not shrink the header to a non-multiple of 16 without re-probing.
 ### 6.3 New runtime entry points (additive; do not change existing ABIs)
 
 ```
-astra_halloc(rcx = bytes, rdx = count, r8 = esize) -> rax = payload
-astra_hfree(rcx = payload)                        -> eax = 1 freed / 0 was null   (panics on bad magic)
-astra_heap_check(rcx = payload, rdx = index)      -> rax = element address        (panics if out of range)
-astra_bounds_fail(rcx = index, rdx = length)      -> never returns, exit 101
-astra_null_deref()                                -> never returns, exit 101
-astra_alloc_fail(rcx = bytes)                     -> never returns, exit 101
+asmora_halloc(rcx = bytes, rdx = count, r8 = esize) -> rax = payload
+asmora_hfree(rcx = payload)                        -> eax = 1 freed / 0 was null   (panics on bad magic)
+asmora_heap_check(rcx = payload, rdx = index)      -> rax = element address        (panics if out of range)
+asmora_bounds_fail(rcx = index, rdx = length)      -> never returns, exit 101
+asmora_null_deref()                                -> never returns, exit 101
+asmora_alloc_fail(rcx = bytes)                     -> never returns, exit 101
 ```
 
-`astra_alloc`/`astra_free` keep their current signatures and semantics (raw
+`asmora_alloc`/`asmora_free` keep their current signatures and semantics (raw
 `HeapAlloc`, no header); the language surface does **not** use them. `halloc`
 is implemented as: `HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, bytes+32)`,
-check null → `astra_alloc_fail`, write header, `lea rax,[block+32]`.
+check null → `asmora_alloc_fail`, write header, `lea rax,[block+32]`.
 
 ### 6.4 Failure behaviour
 
 * `new` either succeeds or terminates the process with
-  `astra: out of memory` on stderr and exit code 101. It never returns null.
+  `asmora: out of memory` on stderr and exit code 101. It never returns null.
   Rationale: there is no `Result` type in this build, and a silently-null
   heap pointer would turn every allocation site into an unchecked null deref.
 * Size overflow (`count * esize` wrapping 64 bits) is caught in codegen at run
-  time: `imul` with `jo astra_alloc_fail`. Constant sizes are checked in
+  time: `imul` with `jo asmora_alloc_fail`. Constant sizes are checked in
   `sema` (`E0121`) and never reach the runtime.
 * Because `new` is fail-stop, a `Ptr[T]` is only null if the program wrote
   `null`. That keeps `*p`'s null check cheap and meaningful.
 
 ### 6.5 Bounds checks on heap pointers
 
-`p[i]` calls `astra_heap_check`, which validates the header magic and
+`p[i]` calls `asmora_heap_check`, which validates the header magic and
 `i < count`, then returns `payload + i*esize`:
 
 ```
     mov rcx, [rbp-<T>]      ; payload
     mov rdx, rax            ; index
-    call astra_heap_check   ; rax = element address; panics otherwise
+    call asmora_heap_check   ; rax = element address; panics otherwise
     mov rax, [rax]          ; load by element type
 ```
 
 Fail-closed on a non-heap pointer: indexing a `&x`-derived `Ptr[Int]` panics
-with `astra: index on a non-heap pointer` (the magic check fails). This is a
+with `asmora: index on a non-heap pointer` (the magic check fails). This is a
 deliberate wart: provenance is not tracked, so the choice is "cheap check that
 sometimes refuses a legal-looking program" vs "silent out-of-bounds". Chosen:
 refuse. Single objects are reached with `*p`, not `p[0]`.
@@ -530,7 +530,7 @@ refuse. Single objects are reached with `*p`, not `p[0]`.
   undefined and undetected. Document it in `MEMORY_MODEL.md` in exactly those
   words.
 * Out-of-bounds through a `*p` deref (only `p[i]` is checked).
-* Freeing a stack address: detected by magic (`astra: invalid free`), not by
+* Freeing a stack address: detected by magic (`asmora: invalid free`), not by
   range checking.
 * Double free is detected **only** if the block is freed via `delete`; a
   second `HeapFree` deeper in the runtime kills the process with
@@ -557,7 +557,7 @@ it:
 ```
 cg_lvalue_addr(rcx = node) -> rax = address
     N_IDENT  : local  -> lea rax,[rbp-<NA_SLOT>]
-               global -> lea rax,[rel astra_g_<name>]
+               global -> lea rax,[rel asmora_g_<name>]
     N_MEMBER : cg_lvalue_addr(base) + NA_C
     N_INDEX  : base address + checked index*E
     N_DEREF  : value of operand (already an address)
@@ -613,12 +613,12 @@ Tail texts (mandatory, they are what the tests grep):
 Registration checklist for **every** new code (three places, all trivial to
 miss):
 
-1. `%define` in `compiler/astra.inc` (error-code block).
+1. `%define` in `compiler/asmora.inc` (error-code block).
 2. A 24-byte entry in `codetab` + `%define CODE_COUNT` bump in
    `compiler/diagnostics.asm` (`entry: code i32, sev i32, code_str ptr,
    title ptr`; `CODE_COUNT` is currently 17).
 3. The dword list `codes: dd 1,2,3,100,…,300,901,0` in `compiler/main.asm:112`
-   — `astra explain` scans it; a code missing here is "no such diagnostic
+   — `asmora explain` scans it; a code missing here is "no such diagnostic
    code" even though the compiler emits it.
 4. `docs/LANGUAGE_SPEC.md` §9 table.
 
@@ -641,7 +641,7 @@ miss):
 
 | File | Functions | Kind | Notes |
 |---|---|---|---|
-| `compiler/astra.inc` | tokens `TT_NEW 54`/`TT_DELETE 55`/`TT_NULL 56`, `N_NULLLIT 33`, `TY_NULL 13`, `E_*` (8), `FL_*` if needed, externs | **additive** | **hot file, every agent** |
+| `compiler/asmora.inc` | tokens `TT_NEW 54`/`TT_DELETE 55`/`TT_NULL 56`, `N_NULLLIT 33`, `TY_NULL 13`, `E_*` (8), `FL_*` if needed, externs | **additive** | **hot file, every agent** |
 | `compiler/type.asm` | `ty_prims` (+`TY_NULL`), `ty_align`, `ty_describe`, `ty_name_id`, struct table + `ty_struct_new`/`ty_field_add`/`ty_field_find`/`ty_struct_finish`, `ty_size` for `TY_NULL` | additive (new file) | single owner; every other module calls in |
 | `compiler/lexer.asm` | `kwtab` + 3 keyword strings + `KW_COUNT 43→46` | additive | |
 | `compiler/parser.asm` | `parse_type_at` (done), `parse_struct` (done), `parse_stmt` (`TT_IDENT` lookahead needs a new `ps_peek(n)`; `TT_DELETE`; struct-in-block rejection), `parse_var_decl2`, `parse_postfix` (`[`), `parse_unary` (`&`, `*`, `new`, `null`), `parse_expr` assign-target set, `parse_primary` (`[` → `E0300`) | **invasive** | one owner |
@@ -649,14 +649,14 @@ miss):
 | `compiler/codegen.asm` | `cg_lvalue_addr` (new), `store_to`, `zero_var`, `cg_expr` (`.ident`, `N_MEMBER/N_INDEX/N_DEREF/N_ADDR/N_NEW/N_NULLLIT`), `cg_stmt` (`.vardecl`, `N_DELETE`), `emit_globals`, `hdr2` externs | **invasive** | one owner |
 | `compiler/diagnostics.asm` | 8 × 24-byte `codetab` entries, 8 × `cs_*` + `ct_*` strings, `CODE_COUNT` | **append-only, but a single contiguous array** | conflict magnet |
 | `compiler/main.asm` | `codes:` dword list; `analyze` must call `ty_init` before `parse_program` | additive | |
-| `runtime/runtime.asm` | `astra_halloc`, `astra_hfree`, `astra_heap_check`, `astra_bounds_fail`, `astra_null_deref`, `astra_alloc_fail` + `global` lines | additive | one owner, ABI-critical |
+| `runtime/runtime.asm` | `asmora_halloc`, `asmora_hfree`, `asmora_heap_check`, `asmora_bounds_fail`, `asmora_null_deref`, `asmora_alloc_fail` + `global` lines | additive | one owner, ABI-critical |
 | `tools/build_compiler.sh` | `MODULES` (done) | additive | shared |
 | `docs/*` | `LANGUAGE_SPEC.md`, `MEMORY_MODEL.md`, `STANDARD_LIBRARY.md`, `ROADMAP.md` | additive | |
-| `tests/…` | new `.ast` + `.expected`/`.exit`/`.expected_err` | additive | no script change needed |
+| `tests/…` | new `.asmo` + `.expected`/`.exit`/`.expected_err` | additive | no script change needed |
 
 **Unsafe to edit in parallel (three or more agents writing the same lines):**
 
-1. `compiler/astra.inc` — every agent's first edit. Land *all* Stage 3
+1. `compiler/asmora.inc` — every agent's first edit. Land *all* Stage 3
    constants in one commit before anyone starts.
 2. `compiler/diagnostics.asm` `codetab` — one contiguous array plus a
    `CODE_COUNT` literal; two append-only patches conflict 100% of the time.
@@ -669,7 +669,7 @@ miss):
 
 **The concrete hazard right now:** this analysis was written while three
 files were being edited (timestamps 15:13–15:19, `git status` shows
-`astra.inc`, `parser.asm`, `sema.asm`, `codegen.asm` all dirty). Anyone
+`asmora.inc`, `parser.asm`, `sema.asm`, `codegen.asm` all dirty). Anyone
 starting work must `git diff` first; §0.2 is already stale by design.
 
 ---
@@ -686,8 +686,8 @@ starting work must `git diff` first; §0.2 is already stale by design.
 5  N_MEMBER (sema + cg_lvalue_addr) + struct copy/zero    (structs usable as values)
 6  inline arrays: T[N], N_INDEX, bounds check             (needs 4 + 5)
 7  pointers: Ptr[T], null, &, *                           (needs 6 for &xs[i])
-8  heap: astra_halloc/hfree + new/delete                  (needs 7)
-9  p[i] via astra_heap_check                               (needs 6 + 8)
+8  heap: asmora_halloc/hfree + new/delete                  (needs 7)
+9  p[i] via asmora_heap_check                               (needs 6 + 8)
 ```
 
 Steps 1–4 must land before 5; nothing else can start before 1.
@@ -710,7 +710,7 @@ Steps 1–4 must land before 5; nothing else can start before 1.
    array size is not 8.
 3. **`NA_SIZE` drift.** The brief said 96, the tree says 112, and `NA_TLEN`
    at 88 has no documented reader. Any agent that hard-codes 96 (or writes at
-   84/92) corrupts nodes silently. Re-read `astra.inc` before editing.
+   84/92) corrupts nodes silently. Re-read `asmora.inc` before editing.
 4. **`ty_fixup_named` mutating live ids + `ty_recount_arrays` ordering.** An
    array of a not-yet-fixed-up struct gets size 0 and stays wrong until the
    recount runs. If the recount is skipped, `Int[3]` of a struct reserves 0
@@ -733,7 +733,7 @@ Steps 1–4 must land before 5; nothing else can start before 1.
    mode, not a bug, and it must be diagnosed rather than silently overlapping
    the argument area.
 9. **`io.print(x)` fallthrough.** `cg_expr .builtin` defaults to
-   `astra_print_int` for any type it does not recognise
+   `asmora_print_int` for any type it does not recognise
    (`codegen.asm:1093`). If sema does not reject aggregates at the builtin
    call site, a struct prints as a pointer and the test "passes".
 
@@ -760,21 +760,21 @@ Steps 1–4 must land before 5; nothing else can start before 1.
 
 | Directory | File | Expectation |
 |---|---|---|
-| `tests/run` | `struct_basic.ast` | field write/read, zero-init, `io.println` per field |
-| `tests/run` | `struct_copy.ast` | value semantics: mutate the copy, original unchanged |
-| `tests/run` | `struct_nested.ast` | `a.inner.x`, layout offsets |
-| `tests/run` | `array_basic.ast` | `Int[4]`, fill, sum |
-| `tests/run` | `array_of_struct.ast` | `Point[3]`, `pts[i].x` |
-| `tests/run` | `pointer_basic.ast` | `&x`, `*p = v`, read back |
-| `tests/run` | `heap_alloc.ast` | `new Int[4]`, fill, print, `delete` |
-| `tests/runtime` | `array_bounds.ast` + `.exit` | exit **101**, stderr `astra: index out of bounds` |
-| `tests/runtime` | `null_deref.ast` + `.exit` | exit **101**, stderr `astra: null pointer dereference` |
-| `tests/runtime` | `double_free.ast` + `.exit` | exit **101**, stderr `astra: invalid free` (not `0xC0000374`) |
-| `tests/diagnostics` | `struct_unknown_type.ast` | `error[E0111]` |
-| `tests/diagnostics` | `struct_unknown_field.ast` | `error[E0112]` |
-| `tests/diagnostics` | `array_const_oob.ast` | `error[E0118]` |
-| `tests/diagnostics` | `ptr_arith.ast` | `error[E0123]` |
-| `tests/diagnostics` | `struct_param.ast` | `error[E0202]` |
+| `tests/run` | `struct_basic.asmo` | field write/read, zero-init, `io.println` per field |
+| `tests/run` | `struct_copy.asmo` | value semantics: mutate the copy, original unchanged |
+| `tests/run` | `struct_nested.asmo` | `a.inner.x`, layout offsets |
+| `tests/run` | `array_basic.asmo` | `Int[4]`, fill, sum |
+| `tests/run` | `array_of_struct.asmo` | `Point[3]`, `pts[i].x` |
+| `tests/run` | `pointer_basic.asmo` | `&x`, `*p = v`, read back |
+| `tests/run` | `heap_alloc.asmo` | `new Int[4]`, fill, print, `delete` |
+| `tests/runtime` | `array_bounds.asmo` + `.exit` | exit **101**, stderr `asmora: index out of bounds` |
+| `tests/runtime` | `null_deref.asmo` + `.exit` | exit **101**, stderr `asmora: null pointer dereference` |
+| `tests/runtime` | `double_free.asmo` + `.exit` | exit **101**, stderr `asmora: invalid free` (not `0xC0000374`) |
+| `tests/diagnostics` | `struct_unknown_type.asmo` | `error[E0111]` |
+| `tests/diagnostics` | `struct_unknown_field.asmo` | `error[E0112]` |
+| `tests/diagnostics` | `array_const_oob.asmo` | `error[E0118]` |
+| `tests/diagnostics` | `ptr_arith.asmo` | `error[E0123]` |
+| `tests/diagnostics` | `struct_param.asmo` | `error[E0202]` |
 
 The 22 existing tests must keep passing **byte-identically**; `slot_off`
 becoming the identity changes nothing for scalars because sema now reserves 8

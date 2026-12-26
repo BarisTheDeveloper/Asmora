@@ -1,6 +1,6 @@
 # Split a generated single-file program into modules that mean the same.
-#   awk -v seed=N -v dir=OUTDIR -f tools/split_modules.awk program.ast
-# Writes OUTDIR/p.ast (main) and OUTDIR/m1.ast ... Every top-level declaration
+#   awk -v seed=N -v dir=OUTDIR -f tools/split_modules.awk program.asmo
+# Writes OUTDIR/p.asmo (main) and OUTDIR/m1.asmo ... Every top-level declaration
 # goes into some module after those it needs; declarations that need each other
 # stay together. Everything is pub; about half of the uses say `m2.name`.
 # Every module also has a private `state` and `same`, so names repeat.
@@ -33,7 +33,7 @@ function qualified(t, m,    out, w, c, q) {
 /^#use/ {
     lib = lib $0 "\n"; file = $2; sub(/\r$/, "", file)
     if (sub(/^std\./, "std/", file)) {
-        file = file "/mod.ast"
+        file = file "/mod.asmo"
         while ((getline line < file) > 0) if (line ~ /^pub process /) { split(line, part, /[ (\[]/); taken[part[3]] = 1 }
         close(file)
     }
@@ -87,8 +87,8 @@ END {
         for (i = 1; i <= n; i++) if (where[i] == k) body = body (i == main ? "" : "pub ") qualified(text[i], k) "\n"
         head = chunks ? lib : "#use std.io\n"; nu = 0
         for (j = 1; j <= m; j++) if ((k, j) in used) u[nu++] = j
-        while (nu > 0) { i = pick(nu); head = head "#use \"" (pick(3) ? "" : "./") "m" u[i] ".ast\"\n"; u[i] = u[--nu] }
+        while (nu > 0) { i = pick(nu); head = head "#use \"" (pick(3) ? "" : "./") "m" u[i] ".asmo\"\n"; u[i] = u[--nu] }
         if (pick(2)) tail = "global Int state = " k ";\nprocess same() -> Int { state += 1; return state; }\n"; else tail = ""
-        printf "%s%s%s", head, body, tail > (dir "/" (k == 0 ? "p" : "m" k) ".ast")
+        printf "%s%s%s", head, body, tail > (dir "/" (k == 0 ? "p" : "m" k) ".asmo")
     }
 }

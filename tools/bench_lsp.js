@@ -117,7 +117,7 @@ async function main() {
     const dir = path.join(W, `cold${i}`, 'self');
     fs.mkdirSync(dir, { recursive: true });
     fs.cpSync(path.join(ROOT, 'std'), path.join(W, `cold${i}`, 'std'), { recursive: true });
-    const exe = path.join(dir, 'astra-lsp.exe');
+    const exe = path.join(dir, 'asmora-lsp.exe');
     fs.copyFileSync(SERVER, exe);
     const [c, t] = await start([], exe);
     cold.push(t);
@@ -128,29 +128,29 @@ async function main() {
   for (let i = 0; i < RUNS; i++) { const [c, t] = await start([]); warm.push(t); await c.stop(); }
   line('again', warm);
 
-  const small = path.join(W, 'small', 'main.ast');
+  const small = path.join(W, 'small', 'main.asmo');
   fs.writeFileSync(small, `#use std.math\nstruct Point { Int x; Int y; }\nprocess length(Point p) -> Float { return math.sqrt(p.x * p.x + p.y * p.y + 0.0); }\nprocess main() {\n    Point p;\n    p.x = 3;\n\n    io.println(length(p));\n}\n`);
   await program('small: 9 lines and std.math', path.join(W, 'small'), small, 6, 'p.', 'length(Point');
 
   // 60 modules that import each other, 10,000 lines
   for (let m = 0; m < 60; m++) {
-    let t = m > 0 ? `#use "m${m - 1}.ast"\n` : '';
-    if (m > 9) { t += `#use "m${m - 10}.ast"\n`; }
+    let t = m > 0 ? `#use "m${m - 1}.asmo"\n` : '';
+    if (m > 9) { t += `#use "m${m - 10}.asmo"\n`; }
     for (let f = 0; f < 18; f++) {
       const call = m > 0 && f % 3 === 0 ? `m${m - 1}.f${m - 1}_${f}(a, b)` : 'a * b';
       t += `// Adds things up, number ${f}.\npub process f${m}_${f}(Int a, Int b) -> Int {\n    Int sum = ${call};\n    for (Int i = 0; i < b; i++) {\n        if (i % 3 == 0) { sum += i; }\n        else { sum -= a; }\n    }\n    return sum;\n}\n`;
     }
-    fs.writeFileSync(path.join(W, 'many', 'src', `m${m}.ast`), t);
+    fs.writeFileSync(path.join(W, 'many', 'src', `m${m}.asmo`), t);
   }
-  fs.writeFileSync(path.join(W, 'many', 'astra.toml'), '[package]\nname = "many"\n');
-  const many = path.join(W, 'many', 'src', 'main.ast');
-  fs.writeFileSync(many, '#use "m59.ast"\nstruct P { Int x; }\nprocess main() {\n    P p;\n    p.x = 1;\n\n    io.println(m59.f59_0(p.x, 2));\n}\n');
+  fs.writeFileSync(path.join(W, 'many', 'asmora.toml'), '[package]\nname = "many"\n');
+  const many = path.join(W, 'many', 'src', 'main.asmo');
+  fs.writeFileSync(many, '#use "m59.asmo"\nstruct P { Int x; }\nprocess main() {\n    P p;\n    p.x = 1;\n\n    io.println(m59.f59_0(p.x, 2));\n}\n');
   await program('project: 61 modules, 10,000 lines', path.join(W, 'many'), many, 5, 'p.', 'f59_0(');
 
-  const large = path.join(W, 'large', 'compiler.ast');
-  const text = fs.readdirSync(path.join(ROOT, 'selfhost')).filter((n) => n.endsWith('.ast')).sort().map((n) => fs.readFileSync(path.join(ROOT, 'selfhost', n), 'utf8')).join('').replace(/\r/g, '');
+  const large = path.join(W, 'large', 'compiler.asmo');
+  const text = fs.readdirSync(path.join(ROOT, 'selfhost')).filter((n) => n.endsWith('.asmo')).sort().map((n) => fs.readFileSync(path.join(ROOT, 'selfhost', n), 'utf8')).join('').replace(/\r/g, '');
   fs.writeFileSync(large, text);
   const n = text.split('\n').length;
-  await program(`one file: the compiler written in Astra, ${n} lines`, path.join(W, 'large'), large, text.split('\n').findIndex((l) => l.startsWith('process ')), 'FNS[f].', 'intern(String');
+  await program(`one file: the compiler written in Asmora, ${n} lines`, path.join(W, 'large'), large, text.split('\n').findIndex((l) => l.startsWith('process ')), 'FNS[f].', 'intern(String');
 }
 main().catch((e) => { console.error(e); process.exit(1); });

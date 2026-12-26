@@ -1,3 +1,0 @@
-// left.ast imports count.ast; this file does not
-#use "../lib/left.ast"
-process main() -> Int { return count.next() + next(); }

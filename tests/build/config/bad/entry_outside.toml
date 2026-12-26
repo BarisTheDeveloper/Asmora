@@ -1,4 +1,4 @@
 [package]
 name = "app"
 [build]
-entry = "../main.ast"
+entry = "../main.asmo"

@@ -1,0 +1,3 @@
+#use "../lib/self.asmo"
+#use "mod_ring_self.asmo"
+process main() -> Int { return 0; }

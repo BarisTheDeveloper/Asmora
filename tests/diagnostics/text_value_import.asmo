@@ -1,0 +1,4 @@
+#use "a${1}.asmo"
+process main() {
+    io.println(1);
+}

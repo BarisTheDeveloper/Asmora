@@ -1,4 +1,0 @@
-// both circles are reported
-#use "../lib/ring_b.ast"
-#use "../lib/self.ast"
-process main() -> Int { return 0; }

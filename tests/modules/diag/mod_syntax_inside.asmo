@@ -1,0 +1,2 @@
+#use "../lib/syntax_error.asmo"
+process main() -> Int { return 0 }

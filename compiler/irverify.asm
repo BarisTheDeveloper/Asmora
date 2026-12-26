@@ -14,7 +14,7 @@
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 %include "ir.inc"
 
 extern ir_funcs, ir_globals, ir_consts, ir_locals, ir_blocks, ir_insts, ir_opnds

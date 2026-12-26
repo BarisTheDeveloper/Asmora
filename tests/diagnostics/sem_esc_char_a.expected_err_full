@@ -1,4 +1,4 @@
 error[E0126]: invalid escape sequence
-  --> tests/diagnostics/sem_esc_char_a.ast:2:15
+  --> tests/diagnostics/sem_esc_char_a.asmo:2:15
    |
  2 |     Char c = '\a';

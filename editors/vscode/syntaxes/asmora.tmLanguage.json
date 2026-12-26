@@ -1,0 +1,158 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Asmora",
+  "scopeName": "source.asmora",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#imports" },
+    { "include": "#declarations" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#functions" },
+    { "include": "#names" },
+    { "include": "#operators" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.asmora", "match": "//.*$" },
+        { "name": "comment.block.asmora", "begin": "/\\*", "end": "\\*/" }
+      ]
+    },
+    "imports": {
+      "match": "(#)\\s*(use)\\b(?:\\s+([A-Za-z_]\\w*(?:\\s*\\.\\s*[A-Za-z_]\\w*)*))?",
+      "captures": {
+        "1": { "name": "keyword.control.import.asmora" },
+        "2": { "name": "keyword.control.import.asmora" },
+        "3": { "name": "entity.name.namespace.asmora" }
+      }
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(process)\\s+([A-Za-z_]\\w*)",
+          "captures": { "1": { "name": "storage.type.function.asmora" }, "2": { "name": "entity.name.function.asmora" } }
+        },
+        {
+          "match": "\\b(struct)\\s+([A-Za-z_]\\w*)",
+          "captures": { "1": { "name": "storage.type.struct.asmora" }, "2": { "name": "entity.name.type.struct.asmora" } }
+        },
+        {
+          "match": "\\b(enum)\\s+([A-Za-z_]\\w*)",
+          "captures": { "1": { "name": "storage.type.enum.asmora" }, "2": { "name": "entity.name.type.enum.asmora" } }
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.asmora",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            { "include": "#escapes" },
+            {
+              "name": "meta.embedded.asmora",
+              "begin": "\\$\\{",
+              "end": "\\}|$",
+              "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.asmora" } },
+              "endCaptures": { "0": { "name": "punctuation.section.embedded.end.asmora" } },
+              "patterns": [{ "include": "$self" }]
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.asmora",
+          "begin": "'",
+          "end": "'|$",
+          "patterns": [{ "include": "#escapes" }]
+        }
+      ]
+    },
+    "escapes": {
+      "patterns": [
+        { "name": "constant.character.escape.asmora", "match": "\\\\[ntr0$\\\\\"']" },
+        { "name": "invalid.illegal.escape.asmora", "match": "\\\\." }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.float.asmora", "match": "(?<!\\w)\\d+\\.\\d+" },
+        { "name": "constant.numeric.integer.asmora", "match": "(?<!\\w)\\d+" }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.control.asmora", "match": "\\b(?:if|else|while|for(?:\\s+each)?|switch|case|default|return|break|continue)\\b" },
+        { "name": "keyword.control.in.asmora", "match": "(?<=\\w\\s)in\\b(?=\\s+[\\w\"\\[(*&])(?!\\s+in\\b)" },
+        { "name": "storage.modifier.visibility.asmora", "match": "\\b(?:pub|priv|prot)\\b" },
+        { "name": "storage.modifier.asmora", "match": "\\b(?:const|global)\\b" },
+        { "name": "variable.language.self.asmora", "match": "\\bself\\b" },
+        { "name": "storage.type.let.asmora", "match": "\\blet\\b(?=\\s+[A-Za-z_])" },
+        { "name": "storage.type.function.asmora", "match": "\\bprocess\\b" },
+        { "name": "storage.type.struct.asmora", "match": "\\bstruct\\b" },
+        { "name": "storage.type.enum.asmora", "match": "\\benum\\b" },
+        { "name": "keyword.operator.memory.asmora", "match": "\\b(?:new|delete)\\b" },
+        { "name": "constant.language.boolean.asmora", "match": "\\b(?:true|false)\\b" },
+        { "name": "constant.language.null.asmora", "match": "\\bnull\\b" },
+        {
+          "comment": "words the lexer keeps for later: they cannot be names",
+          "name": "keyword.other.reserved.asmora",
+          "match": "\\b(?:type|types|inline|async|await|class|test|asm|unsafe|macro|namespace|module|each|init|override|operator|import)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        { "name": "support.type.primitive.asmora", "match": "\\b(?:Int|Float|Bool|String|Char|Void|AnyType)\\b" },
+        { "name": "support.type.pointer.asmora", "match": "\\bPtr\\b(?=\\s*\\[)" },
+        { "name": "entity.name.type.asmora", "match": "(?<=\\bnew )[A-Za-z_]\\w*|(?<=\\bPtr\\[)[A-Za-z_]\\w*" },
+        {
+          "comment": "a name in front of another name: the type of a declaration",
+          "name": "entity.name.type.asmora",
+          "match": "\\b[A-Za-z_]\\w*(?=(?:\\s*\\[(?:[^\\[\\]]|\\[[^\\[\\]]{0,60}\\]){0,60}\\]){0,4}\\s+[A-Za-z_]\\w*\\s*[=;,)])"
+        }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        { "name": "support.function.io.asmora", "match": "(?<=\\bio\\.)(?:println|print|eprintln|eprint)\\b" },
+        { "name": "entity.name.function.call.asmora", "match": "\\b[A-Za-z_]\\w*(?=(?:\\[[^()=;]{0,80}\\])?\\s*\\()" }
+      ]
+    },
+    "names": {
+      "patterns": [
+        { "name": "support.module.asmora", "match": "\\b(?:io|std)(?=\\s*\\.)" },
+        { "name": "variable.other.member.asmora", "match": "(?<=\\.)[A-Za-z_]\\w*" },
+        { "name": "variable.other.asmora", "match": "\\b[A-Za-z_]\\w*" }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        { "name": "keyword.operator.arrow.asmora", "match": "->" },
+        { "name": "keyword.operator.assignment.compound.asmora", "match": "<<=|>>=|(?:[-+*/&|^])=" },
+        { "name": "keyword.operator.comparison.asmora", "match": "===?|!==?|<=|>=" },
+        { "name": "keyword.operator.increment.asmora", "match": "\\+\\+|--" },
+        { "name": "keyword.operator.logical.asmora", "match": "&&|\\|\\||!" },
+        { "name": "keyword.operator.shift.asmora", "match": "<<|>>" },
+        { "name": "keyword.operator.comparison.asmora", "match": "<|>" },
+        { "name": "keyword.operator.assignment.asmora", "match": "=" },
+        { "name": "keyword.operator.bitwise.asmora", "match": "[&|^~]" },
+        { "name": "keyword.operator.arithmetic.asmora", "match": "[-+*/%]" }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        { "name": "punctuation.terminator.asmora", "match": ";" },
+        { "name": "punctuation.separator.asmora", "match": "[,:]" },
+        { "name": "punctuation.accessor.asmora", "match": "\\." },
+        { "name": "punctuation.bracket.curly.asmora", "match": "[{}]" },
+        { "name": "punctuation.bracket.square.asmora", "match": "[\\[\\]]" },
+        { "name": "punctuation.bracket.round.asmora", "match": "[()]" }
+      ]
+    }
+  }
+}

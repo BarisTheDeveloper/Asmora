@@ -1,0 +1,2 @@
+#use "ring_b.asmo"
+pub process a() -> Int { return 1; }

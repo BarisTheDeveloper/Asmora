@@ -1,5 +1,5 @@
 ; ============================================================================
-;  compiler/lexer.asm -- hand-written tokenizer for Astra
+;  compiler/lexer.asm -- hand-written tokenizer for Asmora
 ;
 ;  Emit rule used everywhere: scan to the end of the token, advance pos/col,
 ;  THEN call lx_emit.  lx_emit derives the source span from lx_startpos and
@@ -8,7 +8,7 @@
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 
 %define LX_MAX_ERRORS 100
 
@@ -67,7 +67,7 @@ t_text_deep: db "texts are nested in ${} more than 64 deep", 0
 t_text_deep_len equ $ - t_text_deep - 1
 t_lx_stopped: db "note: lexing stopped after 100 errors; fix these and compile again", 10, 0
 t_lx_stopped_len equ $ - t_lx_stopped - 1
-t_utf16: db "this file is UTF-16; Astra source files must be UTF-8", 0
+t_utf16: db "this file is UTF-16; Asmora source files must be UTF-8", 0
 t_utf16_len equ $ - t_utf16 - 1
 t_flt_range: db "numeric literal has too many digits (the digits must fit in 64 bits)", 0
 t_flt_range_len equ $ - t_flt_range - 1

@@ -1,4 +1,4 @@
-# Astra for Windows
+# Asmora for Windows
 
 A compiled, statically typed language. Everything it needs is in this folder.
 
@@ -6,11 +6,11 @@ A compiled, statically typed language. Everything it needs is in this folder.
 terminal, then
 
 ```
-astra new hello
-astra run hello
+asmora new hello
+asmora run hello
 ```
 
-**Or do not install:** `bin\astra.exe` works from here.
+**Or do not install:** `bin\asmora.exe` works from here.
 
 | | |
 |---|---|
@@ -23,7 +23,7 @@ astra run hello
 | `LICENSE`, `docs\LICENSING.md` | Apache License 2.0 with LLVM Exceptions; programs you compile are yours |
 | `THIRD_PARTY_NOTICES.md` | what others wrote |
 
-Source and problems: https://github.com/BarisTheDeveloper/AstraLang
+Source and problems: https://github.com/BarisTheDeveloper/Asmora
 
 Windows 10 (1903) or later, x64. Programs written for 1.0 are meant to keep
 working with every 1.x.

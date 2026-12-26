@@ -1,8 +1,8 @@
-# Installs Astra for the current user: copies this folder and puts its bin folder into the
+# Installs Asmora for the current user: copies this folder and puts its bin folder into the
 # user's PATH. No administrator rights; nothing outside the folder and that one PATH entry
 # is changed. docs\INSTALLATION.md.
-#   install.ps1                      to %LOCALAPPDATA%\Programs\Astra
-#   install.ps1 -To "D:\Tools\Astra" somewhere else
+#   install.ps1                      to %LOCALAPPDATA%\Programs\Asmora
+#   install.ps1 -To "D:\Tools\Asmora" somewhere else
 #   install.ps1 -NoPath              leave PATH alone
 #   install.ps1 -Verify              only check that no file is missing or damaged
 # -PathKey is for tests: the registry key below HKEY_CURRENT_USER with the PATH.
@@ -11,12 +11,12 @@ $ErrorActionPreference = 'Stop'
 
 function Stop-Install([string]$Text) { [Console]::Error.WriteLine("error: $Text"); exit 1 }
 
-# the list of files of an Astra folder, or $null if it is none
+# the list of files of an Asmora folder, or $null if it is none
 function Read-Manifest([string]$Folder) {
     $file = [IO.Path]::Combine($Folder, 'manifest.json')
     if (-not [IO.File]::Exists($file)) { return $null }
     try { $m = [IO.File]::ReadAllText($file) | ConvertFrom-Json } catch { return $null }
-    if ($m.name -ne 'astra' -or -not $m.files) { return $null }
+    if ($m.name -ne 'asmora' -or -not $m.files) { return $null }
     foreach ($f in $m.files) {          # it says what is deleted: only files inside the folder
         if ($f.path -match '(^|/)\.\.?(/|$)|[:\\]|^/' ) { return $null }
     }
@@ -44,10 +44,10 @@ if ($bad.Count) {
     $bad | ForEach-Object { [Console]::Error.WriteLine("  $_") }
     Stop-Install "$($bad.Count) of $($new.files.Count) files are not as released; extract the ZIP file again"
 }
-Write-Output "Astra $($new.version): all $($new.files.Count) files are as released"
+Write-Output "Asmora $($new.version): all $($new.files.Count) files are as released"
 if ($Verify) { exit 0 }
 
-if ($To -eq '') { $To = [IO.Path]::Combine([Environment]::GetFolderPath('LocalApplicationData'), 'Programs\Astra') }
+if ($To -eq '') { $To = [IO.Path]::Combine([Environment]::GetFolderPath('LocalApplicationData'), 'Programs\Asmora') }
 if (-not [IO.Path]::IsPathRooted($To)) { $To = [IO.Path]::Combine((Get-Location).ProviderPath, $To) }
 $To = [IO.Path]::GetFullPath($To).TrimEnd('\')
 if ($To -ne $from.TrimEnd('\')) {
@@ -56,27 +56,27 @@ if ($To -ne $from.TrimEnd('\')) {
     $old = $null
     if ([IO.Directory]::Exists($To) -and [IO.Directory]::GetFileSystemEntries($To).Count -gt 0) {
         $old = Read-Manifest $To
-        if (-not $old) { Stop-Install "this folder has other files in it, and no Astra: $To" }
+        if (-not $old) { Stop-Install "this folder has other files in it, and no Asmora: $To" }
         $mine = @{}
         foreach ($f in $old.files) { $mine[$f.path.ToLower()] = 1 }
         foreach ($f in $new.files) {
             if (-not $mine[$f.path.ToLower()] -and (Test-Path -LiteralPath ([IO.Path]::Combine($To, $f.path.Replace('/', '\'))))) {
-                Stop-Install "this file is not from Astra and would be overwritten: $([IO.Path]::Combine($To, $f.path.Replace('/', '\')))"
+                Stop-Install "this file is not from Asmora and would be overwritten: $([IO.Path]::Combine($To, $f.path.Replace('/', '\')))"
             }
         }
         foreach ($f in $old.files) {    # before anything is changed
             $file = [IO.Path]::Combine($To, $f.path.Replace('/', '\'))
             if ($file -match '\.exe$' -and [IO.File]::Exists($file)) {
                 try { [IO.File]::Open($file, 'Open', 'ReadWrite', 'None').Dispose() }
-                catch { Stop-Install "this program is running or cannot be replaced (close editors that use Astra): $file" }
+                catch { Stop-Install "this program is running or cannot be replaced (close editors that use Asmora): $file" }
             }
         }
-        Write-Output "Replacing Astra $($old.version) in $To"
+        Write-Output "Replacing Asmora $($old.version) in $To"
         foreach ($f in $old.files) {
             $file = [IO.Path]::Combine($To, $f.path.Replace('/', '\'))
             if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
         }
-    } else { Write-Output "Installing Astra $($new.version) to $To" }
+    } else { Write-Output "Installing Asmora $($new.version) to $To" }
     foreach ($f in $new.files) {
         $file = [IO.Path]::Combine($To, $f.path.Replace('/', '\'))
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
@@ -107,13 +107,13 @@ else {
             if ($path -and -not $path.EndsWith(';')) { $sep = ';' }
             $key.SetValue('Path', $path + $sep + $bin, $kind)
             # tells the programs that are running, Explorer above all
-            [Environment]::SetEnvironmentVariable('ASTRA_INSTALL_NOTICE', $null, 'User')
+            [Environment]::SetEnvironmentVariable('ASMORA_INSTALL_NOTICE', $null, 'User')
             Write-Output "Added to the PATH of this user: $bin"
         }
     } finally { $key.Close() }
 }
 Write-Output ''
 Write-Output 'Open a new terminal and try:'
-Write-Output '  astra --version'
-Write-Output '  astra new hello'
-Write-Output '  astra run hello'
+Write-Output '  asmora --version'
+Write-Output '  asmora new hello'
+Write-Output '  asmora run hello'

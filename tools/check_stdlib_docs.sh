@@ -4,7 +4,7 @@
 # a struct are in a table that starts with its name, without `self`: `List[T].push(T value)`.
 cd "$(dirname "$0")/.."
 bad=0; n=0
-for f in std/*/mod.ast; do
+for f in std/*/mod.asmo; do
     m=$(basename "$(dirname "$f")")
     tr -d '\r' < docs/STDLIB.md | grep -qx "## std\.$m" || { echo "FAIL std.$m has no section"; bad=1; }
     want=$(tr -d '\r' < "$f" | awk '

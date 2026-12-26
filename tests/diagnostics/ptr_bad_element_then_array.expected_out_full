@@ -1,6 +1,6 @@
 error[E0100]: syntax error
-  --> tests/diagnostics/ptr_bad_element_then_array.ast:2:18
+  --> tests/diagnostics/ptr_bad_element_then_array.asmo:2:18
    |
  2 | struct O { Ptr [ [H] in; }
    |                  ^ expected a type name
-error: could not compile 'tests/diagnostics/ptr_bad_element_then_array.ast' due to 1 previous error
+error: could not compile 'tests/diagnostics/ptr_bad_element_then_array.asmo' due to 1 previous error

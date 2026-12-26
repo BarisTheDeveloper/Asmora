@@ -1,4 +1,4 @@
 [package]
 name = "app"
 [build]
-entry = "src\\other.ast"
+entry = "src\\other.asmo"

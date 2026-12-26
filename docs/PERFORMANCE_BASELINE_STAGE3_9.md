@@ -2,7 +2,7 @@
 
 Measured 2026-12-19 on a 13th Gen Intel Core i5-13400F (16 logical CPUs),
 Windows 11, NASM and MSVC `link.exe`, at commit `855703c`. Each time is the
-median of 5 runs; memory is the peak working set of the `astra.exe` process
+median of 5 runs; memory is the peak working set of the `asmora.exe` process
 (children not included). Sources are generated, not committed.
 
 | # | Source | Lines | `check` | `build` | NASM alone | Peak | `.asm` |
@@ -29,7 +29,7 @@ Code generation is not timed separately: `check` runs it.
 * **NASM options.** The driver uses NASM's default optimisation. `-O1` took
   2.1 s instead of 5.2 s on source 3 but made no difference to source 7.
   *Changed on 2026-12-25:* the seed passes `-O1`, as the self-hosted compiler does.
-  Building the compiler written in Astra (3.4 MB of assembly) went from 75 s to 2.2 s
+  Building the compiler written in Asmora (3.4 MB of assembly) went from 75 s to 2.2 s
   and `tools/bootstrap.sh` takes 7 s; its object is 2.8 % larger. The programs in
   `tests/bench` run as fast as before within the noise of 6 %.
 

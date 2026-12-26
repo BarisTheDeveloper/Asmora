@@ -1,4 +1,4 @@
 error[E0100]: syntax error
-  --> tests/diagnostics/ptr_bad_element_then_array.ast:2:18
+  --> tests/diagnostics/ptr_bad_element_then_array.asmo:2:18
    |
  2 | struct O { Ptr [ [H] in; }

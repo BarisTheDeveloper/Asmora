@@ -1,23 +1,23 @@
 # The language server and the formatter
 
-`build\self\astra-lsp.exe` tells an editor what the compiler knows of a program: errors
+`build\self\asmora-lsp.exe` tells an editor what the compiler knows of a program: errors
 while you type, completion, hover, navigation, rename, highlighting. It is also
-`astra fmt`. How to set up an editor: `docs/EDITOR_SETUP.md`. How it is made:
+`asmora fmt`. How to set up an editor: `docs/EDITOR_SETUP.md`. How it is made:
 `docs/STAGE14.md`.
 
 ```bash
-bash tools/bootstrap.sh       # once: the compiler written in Astra
-bash tools/build_lsp.sh       # build/self/astra-lsp.exe
+bash tools/bootstrap.sh       # once: the compiler written in Asmora
+bash tools/build_lsp.sh       # build/self/asmora-lsp.exe
 ```
 
 It finds the standard library from its own place, like the compiler: copy it only
 together with `std\`. It never builds a program, never uses the network, never starts
-another program and never writes a file, except that `astra fmt` writes the sources it
+another program and never writes a file, except that `asmora fmt` writes the sources it
 is told to format.
 
 ## Any editor
 
-Start `astra-lsp.exe`, or `astra lsp`, without arguments and speak LSP 3.17 over standard
+Start `asmora-lsp.exe`, or `asmora lsp`, without arguments and speak LSP 3.17 over standard
 input and output (`Content-Length` framing, JSON-RPC 2.0, UTF-8, positions in UTF-16).
 Nothing but messages is written there.
 
@@ -37,10 +37,10 @@ Nothing but messages is written there.
 | `workspace/didChangeWorkspaceFolders`, `didChangeWatchedFiles`, `didChangeConfiguration` | |
 | `$/cancelRequest` | a request that waits, or between two programs of one that looks at many: error -32800 |
 
-Watch `**/*.ast`, `**/astra.toml` and `**/astra.lock`: a change of a file that is not
+Watch `**/*.asmo`, `**/asmora.toml` and `**/asmora.lock`: a change of a file that is not
 open is noticed when the editor tells of it, or when the file is needed again.
 
-Options, in `initializationOptions` or as `settings.astra` of
+Options, in `initializationOptions` or as `settings.asmora` of
 `workspace/didChangeConfiguration`:
 
 | Option | Default | |
@@ -48,7 +48,7 @@ Options, in `initializationOptions` or as `settings.astra` of
 | `debounce` | 120 | milliseconds without an edit before diagnostics are made |
 | `log` | false | `window/logMessage` for each request with its time |
 
-`astra/status` is a request of its own: how many programs were analyzed, how many modules
+`asmora/status` is a request of its own: how many programs were analyzed, how many modules
 the last one had, how much memory the texts take.
 
 Errors: -32700 no JSON, -32600 no request, -32601 unknown method, -32602 a position is
@@ -57,20 +57,20 @@ missing, -32002 not initialized, -32803 a rename that is refused, with the reaso
 
 ## What a file is judged as
 
-* A file in a folder with `astra.toml` here or above belongs to that **project**. The
+* A file in a folder with `asmora.toml` here or above belongs to that **project**. The
   program that starts at `package.entry` is checked, and every file it reaches is judged
-  as part of it, exactly as `astra check` does.
+  as part of it, exactly as `asmora check` does.
 * A file that program does not reach (a test in `tests\`, a module nobody uses yet) is
   checked by itself, with the packages of the project. So is a file outside of any
   project. Such a file may be without `main`: `E0106` is not reported for it.
 * Texts in the editor count, saved or not, also for the files that import them.
-* Packages come from `astra.lock` and `packages\`, as in a build. When they are missing or
-  do not match, that is said once, in `astra.toml` at `[dependencies]`, with the command
+* Packages come from `asmora.lock` and `packages\`, as in a build. When they are missing or
+  do not match, that is said once, in `asmora.toml` at `[dependencies]`, with the command
   that helps. The rest of the program is still understood.
 * Files in `packages\` can be opened and read; they belong to the project they are in.
 
-Diagnostics are those of the compiler: same code, same text, same place, source `Astra`.
-`tests/lsp/compare.js` compares them with `astrac check` for every test of this repository.
+Diagnostics are those of the compiler: same code, same text, same place, source `Asmora`.
+`tests/lsp/compare.js` compares them with `asmorac check` for every test of this repository.
 After 100 errors in a program no more are shown.
 
 ## Unfinished code
@@ -116,9 +116,9 @@ Comments and strings are not changed. The error says why.
 ## The formatter
 
 ```
-astra fmt                     the project: src\, tests\ and the other folders, not packages\ or build\
-astra fmt FILE|FOLDER...      these
-astra fmt --check [...]       change nothing; exit code 1 when a file is not formatted
+asmora fmt                     the project: src\, tests\ and the other folders, not packages\ or build\
+asmora fmt FILE|FOLDER...      these
+asmora fmt --check [...]       change nothing; exit code 1 when a file is not formatted
 ```
 
 Exit codes: 0 done, 1 a file could not be read or formatted (or `--check` found one),
@@ -138,7 +138,7 @@ comment or a string. Formatting twice gives what formatting once gave.
 A file with a lexical error or with braces that do not match is not touched. Other
 errors do not matter.
 
-Settings are in `astra.toml` and win over those of the editor, so that a project looks
+Settings are in `asmora.toml` and win over those of the editor, so that a project looks
 the same for everyone:
 
 ```toml

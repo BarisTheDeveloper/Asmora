@@ -1,4 +1,4 @@
-# Struct value semantics in Astra — implementation contract
+# Struct value semantics in Asmora — implementation contract
 
 Status: **contract, validated by a prototype.** Nothing in this document is in the
 tree (`stage3-wip` @ `fb01e03`, 30/30 tests). Every claim below was reproduced by
@@ -25,7 +25,7 @@ fixtures are the specification for this feature).
 | 5 | Reject aggregate **params / returns** | `compiler/sema.asm` | `E0202` instead of silent garbage |
 | 6 | Reject **global** aggregates | `compiler/sema.asm` | `E0300` instead of the NASM error today |
 | 7 | Reject `+=` on aggregates | `compiler/sema.asm` | `E0119`; the new hole this feature opens |
-| 8 | Register `E0119`, `E0202` | `astra.inc`, `diagnostics.asm`, `main.asm` | 4 places, §6 |
+| 8 | Register `E0119`, `E0202` | `asmora.inc`, `diagnostics.asm`, `main.asm` | 4 places, §6 |
 | 9 | `type_name` renders struct names | `compiler/sema.asm` | `expected P, found Q` instead of `unknown, unknown` |
 
 Semantics: **a struct assignment is a shallow copy of `ty_size(type)` bytes.**
@@ -37,7 +37,7 @@ The two instances then share nothing (except interned `String` descriptors, §9.
 
 ### 1.1 What fails today
 
-```astra
+```asmora
 #use std.io
 
 struct P { Int x; Int y; }
@@ -120,7 +120,7 @@ Concretely:
 | Case | Assignable | Why |
 |---|---|---|
 | `P` from `P` (same source spelling, different occurrence) | **yes** | same `sid` — this is the bug being fixed |
-| `P` from `Q`, identical field list and size | **no** | different `sid`; Astra is nominally typed. A size-based `memcpy` would accept this by accident, which is why `copy_mismatched_structs` pins it |
+| `P` from `Q`, identical field list and size | **no** | different `sid`; Asmora is nominally typed. A size-based `memcpy` would accept this by accident, which is why `copy_mismatched_structs` pins it |
 | `P` from `Int`, `Int` from `P` | no | not both structs |
 | `P` before struct resolution (`TY_NAMED`) | no | `ty_kind` is `TY_NAMED`; `check_vardecl` already rejects unresolved names with `E0111` first (§2.3) |
 | `P` from `Ptr[P]` | no | `TY_PTR` is scalar; deref is out of scope |
@@ -201,7 +201,7 @@ Notes:
   `ty_*` destroys it. Every site in §5 reloads the node pointer from its frame
   slot after such a call; forgetting this is the single most common crash in
   this code base (it cost one debugging cycle while writing this contract).
-* `TY_STRUCT` (`9` in `astra.inc`) is a **kind** constant. Never compare a type
+* `TY_STRUCT` (`9` in `asmora.inc`) is a **kind** constant. Never compare a type
   id against it: `cmp eax, TY_STRUCT` is only correct after `ty_kind`. A type id
   of `9` is a perfectly ordinary struct type index.
 
@@ -586,7 +586,7 @@ Two independent reasons `global P g;` must not reach codegen:
    global — 8 bytes for a 16-byte struct.
 2. `cg_addr`'s `.global` path (`codegen.asm:361`) ends with `t_closeb`
    (`"], rax"`), the *store* trailer, so it emits
-   `lea rax, [rel astra_g_g], rax` — invalid asm, NASM exits 3. This is a
+   `lea rax, [rel asmora_g_g], rax` — invalid asm, NASM exits 3. This is a
    pre-existing bug that only struct globals can reach.
 
 Fixing globals properly is a follow-up (§9.4); `E0300` keeps the failure loud.
@@ -628,9 +628,9 @@ this class; do not invent `E0101` here.
 
 `E0119` and `E0202` are **new codes**. `STAGE3_CONTRACTS.md` §8 lists four
 places and all four are mandatory — a code missing from `main.asm`'s list is
-"no such diagnostic code" in `astra explain` even though the compiler emits it.
+"no such diagnostic code" in `asmora explain` even though the compiler emits it.
 
-1. `compiler/astra.inc` — **keep the file's CRLF line endings**:
+1. `compiler/asmora.inc` — **keep the file's CRLF line endings**:
 
 ```asm
 %define E_AGGOP         119  ; E0119 (operation not defined for aggregates)
@@ -653,7 +653,7 @@ ct_aggop:     db "operation not defined for aggregates", 0
 ct_aggval:    db "unsupported: aggregate by value", 0
 ```
 
-3. `compiler/main.asm:113` — `codes` (keep it sorted, `astra explain` scans it):
+3. `compiler/main.asm:113` — `codes` (keep it sorted, `asmora explain` scans it):
 
 ```asm
 codes:  dd 1,2,3,100,...,117,119,200,201,202,300,901,0
@@ -789,21 +789,21 @@ feature; their `.expected` files were hand-derived by the author and are
 
 | from `tests/stage3_struct/pending/` | to | covers |
 |---|---|---|
-| `struct_copy_init.ast/.expected` | `tests/run/` | decl-with-init, source unchanged, `b.x + b.y` |
-| `struct_copy_assign.ast/.expected` | `tests/run/` | plain assignment statement |
-| `struct_copy_independence.ast/.expected` | `tests/run/` | **the** value-semantics test: mutate copy, then original, both directions |
-| `struct_copy_nested_depth2.ast/.expected` | `tests/run/` | struct field copy at depth 2 |
-| `struct_copy_nested_depth3.ast/.expected` | `tests/run/` | depth 3, **40 bytes** copied (`Top` = `Mid` + `foot`), first/last plain fields checked |
+| `struct_copy_init.asmo/.expected` | `tests/run/` | decl-with-init, source unchanged, `b.x + b.y` |
+| `struct_copy_assign.asmo/.expected` | `tests/run/` | plain assignment statement |
+| `struct_copy_independence.asmo/.expected` | `tests/run/` | **the** value-semantics test: mutate copy, then original, both directions |
+| `struct_copy_nested_depth2.asmo/.expected` | `tests/run/` | struct field copy at depth 2 |
+| `struct_copy_nested_depth3.asmo/.expected` | `tests/run/` | depth 3, **40 bytes** copied (`Top` = `Mid` + `foot`), first/last plain fields checked |
 
-Strip the `// PENDING — blocker:` header comment from the `.ast` files as part
+Strip the `// PENDING — blocker:` header comment from the `.asmo` files as part
 of the move (the assertions below are unchanged by that).
 
 ### 8.2 Add two run fixtures
 
-`tests/run/struct_copy_three_fields.ast` (3 fields, 24 bytes, both spellings,
+`tests/run/struct_copy_three_fields.asmo` (3 fields, 24 bytes, both spellings,
 independence both directions):
 
-```astra
+```asmora
 struct V {
     Int x;
     Int y;
@@ -834,10 +834,10 @@ process main() -> Void {
 }
 ```
 
-`tests/run/struct_copy_wide.ast` (flat 40 bytes, five fields — fails if the copy
+`tests/run/struct_copy_wide.asmo` (flat 40 bytes, five fields — fails if the copy
 truncates at 8/16/32 bytes or stops at two registers):
 
-```astra
+```asmora
 struct Big {
     Int a;
     Int b;
@@ -880,10 +880,10 @@ produced by the prototype and diffed against the comments.)
 | fixture | expected first line |
 |---|---|
 | `tests/diagnostics/struct_copy_mismatch.*` ← copy of `tests/stage3_struct/diag/copy_mismatched_structs.*` | `error[E0101]: type mismatch` |
-| `tests/diagnostics/struct_param.ast` (`take(P v)`, `take(a)`) | `error[E0202]: unsupported: aggregate by value` |
-| `tests/diagnostics/struct_return.ast` (`-> P`, `return p`, `P q = make();`) | `error[E0202]: unsupported: aggregate by value` |
-| `tests/diagnostics/struct_global.ast` (`global P g; g.x = 1`) | `error[E0300]: not implemented in this build` |
-| `tests/diagnostics/struct_compound.ast` (`a += b;`) | `error[E0119]: operation not defined for aggregates` |
+| `tests/diagnostics/struct_param.asmo` (`take(P v)`, `take(a)`) | `error[E0202]: unsupported: aggregate by value` |
+| `tests/diagnostics/struct_return.asmo` (`-> P`, `return p`, `P q = make();`) | `error[E0202]: unsupported: aggregate by value` |
+| `tests/diagnostics/struct_global.asmo` (`global P g; g.x = 1`) | `error[E0300]: not implemented in this build` |
+| `tests/diagnostics/struct_compound.asmo` (`a += b;`) | `error[E0119]: operation not defined for aggregates` |
 
 The runner also asserts that `build` fails and leaves no `.exe`, so
 `struct_return` is the fixture that pins "no dangling-struct copy at
@@ -908,8 +908,8 @@ codegen time".
 
 **9.1 By-value parameters and returns.** Needs an ABI (callee-side copy from a
 caller slot, or a hidden destination pointer in `rdi`) plus a decision about
-`E0202`'s tail. `E0202` marks the boundary; `pending/struct_param.ast` and
-`pending/struct_return.ast` already hold the target semantics and should stay in
+`E0202`'s tail. `E0202` marks the boundary; `pending/struct_param.asmo` and
+`pending/struct_return.asmo` already hold the target semantics and should stay in
 `pending/` until then.
 
 **9.2 `String` fields copy as handles.** A `String` local/field is an 8-byte
@@ -950,10 +950,10 @@ this feature.
 |---|---|
 | Repro on `fb01e03` | `error[E0101]`, `expected unknown, found unknown`, `check` exit 1 |
 | All 9 edits applied, `bash tools/build_compiler.sh` | builds clean, no NASM warnings |
-| `tests/run/struct_copy_*.ast` (5 moved + 2 new) | pass, output == the hand-derived `.expected` |
+| `tests/run/struct_copy_*.asmo` (5 moved + 2 new) | pass, output == the hand-derived `.expected` |
 | `tests/diagnostics/struct_{param,return,global,compound,mismatch}` | `E0202`, `E0202`, `E0300`, `E0119`, `E0101` resp. |
 | full suite `bash tests/run_tests.sh` | **42/42** (30 committed + 12 new) |
-| `astra explain E0119` / `E0202` | `operation not defined for aggregates` / `unsupported: aggregate by value` |
+| `asmora explain E0119` / `E0202` | `operation not defined for aggregates` / `unsupported: aggregate by value` |
 | sema half only (`types_assignable` without codegen) | compiles, prints `11 / 0` for `t1`-style program: `b = a;` stores `&a` (`mov [rbp-32], rax`). **The codegen half is mandatory**; there is no partial credit here |
 | `q = make()` before the `E0202` guard | printed `5` from a dangling stack address |
 | `take(a)` before the `E0202` guard | printed `258500327616` |

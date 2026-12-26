@@ -1,3 +1,0 @@
-#use "../lib/clock.ast"
-process __concat(String a, String b) -> String;
-process main() -> Int { io.println(__concat(clock.twice("ab"), "c")); return 0; }

@@ -1,11 +1,11 @@
 error[E0105]: duplicate declaration
-  --> tests/lifetime/neg/lifetime_undefined_call_marks_b.ast:5:17
+  --> tests/lifetime/neg/lifetime_undefined_call_marks_b.asmo:5:17
    |
  5 | global Ptr[Int] slot;
    |                 ^^^^ a variable with this name already exists in this scope
 error[E0103]: undefined function
-  --> tests/lifetime/neg/lifetime_undefined_call_marks_b.ast:7:49
+  --> tests/lifetime/neg/lifetime_undefined_call_marks_b.asmo:7:49
    |
  7 | process f() { Int x = 4242; Ptr[G] w = new G; (*idg(w)).pp = &slot; *(*w).pp = &x; }
    |                                                 ^^^ not found in this scope
-error: could not compile 'tests/lifetime/neg/lifetime_undefined_call_marks_b.ast' due to 2 previous errors
+error: could not compile 'tests/lifetime/neg/lifetime_undefined_call_marks_b.asmo' due to 2 previous errors

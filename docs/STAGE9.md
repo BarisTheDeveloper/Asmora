@@ -17,13 +17,13 @@ entry gate therefore rests on the earlier run.
 ## Architecture and risk assessment
 
 Two compilers share one language: the NASM *seed* (about 27 500 lines in
-`compiler/` and `runtime/`) and `astrac`, written in Astra (`selfhost/`, about
+`compiler/` and `runtime/`) and `asmorac`, written in Asmora (`selfhost/`, about
 5 500 lines). Both emit NASM text and link with the NASM runtime.
 
-| Area | Seed | `astrac` | Risk |
+| Area | Seed | `asmorac` | Risk |
 |---|---|---|---|
 | Lexer, parser | byte scanner, recursive descent | same design | low: fixtures and mutation compare them |
-| Types | interned table, 32-byte records | interned table (`20_types.ast`), 1024 entries | low: limits are reported |
+| Types | interned table, 32-byte records | interned table (`20_types.asmo`), 1024 entries | low: limits are reported |
 | Sema, `E0120` | flow-insensitive | same rules | medium: two copies of every rule; a change goes into both |
 | Lowering | typed IR, values stay in their block | same IR | low |
 | IR validation | `irverify.asm`, after lowering and optimizing | **none** | high: an optimizer mistake became wrong code silently |
@@ -33,7 +33,7 @@ Two compilers share one language: the NASM *seed* (about 27 500 lines in
 | Runtime | `kernel32` only, heap blocks tracked in a table | shared, plus `__` builtins | low; use after `delete` is not detected |
 | Toolchain | `nasm.exe`, MSVC `link.exe` | the same | both are still required |
 
-Undocumented invariants found in `astrac`, now checked or written down:
+Undocumented invariants found in `asmorac`, now checked or written down:
 
 * A value is defined before its use and in the same block (checked).
 * A branch target is patched before code generation (checked).
@@ -48,9 +48,9 @@ lexer, parser and sema as they are.
 
 ## Implemented changes
 
-### IR verifier for `astrac` (`selfhost/65_verify.ast`)
+### IR verifier for `asmorac` (`selfhost/65_verify.asmo`)
 
-`astrac` had no IR validation: a wrong optimization reached code generation
+`asmorac` had no IR validation: a wrong optimization reached code generation
 silently. It now checks every function after lowering and again after
 optimization, and stops with `internal: invalid IR <when> in <function>,
 instruction <n>: <rule>`. The rules are those of the seed's `irverify.asm`:
@@ -65,13 +65,13 @@ instruction <n>: <rule>`. The rules are those of the seed's `irverify.asm`:
 * calls: callee exists, argument count and types, aggregate result local;
 * `ret` matches the function's return type; a constant global is never stored.
 
-Tests: `tools/test_selfhost_verify.sh` appends `tests/irself/verify_main.ast`
+Tests: `tools/test_selfhost_verify.sh` appends `tests/irself/verify_main.asmo`
 to the compiler's own sources and builds 55 broken functions, one per rule,
 each of which must be rejected with the expected message. It runs in the suite
 as `self/ir_verifier_rejects_broken_ir`. Every executable fixture and the
 compiler itself pass the verifier, optimized and not.
 
-### Optimizer (`selfhost/60_opt.ast`, `selfhost/70_backend.ast`)
+### Optimizer (`selfhost/60_opt.asmo`, `selfhost/70_backend.asmo`)
 
 All are block-local and run behind the verifier.
 
@@ -86,9 +86,9 @@ All are block-local and run behind the verifier.
 | immediate operands (`add rax, 5`), shifts for multiplication by a power of two and for constant shifts in range, division by a constant other than 0 and -1 without the zero and -1 tests | the excluded constants keep the run-time traps and the `Int` minimum rule |
 
 Tests: `tests/irrun/opt_identities`, `opt_stores_branches` (stdout checked on
-the AST backend, both IR modes of the seed and both of `astrac`; the expected
+the AST backend, both IR modes of the seed and both of `asmorac`; the expected
 files come from the AST backend), and `tools/test_selfhost_opt.sh`, which
-checks the assembly of `tests/irself/opt_shape.ast` (one bounds check for
+checks the assembly of `tests/irself/opt_shape.asmo` (one bounds check for
 `a[i] = a[i] + 1`, no `sete`/`setl` in a `<=` loop, no store of an overwritten
 value, `shl`, immediate `add`, no `imul`); it runs in the suite as
 `self/optimizations_apply`.
@@ -112,11 +112,11 @@ of difference. All are fixed and have fixtures that record the exact output
 | Seeds | Difference | Fix | Fixture |
 |---|---|---|---|
 | 21228, 21594 | seed dropped unused-variable warnings of sibling scopes | seed (above) | `tests/warnings/unused_sibling_scopes` |
-| 21041, 21140 | `astrac` skipped a call to an undefined function in the escape analysis and missed an `E0120` | no function record: the value carries the marks of all arguments, the first four are aliased, arguments are still walked (as `sema.asm` does) | `tests/lifetime/neg/lifetime_undefined_call_marks_{a,b}` |
-| 21438 | a value returned from a Void function was reported at `return`, the seed reports it at the expression | `40_sema.ast` | `tests/diagnostics/return_value_in_void` |
-| 21542 | after `Ptr[` with a bad element type `astrac` stopped reading the `[N]` suffixes | `30_parser.ast` | `tests/diagnostics/ptr_bad_element_then_array` |
+| 21041, 21140 | `asmorac` skipped a call to an undefined function in the escape analysis and missed an `E0120` | no function record: the value carries the marks of all arguments, the first four are aliased, arguments are still walked (as `sema.asm` does) | `tests/lifetime/neg/lifetime_undefined_call_marks_{a,b}` |
+| 21438 | a value returned from a Void function was reported at `return`, the seed reports it at the expression | `40_sema.asmo` | `tests/diagnostics/return_value_in_void` |
+| 21542 | after `Ptr[` with a bad element type `asmorac` stopped reading the `[N]` suffixes | `30_parser.asmo` | `tests/diagnostics/ptr_bad_element_then_array` |
 
-Each `astrac` fixture was checked to fail on the compiler from before the fix.
+Each `asmorac` fixture was checked to fail on the compiler from before the fix.
 
 ## Register allocation and generated code
 
@@ -140,7 +140,7 @@ stack-overflow handler exits 101; printing writes in full. One new program,
 `tests/irrun/mem_interactions`, combines zeroed globals and heap blocks,
 copies onto themselves, copies through pointers and between elements, and
 aggregate arguments and results; the AST backend, both modes of the seed and
-both modes of `astrac` print the same. No language-level semantics changed.
+both modes of `asmorac` print the same. No language-level semantics changed.
 
 ## Benchmarks
 
@@ -154,11 +154,11 @@ configurations are interleaved (round 1 of each, then round 2, ...). Times are
 wall-clock around the process, so each includes 5-20 ms of process start;
 programs under 100 ms are dominated by it. Medians are reported; no figure is
 from a single run. Compiler build time, compile time, assembly size,
-executable size and run time are separate tables. The benchmarked `astrac` is
+executable size and run time are separate tables. The benchmarked `asmorac` is
 byte-identical to the one built from the final sources.
 
 Configurations: `seed` (IR backend, optimized), `seed-noopt`, `seed-ast`,
-`self-old` (`astrac` at the start of Stage 9, `bf3576c`), `self` (now),
+`self-old` (`asmorac` at the start of Stage 9, `bf3576c`), `self` (now),
 `self-noopt`.
 
 Run time of the generated program, median ms:
@@ -189,7 +189,7 @@ listed under limitations. Against the seed, `self` is still 1.5 times slower
 on `float` and 1.33 times on `struct`, and about equal or faster elsewhere.
 
 Compile time, median ms (the small programs are all 72-99 ms and are start-up
-bound; the seed and `astrac` differ by under 15 ms there):
+bound; the seed and `asmorac` differ by under 15 ms there):
 
 | program | seed | seed-noopt | seed-ast | self-old | self | self-noopt |
 |---|---|---|---|---|---|---|
@@ -218,9 +218,9 @@ commits change only documents and the benchmark script):
   test (55 cases) and the optimizer-shape test. The `Killed` line in the log
   is the `relink_waits_for_release` test killing its own program on purpose.
 * `tools/diff_diag.sh 21000 600`: 600 identical, 0 different (520 rejected).
-* `SELF=build/self/astrac.exe EXT=1 tools/diff_test.sh 20000 400`: 400 same,
+* `SELF=build/self/asmorac.exe EXT=1 tools/diff_test.sh 20000 400`: 400 same,
   0 mismatched (68 ended in a trap), five configurations (`--ast`, IR,
-  IR `--no-opt`, `astrac`, `astrac --no-opt`).
+  IR `--no-opt`, `asmorac`, `asmorac --no-opt`).
 * generated programs checked: the new statement kinds occur in 216, 195 and
   196 of the 400 programs (287, 261 and 262 statements).
 * Not rerun after the last change: `tools/run_ir_tests.sh`, `tools/test_stress.sh`
@@ -230,11 +230,11 @@ commits change only documents and the benchmark script):
 
 ## Limitations
 
-* `astrac`'s optimizer works inside one basic block: no loop-invariant code
+* `asmorac`'s optimizer works inside one basic block: no loop-invariant code
   motion, no cross-block value reuse, no inlining.
 * Float locals are not kept in `xmm` registers (`float` benchmark 1.5x slower
   than the seed); struct copies use `rep movsb` (`struct` 1.33x).
-* `recur` is about 9 % slower with the new `astrac` than at the start of the
+* `recur` is about 9 % slower with the new `asmorac` than at the start of the
   stage; the cause is not understood (fewer instructions, alignment ruled out).
 * The random generator does not cover every construct; mutation testing
   compares the two compilers with each other, so an error they share is not

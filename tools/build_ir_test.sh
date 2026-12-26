@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build build/ir/ir_test.exe: the typed IR modules plus their test driver.
-# The IR is not part of astra.exe.
+# The IR is not part of asmora.exe.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

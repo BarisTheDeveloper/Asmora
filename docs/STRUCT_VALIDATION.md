@@ -6,8 +6,8 @@ Baseline: branch `stage3-wip`, commit `fb01e03`, `bash tools/build_compiler.sh`
 Scope: duplicate fields, unknown fields, aggregate assignment, recursive types, diagnostic spans.
 
 Every number below (exit code, line:column, span, "exe produced") was measured against the
-baseline build, not predicted. Reproduce any row with `build/astra.exe check <file>` /
-`build/astra.exe build <file>` from the repo root.
+baseline build, not predicted. Reproduce any row with `build/asmora.exe check <file>` /
+`build/asmora.exe build <file>` from the repo root.
 
 ---
 
@@ -259,7 +259,7 @@ Why here and not in `ast_new`: `ast_new` is the correct generic behaviour (it sn
 only touches `rcx`/`edx`, so `rax` (the node) is still live for the `NA_B`/`NA_LEN`/`NA_A`
 stores that follow.
 
-`TK_LINE`/`TK_COL`/`TK_SLEN` are `+4`/`+8`/`+40` (`astra.inc:113-120`); `NA_LINE`/`NA_COL`/
+`TK_LINE`/`TK_COL`/`TK_SLEN` are `+4`/`+8`/`+40` (`asmora.inc:113-120`); `NA_LINE`/`NA_COL`/
 `NA_SPAN` are `+56`/`+60`/`+80`. Effect: row 1 moves from `9:1` (span 7) to `5:8` (span 1).
 No other diagnostic changes, because no other node kind is affected.
 
@@ -416,7 +416,7 @@ sm_check_assign(ecx = target, edx = source, r8 = value node, r9d = mismatch code
 ```
 
 * `mismatch code` stays `E0101` for assignment/initialiser/argument and `E0108` for `return`
-  — do not collapse those, existing fixtures (`type_mismatch.ast`, return tests) depend on it.
+  — do not collapse those, existing fixtures (`type_mismatch.asmo`, return tests) depend on it.
 * `tail_unimpl_agg` builds the string with `b2`: `"assigning struct '"` / `"passing struct '"` /
   `"returning struct '"` + the struct name (`type_name` after F3.2) + `"' by value is not
   implemented (planned: stage 4)"`. Selecting the verb from `r9d` is not enough (return uses
@@ -432,7 +432,7 @@ Do **not** ship F3.1 without F3.3: it converts "always rejected" into a wrong 8-
 and `process make() -> A` / `return v;` (`E0108` today) into a truncated `rax` return.
 Measured with F3.1+F3.2 applied but F3.3 not:
 
-```astra
+```asmora
 struct A { Int x; Int y; }
 ...
     A a; a.x = 1; a.y = 2;
@@ -446,7 +446,7 @@ codegen emits `mov rax, [rbp-16]` / `mov [rbp-32], rax` — one 8-byte word, so 
 copied. That is the failure mode F3.3 exists to prevent.
 
 **F3.4 `E0101` vs `E0115`.** `E0115` is registered as `pointer type mismatch` and is
-**emitted nowhere** (`grep E_PTRTYPE` → zero uses; only `astra.inc:228` and the two
+**emitted nowhere** (`grep E_PTRTYPE` → zero uses; only `asmora.inc:228` and the two
 `diagnostics.asm` strings). It is dead today and must not be reused for aggregates — its
 title would be a lie in every message. Aggregate incompatibility is `E0101` (`type mismatch`),
 aggregate *copy* is `E0300`. Leave `E0115` for pointers, to be wired up when `type_name` can
@@ -580,7 +580,7 @@ fixture for the direct case is enough for the suite.
 
 **F4.4 registration.** `E0118` is free. Five edits, with `E0117` as the anchor:
 
-1. `compiler/astra.inc`, next to `E_REDEF_STRUCT` (line 230):
+1. `compiler/asmora.inc`, next to `E_REDEF_STRUCT` (line 230):
    ```asm
    %define E_RECURSIVE     118  ; E0118 (recursive struct type)
    ```
@@ -598,7 +598,7 @@ fixture for the direct case is enough for the suite.
    `diag_lookup` is a linear scan bounded by `CODE_COUNT` (`diagnostics.asm:287`), so a
    missing bump turns every `E0118` into `dg_ice` — "internal compiler error", exit 3.
 5. `compiler/main.asm`, `codes:` (line 112): insert `118` between `117` and `200`, which is
-   what makes `astra explain E0118` work. Today it prints
+   what makes `asmora explain E0118` work. Today it prints
    `E0118: no such diagnostic code` and exits 2.
 
 Why not reuse `E0111` for recursion: `E0111` means the name does not denote any type; a
@@ -663,13 +663,13 @@ Notes:
 
 ## 5. Fixtures (`tests/diagnostics/`)
 
-Each fixture must exit **1** with the code on the first line, and `astra build` must **not**
+Each fixture must exit **1** with the code on the first line, and `asmora build` must **not**
 leave `build/<name>.exe` — that second half is already enforced by `diag_one`
 (`tests/run_tests.sh:120-133`).
 
-### 5.1 `dup_field.ast`
+### 5.1 `dup_field.asmo`
 
-```astra
+```asmora
 struct P {
     Int x;
     Int x;
@@ -688,9 +688,9 @@ error[E0117]: duplicate struct or field name
 
 assert `3:9`, span 1 (the second `x`). Today: `check` exits **0** and `build` succeeds.
 
-### 5.2 `unknown_field.ast`
+### 5.2 `unknown_field.asmo`
 
-```astra
+```asmora
 struct P {
     Int x;
 }
@@ -709,9 +709,9 @@ error[E0112]: this struct has no such field
 
 assert `7:7`, span 4 (`nope`). Already correct today; the fixture locks the span in.
 
-### 5.3 `scalar_to_struct_field.ast`
+### 5.3 `scalar_to_struct_field.asmo`
 
-```astra
+```asmora
 struct P {
     Int x;
 }
@@ -730,9 +730,9 @@ error[E0101]: type mismatch
 
 assert `7:11`, span 6 (`"text"`), caret tail `  expected Int, found String`. Already correct.
 
-### 5.4 `struct_to_struct.ast`
+### 5.4 `struct_to_struct.asmo`
 
-```astra
+```asmora
 struct A {
     Int x;
 }
@@ -758,9 +758,9 @@ assert `12:9`, span 1 (`b`), caret tail `  expected A, found B`. Today the same 
 but the tail is `  expected unknown, found unknown` (F3.1/F3.2), so this fixture is what
 pins the message fix.
 
-### 5.5 `self_ref.ast`
+### 5.5 `self_ref.asmo`
 
-```astra
+```asmora
 struct A {
     A a;
 }
@@ -782,12 +782,12 @@ this fixture also proves F2, because the anchor is the `N_STRUCT` name token.
 
 ### 5.6 Three extra fixtures worth having (not requested, cheap)
 
-* `self_ref_mutual.ast` — `A { B b; } B { A a; }` → **two** `E0118`s (`1:8` and `5:8`) once
+* `self_ref_mutual.asmo` — `A { B b; } B { A a; }` → **two** `E0118`s (`1:8` and `5:8`) once
   the cycle walk runs; assert on the first line only, `1:8`.
-* `struct_copy_same.ast` — the fixture that proves F3.3 (without it the copy is either
+* `struct_copy_same.asmo` — the fixture that proves F3.3 (without it the copy is either
   "expected unknown, found unknown" or, worse, a silent 8-byte store):
 
-  ```astra
+  ```asmora
   struct A {
       Int x;
       Int y;
@@ -802,7 +802,7 @@ this fixture also proves F2, because the anchor is the `N_STRUCT` name token.
 
   → `error[E0300]: not implemented in this build` at `9:9`, span 1 (`b`), tail
   `assigning struct 'A' by value is not implemented (planned: stage 4)`.
-* `fwd_ref_ok.ast` (belongs in `tests/run/`, not diagnostics) — `Outer` using a later
+* `fwd_ref_ok.asmo` (belongs in `tests/run/`, not diagnostics) — `Outer` using a later
   `Inner`, asserting stdout `5\n3\n`. It is the regression test for F4.0: today it prints
   `3\n3\n`.
 
@@ -820,7 +820,7 @@ tail is the F3.2 target):
 
 ```
 error[E0112]: this struct has no such field
-  --> tests/diagnostics/unknown_field.ast:7:7
+  --> tests/diagnostics/unknown_field.asmo:7:7
    |
  7 |     p.nope = 1;
    |       ^^^^ this struct has no such field
@@ -828,7 +828,7 @@ error[E0112]: this struct has no such field
 
 ```
 error[E0101]: type mismatch
-  --> tests/diagnostics/scalar_to_struct_field.ast:7:11
+  --> tests/diagnostics/scalar_to_struct_field.asmo:7:11
    |
  7 |     p.x = "text";
    |           ^^^^^^  expected Int, found String
@@ -836,7 +836,7 @@ error[E0101]: type mismatch
 
 ```
 error[E0117]: duplicate struct or field name
-  --> tests/diagnostics/dup_field.ast:3:9
+  --> tests/diagnostics/dup_field.asmo:3:9
    |
  3 |     Int x;
    |         ^ a field with this name already exists
@@ -844,7 +844,7 @@ error[E0117]: duplicate struct or field name
 
 ```
 error[E0101]: type mismatch
-  --> tests/diagnostics/struct_to_struct.ast:12:9
+  --> tests/diagnostics/struct_to_struct.asmo:12:9
    |
  12 |     a = b;
    |         ^  expected A, found B
@@ -852,13 +852,13 @@ error[E0101]: type mismatch
 
 ```
 error[E0118]: recursive struct type
-  --> tests/diagnostics/self_ref.ast:1:8
+  --> tests/diagnostics/self_ref.asmo:1:8
    |
  1 | struct A {
    |        ^ this struct would contain itself
 ```
 
-Existing `dup_struct.ast` should get a `_full` at `5:8` (source line ` 5 | struct A {`) —
+Existing `dup_struct.asmo` should get a `_full` at `5:8` (source line ` 5 | struct A {`) —
 today it would record `9:1` / `process`, which is precisely the bug in F2. The current
 `dup_struct.expected_err` keeps passing either way because only the code line is grepped.
 
@@ -869,8 +869,8 @@ today it would record `9:1` / `process`, which is precisely the bug in F2. The c
 ```bash
 bash tools/build_compiler.sh
 bash tests/run_tests.sh              # all existing fixtures must stay green
-build/astra.exe explain E0118        # "E0118: recursive struct type", exit 0
-build/astra.exe explain E0117        # unchanged
+build/asmora.exe explain E0118        # "E0118: recursive struct type", exit 0
+build/asmora.exe explain E0117        # unchanged
 ```
 
 Per-case manual checks:
@@ -916,15 +916,15 @@ Result of that prototype:
 
 | check | result |
 |---|---|
-| `dup_struct.ast` | `E0117` at `5:8`, span 1, caret under `A` (was `9:1`) |
-| `dup_field.ast` | `E0117` at `3:9`, span 1, tail `a field with this name already exists` |
-| `self_ref.ast` | `E0118` at `1:8`, span 1, tail `this struct would contain itself` |
+| `dup_struct.asmo` | `E0117` at `5:8`, span 1, caret under `A` (was `9:1`) |
+| `dup_field.asmo` | `E0117` at `3:9`, span 1, tail `a field with this name already exists` |
+| `self_ref.asmo` | `E0118` at `1:8`, span 1, tail `this struct would contain itself` |
 | mutual recursion | two `E0118`s (`1:8`, `5:8`) |
 | `struct B { Nope n; }` | `E0111` at `2:10` (field name), tail `unknown type name 'Nope'` |
 | `Ptr[Self]` | still legal, still compiles |
 | forward reference | now prints `5` then `3` (was `3` then `3`) |
 | recursive struct + later struct used | `E0118`, build rc 1, no exe, no segfault |
-| `astra explain E0118` | `E0118: recursive struct type`, exit 0 |
+| `asmora explain E0118` | `E0118: recursive struct type`, exit 0 |
 | `bash tests/run_tests.sh` | 30 passed, 0 failed (no regressions) |
 | F3.1+F3.2 only | `a = b` (A vs B) → `E0101` at `12:9`, `expected A, found B`; `i = a` → `expected Int, found A`; `Ptr[Int] = Ptr[Char]` → `expected Ptr, found Ptr` |
 | F3.1+F3.2 only, no F3.3 | 2-field struct copy prints `1` then `0` with `check` rc 0 (see F3.3) |

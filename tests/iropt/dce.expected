@@ -1,15 +1,15 @@
 warning[W0001]: unused variable
-  --> tests/iropt/dce.ast:2:9
+  --> tests/iropt/dce.asmo:2:9
    |
  2 |     Int unused = 5 * 6;
    |         ^^^^^^ prefix the name with '_' if it is intentional
 warning[W0001]: unused variable
-  --> tests/iropt/dce.ast:6:9
+  --> tests/iropt/dce.asmo:6:9
    |
  6 |     Int dead = c + 1;
    |         ^^^^ prefix the name with '_' if it is intentional
 warning[W0001]: unused variable
-  --> tests/iropt/dce.ast:9:11
+  --> tests/iropt/dce.asmo:9:11
    |
  9 |     Float g = f * f;
    |           ^ prefix the name with '_' if it is intentional

@@ -4,7 +4,7 @@ name = "app"   # comment
 version = "1.2.3-beta.1+5"
 
 [build]
-entry = "src/other.ast"
+entry = "src/other.asmo"
 output = "tool.v2.exe"
 profile = "release"
 [build.debug]

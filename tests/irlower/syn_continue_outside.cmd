@@ -1,1 +1,1 @@
---as-if tests/irlower/syn_continue.ast
+--as-if tests/irlower/syn_continue.asmo

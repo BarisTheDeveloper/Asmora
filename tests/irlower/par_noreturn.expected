@@ -1,5 +1,5 @@
 warning[W0002]: missing return
-  --> tests/irlower/par_noreturn.ast:1:9
+  --> tests/irlower/par_noreturn.asmo:1:9
    |
  1 | process main() -> Int {
    |         ^^^^ a path reaches the end without a return and gives back zero

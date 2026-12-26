@@ -1,7 +1,7 @@
 build/*.exe
 build/*.asm
 build/*.obj
-build/*.ast
+build/*.asmo
 build/*.bat
 build/compiler/
 tools/nasm.zip
@@ -10,4 +10,4 @@ build/ir/
 build/irlower/
 build/irshard-*/
 /toolchain.conf
-build/.astra-artifacts.txt
+build/.asmora-artifacts.txt

@@ -1,11 +1,11 @@
 error[E0129]: circular import
-  --> tests/modules/diag/../lib/ring_a.ast:1:6
+  --> tests/modules/diag/../lib/ring_a.asmo:1:6
    |
- 1 | #use "ring_b.ast"
-   |      ^^^^^^^^^^^^ circular import: tests/modules/diag/../lib/ring_b.ast:3 -> tests/modules/diag/../lib/ring_c.ast:2 -> tests/modules/diag/../lib/ring_a.ast:1 -> tests/modules/diag/../lib/ring_b.ast
+ 1 | #use "ring_b.asmo"
+   |      ^^^^^^^^^^^^^ circular import: tests/modules/diag/../lib/ring_b.asmo:3 -> tests/modules/diag/../lib/ring_c.asmo:2 -> tests/modules/diag/../lib/ring_a.asmo:1 -> tests/modules/diag/../lib/ring_b.asmo
 error[E0129]: circular import
-  --> tests/modules/diag/../lib/self.ast:1:6
+  --> tests/modules/diag/../lib/self.asmo:1:6
    |
- 1 | #use "../lib/self.ast"
-   |      ^^^^^^^^^^^^^^^^^ circular import: tests/modules/diag/../lib/self.ast:1 -> tests/modules/diag/../lib/self.ast
-error: could not compile 'tests/modules/diag/mod_ring_two.ast' due to 2 previous errors
+ 1 | #use "../lib/self.asmo"
+   |      ^^^^^^^^^^^^^^^^^^ circular import: tests/modules/diag/../lib/self.asmo:1 -> tests/modules/diag/../lib/self.asmo
+error: could not compile 'tests/modules/diag/mod_ring_two.asmo' due to 2 previous errors

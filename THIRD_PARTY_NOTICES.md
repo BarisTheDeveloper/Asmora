@@ -1,8 +1,8 @@
 # Third-party notices
 
-What is in an Astra download and was not written for Astra. Everything else in it (the
+What is in an Asmora download and was not written for Asmora. Everything else in it (the
 compilers, the linker, the language server, the runtime, the standard library, the editor
-extension, examples and documents) is Astra's own, under the Apache License 2.0 with LLVM
+extension, examples and documents) is Asmora's own, under the Apache License 2.0 with LLVM
 Exceptions (`LICENSE`).
 
 ## NASM 3.02
@@ -37,12 +37,12 @@ of the current one.
 | Licence | zlib licence, the text is in `tools\nasm\LICENSE.zlib` |
 | Text from | `https://github.com/netwide-assembler/nasm`, tag `nasm-3.02`, `zlib/LICENSE`, unchanged |
 
-NASM is a separate program that Astra starts. It adds nothing of its own to the programs
+NASM is a separate program that Asmora starts. It adds nothing of its own to the programs
 that you compile.
 
 ## Not included
 
-* **Microsoft's linker and the Windows SDK**: not needed, not included. Astra links with its
+* **Microsoft's linker and the Windows SDK**: not needed, not included. Asmora links with its
   own linker, which uses no Microsoft file.
 * **Git**: needed only for packages from GitHub, to be installed by the user.
 * **Parts of Windows**: `kernel32.dll` for every program, and the C runtime of Windows 10 and

@@ -1,5 +1,5 @@
 error[E0110]: break/continue outside of a loop
-  --> tests/irlower/bad_break_outside.ast:2:5
+  --> tests/irlower/bad_break_outside.asmo:2:5
    |
  2 |     break;
    |     ^^^^^ move it inside a while or for loop

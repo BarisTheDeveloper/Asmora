@@ -1,1 +1,1 @@
---capl=8192 tests/irlower/multi_loops.ast build/irlower/gen_locals.ast tests/irlower/multi_loops.ast
+--capl=8192 tests/irlower/multi_loops.asmo build/irlower/gen_locals.asmo tests/irlower/multi_loops.asmo

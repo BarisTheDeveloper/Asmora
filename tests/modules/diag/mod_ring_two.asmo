@@ -1,0 +1,4 @@
+// both circles are reported
+#use "../lib/ring_b.asmo"
+#use "../lib/self.asmo"
+process main() -> Int { return 0; }

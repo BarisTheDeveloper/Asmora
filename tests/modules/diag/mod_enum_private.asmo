@@ -1,0 +1,4 @@
+#use "../lib/paint.asmo"
+process main() {
+    io.println(paint.Hidden.One);
+}

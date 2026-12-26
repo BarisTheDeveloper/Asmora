@@ -4,7 +4,7 @@
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 
 ; argv[0] plus at most 64 arguments
 %define ARG_SLOTS 65

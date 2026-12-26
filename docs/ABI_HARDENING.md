@@ -7,16 +7,16 @@ important, what they do **not** guarantee. Every statement was checked either
 against the source or with an executable probe; anything not checked is marked
 *not verified*.
 
-Whether Astra is memory safe has been tested, not proved: `POINTER_DESIGN.md`, "What can go wrong".
+Whether Asmora is memory safe has been tested, not proved: `POINTER_DESIGN.md`, "What can go wrong".
 
 ## 1. Invariants now established
 
 | Invariant | Where | Evidence |
 |---|---|---|
-| The direction flag is clear. `cld` is the first instruction of `astra_entry` (runtime) and `astra_compiler_entry` (`main.asm`); nothing in the code base executes `std`. | `runtime.asm`, `main.asm` | `tests/run/cld_copy_heavy` |
-| Frames are sized per function: `align16(L + 8*temporaries + 32)`, defined after the body as `astra_frame_<id>`. | `codegen.asm` `emit_fn` | `tests/run/hard_*` |
-| Every prologue is `mov eax, astra_frame_X` / `call astra_chkstk` / `sub rsp, astra_frame_X`. `astra_chkstk` probes each page, clobbering only `rax`, `r11` and flags. | `runtime.asm` | `tests/runtime/stack_overflow_*` |
-| Stack overflow prints `astra: stack overflow` and exits 101 (vectored handler; other exceptions are not handled). | `runtime.asm` `astra_veh` | `tests/runtime/stack_overflow_*` |
+| The direction flag is clear. `cld` is the first instruction of `asmora_entry` (runtime) and `asmora_compiler_entry` (`main.asm`); nothing in the code base executes `std`. | `runtime.asm`, `main.asm` | `tests/run/cld_copy_heavy` |
+| Frames are sized per function: `align16(L + 8*temporaries + 32)`, defined after the body as `asmora_frame_<id>`. | `codegen.asm` `emit_fn` | `tests/run/hard_*` |
+| Every prologue is `mov eax, asmora_frame_X` / `call asmora_chkstk` / `sub rsp, asmora_frame_X`. `asmora_chkstk` probes each page, clobbering only `rax`, `r11` and flags. | `runtime.asm` | `tests/runtime/stack_overflow_*` |
+| Stack overflow prints `asmora: stack overflow` and exits 101 (vectored handler; other exceptions are not handled). | `runtime.asm` `asmora_veh` | `tests/runtime/stack_overflow_*` |
 | `rsp` is 16-byte aligned at every call. | frame sizes are multiples of 16 | generated `.asm` read; all runtime tests |
 | Slots of sibling blocks and of per-statement call blocks are reused; a block with an address-taken local keeps its slots. | `sema.asm` | `hard_block_reuse`, `hard_addr_*`, `hard_taint_slot_reuse` |
 | What is known of a variable (`LIFETIME_ANALYSIS.md`) is keyed by a per-function id, not by frame offset. | `sema.asm` `sm_new_vid` | `hard_taint_slot_reuse` |
@@ -52,11 +52,11 @@ Register rules, the `r10` convention and alignment: `FUNCTION_ABI.md`
 | Locals of one function (`FRAME_LOCAL_MAX`) | 32 MiB + 8 | `E0201` | `hard_big_frame_ok`, `limit_*` |
 | Variables per function (`MAX_VARS`) | 8192 | `E0201` | `limit_locals_8193`, `frame_too_many_vars` |
 | Compiler working memory (arena) | 128 MiB; between 60,000 and 65,000 `a = a + 1;` statements | `error[E0203] ... 128 MB working memory`, no source line, exit 1 | `generated limit tests` (`stmts_*`) |
-| Program stack | 64 MiB (`/STACK:67108864`) | `astra: stack overflow`, exit 101 | `stack_overflow_*` |
-| Heap | the memory and page file of the computer, at most 1 TB; or `ASTRA_HEAP_MAX` MiB | `astra: out of memory`, exit 101 | `heap_oom`, `heap_more_than_a_gigabyte`, `cli` (`heap_max_*`) |
+| Program stack | 64 MiB (`/STACK:67108864`) | `asmora: stack overflow`, exit 101 | `stack_overflow_*` |
+| Heap | the memory and page file of the computer, at most 1 TB; or `ASMORA_HEAP_MAX` MiB | `asmora: out of memory`, exit 101 | `heap_oom`, `heap_more_than_a_gigabyte`, `cli` (`heap_max_*`) |
 | Compiler command line given to `cmd.exe /c` (`sys_runbuf`) | 8190 bytes | `error: toolchain command line too long` (tested at the boundary in Stage 3.7) | `cli reliability` |
 | Command-line arguments after the program name | 64 | `error: too many arguments (max 64)`, exit 2 | `cli` (`args_*`) |
-| Output base name / source path | 200 bytes before `.ast` / that of Windows, 32767 characters | exit 2; `build` and `run` also require `<name>.ast` | `cli` (`name_*`, `path_1000`), `tests/build/long_paths.ast` |
+| Output base name / source path | 200 bytes before `.asmo` / that of Windows, 32767 characters | exit 2; `build` and `run` also require `<name>.asmo` | `cli` (`name_*`, `path_1000`), `tests/build/long_paths.asmo` |
 | Syntax errors | 20 | parser stops with a note; type errors are not capped | `cli` (`syntax_*`, `type_*`) |
 | Lexer errors | 100 | lexer stops with a note | `source encoding` |
 | Identifier length | 1000 bytes | `E0203` | `cli reliability` |
@@ -79,7 +79,7 @@ exit code 101. No undefined behaviour follows.
   exit 101.
 * Over-long literals, nesting, tables (section 2).
 * A shift count outside 0..63: `E0125` for a literal, otherwise
-  `astra: shift count out of range`, exit 101.
+  `asmora: shift count out of range`, exit 101.
 * An unknown escape (`E0126`).
 
 ### 3.2 Known but permitted

@@ -6,7 +6,7 @@ name resolution, field access and field offsets. Value semantics and nested-stru
 documents exactly which seams the next change will have to close.
 
 Nothing in `compiler/`, `tests/` or `runtime/` was modified. The only file added is
-this one. Two experiment builds were made in `%TEMP%` (`astraprobe/`, `astrabuild/`)
+this one. Two experiment builds were made in `%TEMP%` (`asmoraprobe/`, `asmorabuild/`)
 from copies of the sources; the repo working tree is untouched.
 
 ---
@@ -14,13 +14,13 @@ from copies of the sources; the repo working tree is untouched.
 ## 1. Method
 
 Read: `compiler/type.asm`, `compiler/sema.asm`, `compiler/codegen.asm`,
-`compiler/astra.inc`, `compiler/parser.asm` (+ `main.asm` for the build pipeline).
+`compiler/asmora.inc`, `compiler/parser.asm` (+ `main.asm` for the build pipeline).
 Compiled fixtures with a scratch build of the same sources and read the generated
 `.asm`; ran the generated exes to confirm runtime behaviour.
 
 Baseline reproduced: `tools/build_compiler.sh` fails in the current checkout only
-because a stale `build/astra.exe` is still running (`LNK1104: cannot open file
-'...\build\astra.exe'`) — not a code problem. The scratch build links identically.
+because a stale `build/asmora.exe` is still running (`LNK1104: cannot open file
+'...\build\asmora.exe'`) — not a code problem. The scratch build links identically.
 
 ---
 
@@ -28,7 +28,7 @@ because a stale `build/astra.exe` is still running (`LNK1104: cannot open file
 
 ### 2.1 Generated code for 2-, 3- and nested-field structs
 
-`tests/run/struct_fields.ast` (Point = 2 fields, Triple = 3 fields):
+`tests/run/struct_fields.asmo` (Point = 2 fields, Triple = 3 fields):
 
 | struct | field | offset | struct size | local slot (rbp-offset) | `zero_var` words |
 |---|---|---|---|---|---|
@@ -106,7 +106,7 @@ Single prologue `push rbp / mov rbp,rsp / sub rsp, 8192` (codegen.asm:87, 1909-1
 
 | region | formula | source |
 |---|---|---|
-| locals | `[rbp-8] .. [rbp-3904]` | astra.inc:204, sema.asm:211-227, 1437 |
+| locals | `[rbp-8] .. [rbp-3904]` | asmora.inc:204, sema.asm:211-227, 1437 |
 | call args | `[rbp - (4096 + 8·a + 32·(d-1))]`, `a ≤ 3` (max 4 params, E0200) | codegen.asm:302-318 |
 | temporaries | `[rbp - (4608 + 8·i)]` | codegen.asm:296-300 |
 
@@ -149,9 +149,9 @@ Downstream:
   local in a function that is literally `lea rax, [rbp-0]`, i.e. the **saved rbp**.
 
 Reachable from two ordinary-looking programs (both compile with exit 0, and
-`astra check` prints `ok:`):
+`asmora check` prints `ok:`):
 
-```astra
+```asmora
 struct Node { Int v; Node next; }        // self-reference: parse_type_at accepts any
 process main() -> Void {                 // IDENT as a type name (parser.asm:457-467)
     Int k;
@@ -162,7 +162,7 @@ process main() -> Void {                 // IDENT as a type name (parser.asm:457
 }
 ```
 
-```astra
+```asmora
 struct S { Foo f; Int y; }               // Foo is never declared → deferred, size -1
 process main() -> Void { S s; s.y = 1; } // s.y writes [rbp-0] == saved rbp
 ```
@@ -189,12 +189,12 @@ n) sized by `ty_size(G_TYPE)`, and give `S` the struct size, not 8.
 ### P1-1 — Global struct lvalues emit invalid assembly (`lea rax, [rel x], rax`)
 
 `cg_addr`'s `.global` branch (codegen.asm:361-371) emits `t_lea_global`
-("`lea rax, [rel astra_g_`"), the name, then **`t_closeb`**, which is
+("`lea rax, [rel asmora_g_`"), the name, then **`t_closeb`**, which is
 `"], rax"` (codegen.asm:72) — the *store* suffix, not the load suffix. Output for
 `g.x = 5`:
 
 ```
-    lea rax, [rel astra_g_g], rax        ; nasm: error: invalid combination of opcode and operands
+    lea rax, [rel asmora_g_g], rax        ; nasm: error: invalid combination of opcode and operands
 ```
 
 So *any* field write/read through a global struct fails the build (`NASM failed`,
@@ -213,7 +213,7 @@ fields/offsets/size.
 `types_assignable` compares raw indexes only (sema.asm:1457-1459) and never
 consults the structural `ty_eq` (type.asm:254-308). Result:
 
-```astra
+```asmora
 struct Point { Int x; Int y; }
 process main() -> void {
     Point p; Point q;
@@ -253,7 +253,7 @@ records `first = 256` and its own field loop immediately bails → **0 fields**.
 subsequent structs in the translation unit become fieldless and every field access
 on them fails:
 
-```astra
+```asmora
 struct Big  { Int f0; … Int f255; }   // exactly 256 fields
 struct Point { Int x; Int y; }
 … p.x = 1;   // error[E0112]: this struct has no such field
@@ -267,7 +267,7 @@ only indirectly, as `E0111 unknown type name` for a declared struct.
 
 `io.println` accepts any type. With `struct Line { Point a; Int tag; }`:
 
-```astra
+```asmora
 io.println(l.a);   // prints 873503455000 — the ADDRESS of l.a
 io.println(l);     // prints 1 — the contents of the first field
 ```

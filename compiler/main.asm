@@ -1,13 +1,13 @@
 ; ============================================================================
 ;  compiler/main.asm -- CLI driver: build / run / check / clean / explain
 ;
-;  The `astra` program.  Pure NASM, links against kernel32 only; shells out to
+;  The `asmora` program.  Pure NASM, links against kernel32 only; shells out to
 ;  nasm.exe and link.exe for the object/link steps.
 ; ============================================================================
 
 default rel
 bits 64
-%include "astra.inc"
+%include "asmora.inc"
 extern mod_load_program
 
 %define IR_DEBUG_TEXT_MAX 524288 ; IR text above this is assembled without -g
@@ -23,7 +23,7 @@ extern GetFileAttributesA
 extern GetCommandLineA
 extern lstrcmpiA
 
-global astra_compiler_entry
+global asmora_compiler_entry
 global build_mode
 extern irl_lower, irl_error_name, irl_err_line, irl_err_col, iropt_module, ir_verify
 extern irgen_run, irgen_line, irgen_col
@@ -35,7 +35,7 @@ extern irgen_run, irgen_line, irgen_col
 %define ARGS_MODES   1
 %define ARGS_CHECK   2
 %define OWNER_MAX    98304          ; longest full source path an owner record holds
-%define BASE_MAX     200            ; longest file name, without ".ast", for build/run
+%define BASE_MAX     200            ; longest file name, without ".asmo", for build/run
 
 section .data
 align 8
@@ -65,48 +65,48 @@ fname_buf:      resb OWNER_MAX
 owner_full:     resb OWNER_MAX          ; full path of the source being built
 full_buf:       resb OWNER_MAX
 build_lock:     resq 1
-fw_server:      resq 1                    ; forward to astra-lsp.exe
+fw_server:      resq 1                    ; forward to asmora-lsp.exe
 
 section .rdata
 msg_usage:
-        db "astra -- compiler for the Astra programming language", 10
+        db "asmora -- compiler for the Asmora programming language", 10
         db 10
         db "usage:", 10
         db 10
-        db "projects (a folder with astra.toml), or one source with --file:", 10
-        db "  astra new NAME", 10
-        db "  astra build [PROJECT | --file FILE.ast] [--output FILE.exe] [--release]", 10
-        db "  astra run   [PROJECT | --file FILE.ast] [--release] [-- ARGUMENTS]", 10
-        db "  astra check [PROJECT | --file FILE.ast]", 10
-        db "  astra test  [PROJECT]", 10
-        db "  astra clean [PROJECT] [--debug | --release | --cache]", 10
-        db "  astra build --help          (all options)", 10
+        db "projects (a folder with asmora.toml), or one source with --file:", 10
+        db "  asmora new NAME", 10
+        db "  asmora build [PROJECT | --file FILE.asmo] [--output FILE.exe] [--release]", 10
+        db "  asmora run   [PROJECT | --file FILE.asmo] [--release] [-- ARGUMENTS]", 10
+        db "  asmora check [PROJECT | --file FILE.asmo]", 10
+        db "  asmora test  [PROJECT]", 10
+        db "  asmora clean [PROJECT] [--debug | --release | --cache]", 10
+        db "  asmora build --help          (all options)", 10
         db 10
         db "one source file:", 10
-        db "  astra build [--debug|--release|--ultra] [file.ast]", 10
-        db "  astra run   [--release] [file.ast]", 10
-        db "  astra check [file.ast]", 10
+        db "  asmora build [--debug|--release|--ultra] [file.asmo]", 10
+        db "  asmora run   [--release] [file.asmo]", 10
+        db "  asmora check [file.asmo]", 10
         db "  (build, run, check: --ast selects the old AST backend; the default is", 10
         db "   the IR backend, --no-opt turns its optimiser off)", 10
-        db "  astra clean", 10
-        db "  astra explain <E0101>", 10
-        db "  astra tokens [file.ast]     (developer: dump the token stream)", 10
-        db "  astra version", 10
+        db "  asmora clean", 10
+        db "  asmora explain <E0101>", 10
+        db "  asmora tokens [file.asmo]     (developer: dump the token stream)", 10
+        db "  asmora version", 10
         db 10
-        db "packages from GitHub and from folders (see: astra build --help)", 10
+        db "packages from GitHub and from folders (see: asmora build --help)", 10
         db "  add, remove, install, update, list, tree", 10, 10
         db "for editors (docs/EDITOR_SETUP.md):", 10
-        db "  astra fmt [--check] [FILE.ast | FOLDER ...]", 10
-        db "  astra lsp                   (the language server, on standard input and output)", 10, 10
+        db "  asmora fmt [--check] [FILE.asmo | FOLDER ...]", 10
+        db "  asmora lsp                   (the language server, on standard input and output)", 10, 10
         db "not implemented in this build: debug, lock, search, info", 10, 0
-msg_version: db "astra 1.0.0 (x86-64 Windows, compiler written in NASM)", 10, 0    ; as in VERSION
-msg_nofile:  db "error: no input file (expected main.ast)", 10
-        db "       and no astra.toml here: name a project or a source file", 10, 0
+msg_version: db "asmora 1.1.0 (x86-64 Windows, compiler written in NASM)", 10, 0    ; as in VERSION
+msg_nofile:  db "error: no input file (expected main.asmo)", 10
+        db "       and no asmora.toml here: name a project or a source file", 10, 0
 msg_noread:  db "error: cannot read source file: ", 0
 msg_path_long: db "error: source path too long (max 98000 bytes)", 10, 0
 msg_path_win:  db "error: this is not a path for Windows", 10, 0
-msg_name_long: db "error: source file name too long (max 200 bytes before '.ast')", 10, 0
-msg_not_ast:   db "error: source file name must be <name>.ast to build or run", 10, 0
+msg_name_long: db "error: source file name too long (max 200 bytes before '.asmo')", 10, 0
+msg_not_ast:   db "error: source file name must be <name>.asmo to build or run", 10, 0
 msg_many_args: db "error: too many arguments (max 64)", 10, 0
 msg_conflict: db "error: conflicting build modes: ", 0
 msg_unused:   db "error: this command does not take the flag ", 0
@@ -117,16 +117,16 @@ msg_warn_flag2: db "' ignored", 10, 0
 msg_own1:   db "error: build\", 0
 msg_own2:   db ".exe belongs to another source file", 10, "  built from: ", 0
 msg_own3:   db 10, "  this is:    ", 0
-msg_own4:   db 10, "       rename one of them, run 'astra clean', or delete build\", 0
+msg_own4:   db 10, "       rename one of them, run 'asmora clean', or delete build\", 0
 msg_own5:   db ".owner", 10, 0
 msg_own_nowrite: db "warning: cannot record the source of this output in ", 0
 c_owner:    db ".owner", 0
 msg_codepage: db "error: an argument has a character outside the system ANSI code page;", 10
-              db "       astra supports only file names that the code page can represent", 10, 0
-msg_noconf:  db "error: toolchain.conf not found next to astra.exe", 10
-msg_again:   db "       extract or install Astra again; in a checkout: python tools/setup_toolchain.py", 10, 0
-msg_missing: db "error: a part of Astra is missing: ", 0
-msg_dead:    db "error: cannot start a part of Astra (is it damaged?): ", 0
+              db "       asmora supports only file names that the code page can represent", 10, 0
+msg_noconf:  db "error: toolchain.conf not found next to asmora.exe", 10
+msg_again:   db "       extract or install Asmora again; in a checkout: python tools/setup_toolchain.py", 10, 0
+msg_missing: db "error: a part of Asmora is missing: ", 0
+msg_dead:    db "error: cannot start a part of Asmora (is it damaged?): ", 0
 msg_nonasm:  db "error: NASM failed", 10, 0
 msg_nobuild: db "error: cannot create the 'build' directory (is there a file with that name?)", 10, 0
 msg_nolink:  db "error: linker failed", 10, 0
@@ -134,7 +134,7 @@ msg_busy1:   db "error: cannot replace ", 0
 msg_busy2:   db ": the file is in use or cannot be deleted (is the program still running?)", 10, 0
 msg_ok:      db "ok: ", 0
 msg_built:   db "built ", 0
-msg_clean:   db "cleaned Astra artifacts", 10, 0
+msg_clean:   db "cleaned Asmora artifacts", 10, 0
 msg_noclean: db "nothing to clean", 10, 0
 msg_skipped: db "warning: clean skipped (not a file directly inside build\): ", 0
 msg_nodelete: db "error: could not delete ", 0
@@ -142,11 +142,13 @@ msg_partial: db "error: clean did not finish; the list of artifacts was kept", 1
 msg_unimpl:  db "error: '", 0
 msg_unimpl2: db "' is not implemented in this build (see docs/ROADMAP.md)", 10, 0
 msg_badcmd:  db "error: unknown command '", 0
-msg_badcmd2: db "' -- run 'astra help'", 10, 0
+msg_badcmd2: db "' -- run 'asmora help'", 10, 0
 msg_explain: db ": no such diagnostic code", 10, 0
 
-p_main_ast:   db "main.ast", 0
-p_src_main:   db "src\main.ast", 0
+p_main_ast:   db "main.asmo", 0
+P_MAIN_LEN    equ $ - p_main_ast - 1
+p_src_main:   db "src\main.asmo", 0
+P_SRC_LEN     equ $ - p_src_main - 1
 p_conf:       db "toolchain.conf", 0
 p_build:      db "build", 0
 p_slash:      db "\", 0
@@ -171,16 +173,16 @@ a_update:  db "update"
 a_lock:    db "lock"
 a_list:    db "list"
 
-p_toml:    db "astra.toml", 0
+p_toml:    db "asmora.toml", 0
 p_cache:   db "build\cache", 0
-p_astrac1: db "self\astrac.exe", 0
-p_astrac2: db "astrac.exe", 0
-p_lsp1:    db "self\astra-lsp.exe", 0
-p_lsp2:    db "astra-lsp.exe", 0
-msg_noself: db "error: a part of Astra is missing: astrac.exe, which has this command", 10
-        db "       extract or install Astra again; in a checkout: bash tools/bootstrap.sh", 10, 0
-msg_nolsp: db "error: a part of Astra is missing: astra-lsp.exe, which has this command", 10
-        db "       extract or install Astra again; in a checkout: bash tools/build_lsp.sh", 10, 0
+p_asmorac1: db "self\asmorac.exe", 0
+p_asmorac2: db "asmorac.exe", 0
+p_lsp1:    db "self\asmora-lsp.exe", 0
+p_lsp2:    db "asmora-lsp.exe", 0
+msg_noself: db "error: a part of Asmora is missing: asmorac.exe, which has this command", 10
+        db "       extract or install Asmora again; in a checkout: bash tools/bootstrap.sh", 10, 0
+msg_nolsp: db "error: a part of Asmora is missing: asmora-lsp.exe, which has this command", 10
+        db "       extract or install Asmora again; in a checkout: bash tools/build_lsp.sh", 10, 0
 f_rest:    db "--"
 f_cache:   db "--cache"
 f_pkgcache: db "--package-cache"
@@ -216,15 +218,15 @@ msg_ir_opt:  db "the optimiser produced invalid IR", 0
 c_obj:       db ".obj", 0
 c_exe:       db ".exe", 0
 c_asm:       db ".asm", 0
-c_manifest:  db "build\.astra-artifacts.txt", 0
-c_lock:      db "build\.astra-lock", 0
-msg_locked:  db "error: another astra process is still using build\ (waited 60 s)", 10, 0
+c_manifest:  db "build\.asmora-artifacts.txt", 0
+c_lock:      db "build\.asmora-lock", 0
+msg_locked:  db "error: another asmora process is still using build\ (waited 60 s)", 10, 0
 ; -O1: the default optimises jumps in many passes over the text, 77 s against 1.3 s
-; for the 3.4 MB of the compiler written in Astra, for code that is 3 % smaller
+; for the 3.4 MB of the compiler written in Asmora, for code that is 3 % smaller
 c_nasm_g:    db " -O1 -f win64 -g -o ", 0
 c_nasm_g0:   db " -O1 -f win64 -o ", 0
 c_nasm_tail: db " ", 0
-c_link_mid:  db " /NOLOGO /STACK:67108864 /SUBSYSTEM:CONSOLE /ENTRY:astra_entry /NODEFAULTLIB kernel32.lib ", 0
+c_link_mid:  db " /NOLOGO /STACK:67108864 /SUBSYSTEM:CONSOLE /ENTRY:asmora_entry /NODEFAULTLIB kernel32.lib ", 0
 c_space:     db " ", 0
 c_out:       db " /OUT:", 0
 c_libpath:   db " /LIBPATH:", 0
@@ -235,7 +237,7 @@ codes:  dd 1,2,3,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115
 
 section .text
 
-astra_compiler_entry:
+asmora_compiler_entry:
         cld                               ; DF must be clear for every rep movs/stos
         mov     rbp, rsp
         and     rsp, -16
@@ -518,7 +520,7 @@ find_default_source:
         test    eax, eax
         jz      .alt
         lea     rax, [rel p_main_ast]
-        mov     rdx, 8
+        mov     edx, P_MAIN_LEN
         leave
         ret
 .alt:
@@ -527,7 +529,7 @@ find_default_source:
         test    eax, eax
         jz      .none
         lea     rax, [rel p_src_main]
-        mov     rdx, 11
+        mov     edx, P_SRC_LEN
         leave
         ret
 .none:
@@ -648,18 +650,18 @@ derive_base:
         add     rsi, r8
         mov     rcx, [rbp-16]
         sub     rcx, r8
-        ; The file name must be <base>.ast (any letter case, as Windows matches
-        ; files). Anything else is rejected: `x` and `x.ast` would otherwise
+        ; The file name must be <base>.asmo (any letter case, as Windows matches
+        ; files). Anything else is rejected: `x` and `x.asmo` would otherwise
         ; both build build\x.exe.
-        cmp     rcx, 5
+        cmp     rcx, 6
         jb      .not_ast
-        cmp     byte [rsi+rcx-4], '.'
+        cmp     byte [rsi+rcx-5], '.'
         jne     .not_ast
         mov     eax, [rsi+rcx-4]
-        or      eax, 0x20202000           ; fold the three letters to lower case
-        cmp     eax, 0x7473612E           ; ".ast"
+        or      eax, 0x20202020           ; fold the four letters to lower case
+        cmp     eax, 'asmo'
         jne     .not_ast
-        sub     rcx, 4
+        sub     rcx, 5
         cmp     rcx, BASE_MAX             ; never truncate: distinct sources
         ja      .too_long                 ; must not share an output
         lea     rdi, [rel out_base]
@@ -961,7 +963,7 @@ link_cmd:
         call    sb_cstr
         lea     rcx, [rel q]
         call    sb_cstr
-        ; remember the exe path for `astra run`
+        ; remember the exe path for `asmora run`
         lea     rdi, [rel exe_path]
         lea     rsi, [rel p_build]
         mov     rcx, 5
@@ -1119,7 +1121,7 @@ manifest_output:
         ret
 
 ; ---------------------------------------------------------------------------
-; manifest_add() -- merge this build's artifacts into build\.astra-artifacts.txt
+; manifest_add() -- merge this build's artifacts into build\.asmora-artifacts.txt
 ;   Lines are written once each, LF-terminated.
 ; ---------------------------------------------------------------------------
 manifest_add:
@@ -2188,11 +2190,13 @@ check_args:
         cmp     byte [rax], '-'
         jne     .positional
         lea     rcx, [rel msg_unknown]
-        cmp     rdx, 4
+        cmp     rdx, 5
         jb      .fail
+        cmp     byte [rax+rdx-5], '.'
+        jne     .fail
         mov     eax, [rax+rdx-4]
-        or      eax, 0x20202000
-        cmp     eax, 0x7473612E           ; ".ast"
+        or      eax, 0x20202020
+        cmp     eax, 'asmo'
         jne     .fail
 .positional:
         lea     rcx, [rel msg_extra]
@@ -2278,7 +2282,7 @@ load_toolchain:
 
 ; ---------------------------------------------------------------------------
 ; tc_beside(rcx = 0 or "..\", rdx = &path, r8 = &length): a path in toolchain.conf that
-; is not a full one starts at the folder of that file, so Astra can be moved
+; is not a full one starts at the folder of that file, so Asmora can be moved
 ; ---------------------------------------------------------------------------
 tc_beside:
         push    rbp
@@ -2420,18 +2424,20 @@ arg_in:
         ret
 
 ; ---------------------------------------------------------------------------
-; arg_ends_ast(ecx = index) -> eax = 1 when the argument ends in .ast
+; arg_ends_ast(ecx = index) -> eax = 1 when the argument ends in .asmo
 ; ---------------------------------------------------------------------------
 arg_ends_ast:
         push    rbp
         mov     rbp, rsp
         sub     rsp, 48
         call    arg_text
-        cmp     rdx, 4
+        cmp     rdx, 5
         jb      .no
+        cmp     byte [rax+rdx-5], '.'
+        jne     .no
         mov     eax, [rax+rdx-4]
-        or      eax, 0x20202000
-        cmp     eax, 0x7473612E
+        or      eax, 0x20202020
+        cmp     eax, 'asmo'
         jne     .no
         mov     eax, 1
         leave
@@ -2443,13 +2449,13 @@ arg_ends_ast:
 
 ; ---------------------------------------------------------------------------
 ; try_project(ecx = 1 for clean) -- build, run, check and clean of a project or
-; with --file are done by the compiler written in Astra (selfhost/86_cli.ast,
+; with --file are done by the compiler written in Asmora (selfhost/86_cli.asmo,
 ; is_project_command makes the same choice). Returns when the command is the
 ; older form with a source file, which this program does itself:
-;   * the first plain argument is <name>.ast and no folder,
+;   * the first plain argument is <name>.asmo and no folder,
 ;   * or it is an existing file, or a missing one with a dot in its name
 ;     (refused by pick_source's callers),
-;   * or there is none, no --file, --output or --help, and no astra.toml.
+;   * or there is none, no --file, --output or --help, and no asmora.toml.
 ; ---------------------------------------------------------------------------
 try_project:
         push    rbp
@@ -2571,13 +2577,13 @@ try_project:
         ret
 
 ; ---------------------------------------------------------------------------
-; forward -- run astrac.exe (astra-lsp.exe when fw_server is set) with this command line and end with its exit code.
+; forward -- run asmorac.exe (asmora-lsp.exe when fw_server is set) with this command line and end with its exit code.
 ; Jumped to; never returns.
 ; ---------------------------------------------------------------------------
 forward:
         and     rsp, -16
         sub     rsp, 48
-        lea     rdx, [rel p_astrac1]
+        lea     rdx, [rel p_asmorac1]
         cmp     qword [fw_server], 0
         je      .first
         lea     rdx, [rel p_lsp1]
@@ -2585,7 +2591,7 @@ forward:
         call    .have
         test    eax, eax
         jnz     .found
-        lea     rdx, [rel p_astrac2]
+        lea     rdx, [rel p_asmorac2]
         cmp     qword [fw_server], 0
         je      .second
         lea     rdx, [rel p_lsp2]

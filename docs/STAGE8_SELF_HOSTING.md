@@ -1,61 +1,61 @@
-# Stage 8: the Astra compiler written in Astra
+# Stage 8: the Asmora compiler written in Asmora
 
 ## Status
 
-The compiler in `selfhost/` is written in Astra. The NASM compiler (the
+The compiler in `selfhost/` is written in Asmora. The NASM compiler (the
 *seed*) builds it, it then builds itself, and the second and third generations
 are identical, byte for byte, in both assembly and executable.
 
 What is **not** self-hosted: the runtime (`runtime/runtime.asm`) is still NASM,
 and both compilers call the external `nasm.exe` and `link.exe`. The seed is
-needed only to create the first `astrac.exe` on a machine that has none.
+needed only to create the first `asmorac.exe` on a machine that has none.
 
 ## Layout
 
 The sources are concatenated in name order into one program
-(`build/self/astrac.ast`), because Astra has no modules. Line numbers in
+(`build/self/asmorac.asmo`), because Asmora has no modules. Line numbers in
 diagnostics about the compiler itself refer to that file.
 
 | File | Content |
 |---|---|
-| `selfhost/00_base.ast` | runtime host services, diagnostics |
-| `selfhost/10_lexer.ast` | tokens, literals, name and string tables |
-| `selfhost/20_types.ast` | type table and layout |
-| `selfhost/30_parser.ast` | recursive descent parser, AST |
-| `selfhost/40_sema.ast` | names, types, limits, frame accounting |
-| `selfhost/45_escape.ast` | the `E0120` lifetime analysis |
-| `selfhost/50_lower.ast` | AST to typed IR (same operations and evaluation order as the seed) |
-| `selfhost/48_inline.ast` | which functions are inlined (Stage 10; so are the files below up to 74, see `docs/STAGE10.md`) |
-| `selfhost/60_opt.ast` | block-local folding, dead values, the order of the passes |
-| `selfhost/61_rebuild.ast` | writes the IR again after a pass; addresses, scalar replacement |
-| `selfhost/62_flow.ast` | liveness, constants and copies across blocks, dead stores |
-| `selfhost/63_cse.ast` | dominators, common subexpressions, redundant loads |
-| `selfhost/64_loops.ast` | loop optimizations |
-| `selfhost/65_verify.ast` | the IR verifier |
-| `selfhost/66_calls.ast` | aggregates passed without a copy, live-range splitting |
-| `selfhost/70_backend.ast` | IR to NASM text: functions, data, and `--no-opt` code |
-| `selfhost/72_float.ast` | Float operands and results |
-| `selfhost/73_emit.ast` | code of optimized builds |
-| `selfhost/74_regalloc.ast` | registers and frame slots |
-| `selfhost/75_units.ast` | one object per module: names, keys (`docs/STAGE12.md`) |
-| `selfhost/80_driver.ast` | older command line, `toolchain.conf`, NASM and linker |
-| `selfhost/82_toml.ast` | `astra.toml` |
-| `selfhost/84_build.ast` | build plan, cache, linking |
-| `selfhost/86_cli.ast`, `88_test.ast` | commands for projects and `--file`; `astra test` |
+| `selfhost/00_base.asmo` | runtime host services, diagnostics |
+| `selfhost/10_lexer.asmo` | tokens, literals, name and string tables |
+| `selfhost/20_types.asmo` | type table and layout |
+| `selfhost/30_parser.asmo` | recursive descent parser, AST |
+| `selfhost/40_sema.asmo` | names, types, limits, frame accounting |
+| `selfhost/45_escape.asmo` | the `E0120` lifetime analysis |
+| `selfhost/50_lower.asmo` | AST to typed IR (same operations and evaluation order as the seed) |
+| `selfhost/48_inline.asmo` | which functions are inlined (Stage 10; so are the files below up to 74, see `docs/STAGE10.md`) |
+| `selfhost/60_opt.asmo` | block-local folding, dead values, the order of the passes |
+| `selfhost/61_rebuild.asmo` | writes the IR again after a pass; addresses, scalar replacement |
+| `selfhost/62_flow.asmo` | liveness, constants and copies across blocks, dead stores |
+| `selfhost/63_cse.asmo` | dominators, common subexpressions, redundant loads |
+| `selfhost/64_loops.asmo` | loop optimizations |
+| `selfhost/65_verify.asmo` | the IR verifier |
+| `selfhost/66_calls.asmo` | aggregates passed without a copy, live-range splitting |
+| `selfhost/70_backend.asmo` | IR to NASM text: functions, data, and `--no-opt` code |
+| `selfhost/72_float.asmo` | Float operands and results |
+| `selfhost/73_emit.asmo` | code of optimized builds |
+| `selfhost/74_regalloc.asmo` | registers and frame slots |
+| `selfhost/75_units.asmo` | one object per module: names, keys (`docs/STAGE12.md`) |
+| `selfhost/80_driver.asmo` | older command line, `toolchain.conf`, NASM and linker |
+| `selfhost/82_toml.asmo` | `asmora.toml` |
+| `selfhost/84_build.asmo` | build plan, cache, linking |
+| `selfhost/86_cli.asmo`, `88_test.asmo` | commands for projects and `--file`; `asmora test` |
 
 ## Build and use
 
 ```bash
 python tools/setup_toolchain.py    # once
-bash tools/build_compiler.sh       # the seed, build/astra.exe
-bash tools/bootstrap.sh            # -> build/self/astrac.exe
-build/self/astrac.exe run tests/run/extern_host.ast
+bash tools/build_compiler.sh       # the seed, build/asmora.exe
+bash tools/bootstrap.sh            # -> build/self/asmorac.exe
+build/self/asmorac.exe run tests/run/extern_host.asmo
 ```
 
-`astrac <build|run|check|tokens|version> <file.ast> [--no-opt]`. Run it from
+`asmorac <build|run|check|tokens|version> <file.asmo> [--no-opt]`. Run it from
 the folder that should receive `build\<name>.exe`. It finds `toolchain.conf`
 next to its own executable, one or two folders up, or in the current folder.
-There is no `--ast` backend in `astrac`; that option belongs to the seed.
+There is no `--ast` backend in `asmorac`; that option belongs to the seed.
 
 ## Language and runtime additions
 
@@ -69,7 +69,7 @@ execution. See `docs/LANGUAGE_SPEC.md` §4a. The seed's function limit rose from
 
 The compiler needed nothing else from the language: structs, fixed arrays,
 pointers, `global` tables, `String`, recursion and the functions above.
-(Astra has modules since Stage 11; the sources are still one concatenated file,
+(Asmora has modules since Stage 11; the sources are still one concatenated file,
 and `tools/test_selfhost_modules.sh` also builds them as 20 modules.)
 Missing features it works around: no modules at the time, no heap
 arrays (fixed global tables), at most 4 parameters (structs), no methods.
@@ -97,7 +97,7 @@ results, differential coverage and performance figures are in
 
 ## Limits
 
-`astrac` reports the same limits as the seed at the same boundaries: 8192
+`asmorac` reports the same limits as the seed at the same boundaries: 8192
 functions, 1024 globals, 1024 structs and enums, 8192 fields and enum values, 1024 type names, 4096 types,
 16384 string literals, 200 levels of nesting, 1000 levels of expression tree,
 64 nested calls, 8192 variables in a function, 16 MiB per type, 32 MiB per
@@ -109,7 +109,7 @@ a location and the capacity.
 
 ## Known differences from the seed
 
-Diagnostic output is identical on every fixture. `astrac` has no `--ast`,
+Diagnostic output is identical on every fixture. `asmorac` has no `--ast`,
 `explain` or `clean`, does not guard against two sources of the same name
 sharing `build\<name>.exe`, does not check file name length or code page, and
 reports a path over 259 characters as "cannot read source file". The code it

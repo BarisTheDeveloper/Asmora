@@ -2,12 +2,12 @@
 
 Status words used here: **Designed** (written down), **Implemented** (code
 exists), **Tested** (a test executes it), **Integrated** (used by
-`astra.exe`), **Deferred**. Nothing in the IR is Integrated: the AST pipeline
+`asmora.exe`), **Deferred**. Nothing in the IR is Integrated: the AST pipeline
 alone compiles programs.
 
 ## 1. The AST as it is
 
-One 112-byte node per construct (`astra.inc`, `NA_*`), arena allocated, linked
+One 112-byte node per construct (`asmora.inc`, `NA_*`), arena allocated, linked
 to siblings by `NA_NEXT`. Children are `NA_A` .. `NA_E`; their meaning depends
 on the kind (`N_PROGRAM` .. `N_NULL`, 33 kinds).
 

@@ -9,7 +9,7 @@
 default rel
 bits 64
 %include "ir.inc"
-%include "astra.inc"
+%include "asmora.inc"
 
 global ir_funcs, ir_globals, ir_consts, ir_locals, ir_blocks, ir_insts, ir_opnds
 global ir_nfuncs, ir_nglobals, ir_nconsts, ir_nlocals, ir_nblocks, ir_ninsts
@@ -308,7 +308,7 @@ ir_block_new:
         FAIL    IRE_LIMIT_BLOCKS
 
 ; ir_exact() -- the newest instruction, an add, sub or mul, cannot overflow; or a
-; `new`, for a variable (astra_hvar). Keeps rax.
+; `new`, for a variable (asmora_hvar). Keeps rax.
 ir_exact:
         mov     edx, [ir_cur_ins]
         shl     rdx, 5

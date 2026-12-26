@@ -69,7 +69,7 @@ function make(options = {}) {
   const docs = vscode.workspace.textDocuments;
   const editor = {
     vscode, seen, on, config,
-    open(file, languageId = 'astra', text = fs.readFileSync(file, 'utf8')) {
+    open(file, languageId = 'asmora', text = fs.readFileSync(file, 'utf8')) {
       const d = { uri: file.includes('untitled:') ? new Uri(file) : Uri.file(file), languageId, version: 1, text, getText() { return this.text; } };
       docs.push(d);
       on.OpenTextDocument.fire(d);

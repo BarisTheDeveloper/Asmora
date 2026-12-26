@@ -2,7 +2,7 @@
 
 Every construct the front end (parser + sema) accepts now lowers into IR that
 `ir_verify` accepts, except where a fixed table limit is reached (see
-Limitations). The IR is still **not** part of `astra.exe`, is not executed and
+Limitations). The IR is still **not** part of `asmora.exe`, is not executed and
 generates no code. `docs/STAGE4_PROGRESS.md` is the history before this stage.
 
 **How correctness was established.** Each lowering test compares the dumped IR
@@ -158,4 +158,4 @@ the assignment's own, so some expected lines changed.
 
 Whole suite, one unsplit run of `bash tests/run_tests.sh` after a fresh compiler
 build: **971 passed, 0 failed** (32 minutes). The baseline before this stage was
-900. `astra.exe` is built from the same sources as before this stage.
+900. `asmora.exe` is built from the same sources as before this stage.

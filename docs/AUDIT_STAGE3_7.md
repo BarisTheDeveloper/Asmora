@@ -32,7 +32,7 @@ not weakened or deleted.
 
 ## Standing limitations tracked through this stage
 
-Astra is **not memory safe**. These are tracked and are not expected to be solved
+Asmora is **not memory safe**. These are tracked and are not expected to be solved
 here: use after `delete`, dangling heap aliases, and the incomplete
 (flow-insensitive, per-variable) pointer lifetime analysis.
 

@@ -1,4 +1,4 @@
 error[E0100]: syntax error
-  --> tests/diagnostics/vis_param.ast:1:11
+  --> tests/diagnostics/vis_param.asmo:1:11
    |
  1 | process f(pub Int a) { }

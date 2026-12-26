@@ -1,15 +1,15 @@
 warning[W0001]: unused variable
-  --> tests/iropt/traps.ast:6:9
+  --> tests/iropt/traps.asmo:6:9
    |
  6 |     Int d = 10 / z;
    |         ^ prefix the name with '_' if it is intentional
 warning[W0001]: unused variable
-  --> tests/iropt/traps.ast:7:9
+  --> tests/iropt/traps.asmo:7:9
    |
  7 |     Int s = 1 << k;
    |         ^ prefix the name with '_' if it is intentional
 warning[W0001]: unused variable
-  --> tests/iropt/traps.ast:9:12
+  --> tests/iropt/traps.asmo:9:12
    |
  9 |     Int[4] p;
    |            ^ prefix the name with '_' if it is intentional

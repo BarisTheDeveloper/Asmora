@@ -9,21 +9,21 @@ How to use it: `docs/PACKAGES.md`. This file is about how it works.
 | Part | State | Where |
 |---|---|---|
 | Audit: imports, build, runtime, Git | done | "What existed" |
-| Dependencies in `astra.toml` | done | `selfhost/82_toml.ast`, `90_deps.ast` |
-| SHA-256 | done | `selfhost/89_sha256.ast` |
-| GitHub through Git, archive checks, cache | done | `selfhost/91_archive.ast` |
-| Resolver, `astra.lock` | done | `selfhost/92_resolve.ast` |
-| Imports of packages | done | `selfhost/25_modules.ast` (`import_package`) |
-| Commands, global packages | done | `selfhost/93_packages.ast` |
+| Dependencies in `asmora.toml` | done | `selfhost/82_toml.asmo`, `90_deps.asmo` |
+| SHA-256 | done | `selfhost/89_sha256.asmo` |
+| GitHub through Git, archive checks, cache | done | `selfhost/91_archive.asmo` |
+| Resolver, `asmora.lock` | done | `selfhost/92_resolve.asmo` |
+| Imports of packages | done | `selfhost/25_modules.asmo` (`import_package`) |
+| Commands, global packages | done | `selfhost/93_packages.asmo` |
 | Tests | done | `tests/run_package_tests.sh` |
 | Benchmarks | done | `docs/STAGE13_BENCH.txt` |
-| `astra search` | left out | `docs/PACKAGES.md`, "Commands" |
+| `asmora search` | left out | `docs/PACKAGES.md`, "Commands" |
 
 ## What existed
 
 * `#use` knew files and `std.name`. A module was known by its full path, and had one
   name in front of the dot for the whole program.
-* The build read `astra.toml` and refused `[dependencies]` as an unknown table, and
+* The build read `asmora.toml` and refused `[dependencies]` as an unknown table, and
   inline tables. `install`, `remove`, `update` and `list` said "not implemented".
 * The runtime could run a program with a time limit, but could not read the
   environment, limit what a program writes, or stop the programs it started.
@@ -56,7 +56,7 @@ change with the version of Git, files may not.
 
 **The compiler unpacks.** `read_tar` looks at every header before a file is written.
 
-**A build never resolves.** `load_packages` (LOCKED) only follows `astra.lock`. The two
+**A build never resolves.** `load_packages` (LOCKED) only follows `asmora.lock`. The two
 modes share `walk()`, so what a build accepts is what `install` made.
 
 ## Resolver
@@ -65,7 +65,7 @@ modes share `walk()`, so what a build accepts is what `install` made.
 each GitHub repository once. For a repository, `choose()` takes, in this order,
 
 1. the commit that belongs to a global package, if one brings it in,
-2. the choice in `astra.lock`, if it fits every wish and is not being updated,
+2. the choice in `asmora.lock`, if it fits every wish and is not being updated,
 3. what a `rev`, `tag` or `branch` names,
 4. the highest version tag that fits every `version`.
 
@@ -79,7 +79,7 @@ packages in between. After 40 rounds it gives up with an error.
 
 * `load_packages()` runs inside the build lock, before anything else. It hashes all
   installed files, so an edit in `packages\` is noticed at once.
-* A module of a package is called `NAME:src/lib.ast` in object names and keys, wherever
+* A module of a package is called `NAME:src/lib.asmo` in object names and keys, wherever
   it is installed. The key of a module covers what its imports stand for (`hash_imports`):
   with packages, the text `#use json` does not say it.
 * Which packages a build used is part of the "Up to date" record, not of the keys: a new
@@ -102,9 +102,9 @@ program in a job object, so that a time or size limit stops everything it starte
 for tests. Trees that Git would refuse to make are written object by object.
 
 Asked of the real GitHub by hand, 2026-12-23: tags of `octocat/Hello-World`, a download by
-branch and by commit (then refused: no `astra.toml`), a repository that does not exist, one
+branch and by commit (then refused: no `asmora.toml`), a repository that does not exist, one
 with too many files (`git/git`). A complete installation from github.com was **not** run:
-there was no public repository with an Astra package to install. It differs from the tests
+there was no public repository with an Asmora package to install. It differs from the tests
 only in the address that Git talks to.
 
 ## Benchmarks
@@ -154,10 +154,10 @@ Those for users are in `docs/PACKAGES.md`. Besides:
 
 * The resolver can report a conflict that an older version of a package in between would
   avoid.
-* `astra.toml` and `astra.lock` are replaced one after the other. If the computer stops in
-  between, the next build says that they do not match, and `astra install` repairs it.
+* `asmora.toml` and `asmora.lock` are replaced one after the other. If the computer stops in
+  between, the next build says that they do not match, and `asmora install` repairs it.
 * `__write_limit` counts everything Git writes, pipes included, so the download itself is
   stopped somewhere between 64 and 256 MiB.
-* `astra check` holds no lock: an `install` at the same moment can make it fail.
+* `asmora check` holds no lock: an `install` at the same moment can make it fail.
 * The hash that names cache entries (`cache\index`) is not cryptographic; what it leads to
   is checked with SHA-256.

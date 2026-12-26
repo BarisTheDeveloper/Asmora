@@ -1,9 +1,9 @@
 # Small programs for beginners
 
-Fifteen in an order for learning, `01_hello.ast` to `15_modules.ast`. Start one with
+Fifteen in an order for learning, `01_hello.asmo` to `15_modules.asmo`. Start one with
 
 ```
-astra run examples\beginner\01_hello.ast
+asmora run examples\beginner\01_hello.asmo
 ```
 
 What it writes is in the file beside it that ends in `.expected`. `docs\BEGINNER_GUIDE.md` has

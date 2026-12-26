@@ -1,5 +1,5 @@
-// Astra for VS Code: finds and runs the language server and hands it what the editor
-// asks for. What Astra means is decided in the server alone (docs/LSP.md).
+// Asmora for VS Code: finds and runs the language server and hands it what the editor
+// asks for. What Asmora means is decided in the server alone (docs/LSP.md).
 'use strict';
 const path = require('path');
 const vscode = require('vscode');
@@ -12,20 +12,20 @@ const CRASH_TIME = 3 * 60 * 1000;
 
 let server;                               // the one Server of this window
 
-// documents the server is to know: Astra files and project files, on the disk or new
+// documents the server is to know: Asmora files and project files, on the disk or new
 function isOurs(document) {
   const scheme = document.uri.scheme;
-  if (document.languageId === 'astra') { return scheme === 'file' || scheme === 'untitled'; }
-  return scheme === 'file' && path.basename(document.uri.fsPath).toLowerCase() === 'astra.toml';
+  if (document.languageId === 'asmora') { return scheme === 'file' || scheme === 'untitled'; }
+  return scheme === 'file' && path.basename(document.uri.fsPath).toLowerCase() === 'asmora.toml';
 }
 
 class Server {
   constructor(context) {
-    this.output = vscode.window.createOutputChannel('Astra Language Server');
-    this.diagnostics = vscode.languages.createDiagnosticCollection('astra');
-    this.status = vscode.window.createStatusBarItem('astra.server', vscode.StatusBarAlignment.Right, 0);
-    this.status.name = 'Astra Language Server';
-    this.status.command = 'astra.showLog';
+    this.output = vscode.window.createOutputChannel('Asmora Language Server');
+    this.diagnostics = vscode.languages.createDiagnosticCollection('asmora');
+    this.status = vscode.window.createStatusBarItem('asmora.server', vscode.StatusBarAlignment.Right, 0);
+    this.status.name = 'Asmora Language Server';
+    this.status.command = 'asmora.showLog';
     this.connection = undefined;          // set while the server is ready
     this.starting = undefined;
     this.capabilities = undefined;
@@ -38,7 +38,7 @@ class Server {
   }
 
   log(text) { this.output.appendLine(`[${new Date().toISOString().slice(11, 23)}] ${text}`); }
-  settings() { return vscode.workspace.getConfiguration('astra'); }
+  settings() { return vscode.workspace.getConfiguration('asmora'); }
   level() { return this.settings().get('trace.server', 'off'); }
   options() { return { debounce: this.settings().get('diagnostics.delay', 120), log: this.level() !== 'off' }; }
   show(text, tip) { this.status.text = text; this.status.tooltip = tip; this.status.show(); }
@@ -60,12 +60,12 @@ class Server {
     if (!found.path) {
       this.log(found.error);
       for (const t of found.tried) { this.log(`  not there: ${t}`); }
-      this.show('$(warning) Astra', found.error);
+      this.show('$(warning) Asmora', found.error);
       this.offer(found.error, 'Open Settings', 'Show Log');
       return false;
     }
     this.log(`starting ${found.path} (from ${found.from})`);
-    this.show('$(sync~spin) Astra', 'The Astra language server is starting');
+    this.show('$(sync~spin) Asmora', 'The Asmora language server is starting');
     const connection = new Connection(found.path, [], { cwd: path.dirname(found.path) }, {
       notification: (method, params) => { if (turn === this.turn) { this.notified(method, params); } },
       end: (code, wanted) => this.ended(turn, code, wanted),
@@ -76,7 +76,7 @@ class Server {
     try {
       const result = await connection.request('initialize', {
         processId: process.pid,
-        clientInfo: { name: 'vscode-astra', version: this.context.extension ? this.context.extension.packageJSON.version : '' },
+        clientInfo: { name: 'vscode-asmora', version: this.context.extension ? this.context.extension.packageJSON.version : '' },
         rootUri: folders.length ? folders[0].uri.toString() : null,
         workspaceFolders: folders.map((f) => ({ uri: f.uri.toString(), name: f.name })),
         initializationOptions: this.options(),
@@ -92,7 +92,7 @@ class Server {
       this.connection = connection;
       for (const d of vscode.workspace.textDocuments) { this.open(d); }
       if (!this.registered) { this.registered = true; this.context.subscriptions.push(...features.register(this)); }
-      this.show('$(check) Astra', `${result.serverInfo.name} ${result.serverInfo.version}\n${found.path}`);
+      this.show('$(check) Asmora', `${result.serverInfo.name} ${result.serverInfo.version}\n${found.path}`);
       this.log(`ready: ${result.serverInfo.name} ${result.serverInfo.version}`);
       return true;
     } catch (e) {
@@ -132,15 +132,15 @@ class Server {
       Promise.resolve(this.starting).then(() => this.start());
       return;
     }
-    this.show('$(error) Astra', 'The Astra language server has stopped');
-    this.offer(`The Astra language server ended ${this.crashes.length} times in a short time and is not started again.`, 'Restart', 'Show Log');
+    this.show('$(error) Asmora', 'The Asmora language server has stopped');
+    this.offer(`The Asmora language server ended ${this.crashes.length} times in a short time and is not started again.`, 'Restart', 'Show Log');
   }
 
   offer(text, ...choices) {
     Promise.resolve(vscode.window.showErrorMessage(text, ...choices)).then((choice) => {
       if (choice === 'Restart') { this.restart(); }
       if (choice === 'Show Log') { this.output.show(); }
-      if (choice === 'Open Settings') { vscode.commands.executeCommand('workbench.action.openSettings', 'astra.server.path'); }
+      if (choice === 'Open Settings') { vscode.commands.executeCommand('workbench.action.openSettings', 'asmora.server.path'); }
     });
   }
 
@@ -158,7 +158,7 @@ class Server {
   async ask(method, params, token, strict) {
     const connection = this.connection;
     if (!connection) {
-      if (strict) { throw new Error('the Astra language server is not running'); }
+      if (strict) { throw new Error('the Asmora language server is not running'); }
       return undefined;
     }
     try {
@@ -196,8 +196,8 @@ async function activate(context) {
   const add = (...d) => context.subscriptions.push(...d);
   const w = vscode.workspace;
   add(
-    vscode.commands.registerCommand('astra.restartServer', () => server.restart()),
-    vscode.commands.registerCommand('astra.showLog', () => server.output.show()),
+    vscode.commands.registerCommand('asmora.restartServer', () => server.restart()),
+    vscode.commands.registerCommand('asmora.showLog', () => server.output.show()),
     w.onDidOpenTextDocument((d) => server.open(d)),
     w.onDidCloseTextDocument((d) => server.close(d)),
     w.onDidChangeTextDocument((e) => server.change(e)),
@@ -208,12 +208,12 @@ async function activate(context) {
       if (!server.connection) { server.start(); }           // it may be in the new folder
     }),
     w.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('astra.server.path')) { server.restart(); }
-      else if (e.affectsConfiguration('astra')) { server.tell('workspace/didChangeConfiguration', { settings: { astra: server.options() } }); }
+      if (e.affectsConfiguration('asmora.server.path')) { server.restart(); }
+      else if (e.affectsConfiguration('asmora')) { server.tell('workspace/didChangeConfiguration', { settings: { asmora: server.options() } }); }
     }),
     w.onDidGrantWorkspaceTrust(() => { if (!server.connection) { server.restart(); } }),
   );
-  // files that change without an editor: Git, `astra install`, other programs
+  // files that change without an editor: Git, `asmora install`, other programs
   let changes = new Map();
   let timer;
   const changed = (type) => (uri) => {
@@ -224,7 +224,7 @@ async function activate(context) {
       changes = new Map();
     }, 100);
   };
-  const watcher = w.createFileSystemWatcher('**/{*.ast,astra.toml,astra.lock}');
+  const watcher = w.createFileSystemWatcher('**/{*.asmo,asmora.toml,asmora.lock}');
   add(watcher, watcher.onDidCreate(changed(1)), watcher.onDidChange(changed(2)), watcher.onDidDelete(changed(3)), { dispose: () => clearTimeout(timer) });
   await server.start();
   return { server };                      // for tests

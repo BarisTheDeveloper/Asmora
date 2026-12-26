@@ -1,4 +1,0 @@
-#use "a${1}.ast"
-process main() {
-    io.println(1);
-}

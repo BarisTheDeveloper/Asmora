@@ -9,7 +9,7 @@ const { load } = require('./textmate');
 
 const EXT = path.resolve(__dirname, '..');
 const ROOT = path.resolve(EXT, '..', '..');
-const SERVER = process.env.ASTRA_LSP || path.join(ROOT, 'build', 'self', 'astra-lsp.exe');
+const SERVER = process.env.ASMORA_LSP || path.join(ROOT, 'build', 'self', 'asmora-lsp.exe');
 const W = path.join(ROOT, 'build', 'vscode_tmp');
 const verbose = process.argv.includes('--verbose');
 let pass = 0;
@@ -53,12 +53,12 @@ async function editor(options, run) {
 // ---------------------------------------------------------------- manifest ---
 function manifest() {
   const p = json('package.json');
-  same('manifest/language', p.contributes.languages.map((l) => [l.id, l.extensions]), [['astra', ['.ast']]]);
+  same('manifest/language', p.contributes.languages.map((l) => [l.id, l.extensions]), [['asmora', ['.asmo']]]);
   for (const f of [p.main, p.contributes.languages[0].configuration, p.contributes.grammars[0].path]) { ok(`manifest/${path.basename(f)}`, fs.existsSync(path.join(EXT, f))); }
-  same('manifest/activation', p.activationEvents, ['onLanguage:astra', 'workspaceContains:astra.toml']);
+  same('manifest/activation', p.activationEvents, ['onLanguage:asmora', 'workspaceContains:asmora.toml']);
   ok('manifest/no_packages', !p.dependencies && !p.devDependencies && !fs.existsSync(path.join(EXT, 'node_modules')));
   const sources = fs.readdirSync(path.join(EXT, 'src')).map((f) => fs.readFileSync(path.join(EXT, 'src', f), 'utf8')).join('\n');
-  const used = [...sources.matchAll(/settings\(\)\.get\('([\w.]+)'/g)].map((m) => `astra.${m[1]}`);
+  const used = [...sources.matchAll(/settings\(\)\.get\('([\w.]+)'/g)].map((m) => `asmora.${m[1]}`);
   same('manifest/settings', [...new Set(used)].sort(), Object.keys(p.contributes.configuration.properties).sort());
   const commands = [...sources.matchAll(/registerCommand\('([\w.]+)'/g)].map((m) => m[1]);
   same('manifest/commands', commands.sort(), p.contributes.commands.map((c) => c.command).sort());
@@ -66,14 +66,14 @@ function manifest() {
 }
 
 function packaging() {
-  const out = path.join(W, 'astra.vsix');
+  const out = path.join(W, 'asmora.vsix');
   const run = () => execFileSync(process.execPath, [path.join(ROOT, 'tools', 'package_vscode.js'), out]);
   run();
   const first = fs.readFileSync(out);
   // Windows' own tar reads zip files and checks their sums
   const tar = path.join(process.env.SystemRoot, 'System32', 'tar.exe');
   const names = execFileSync(tar, ['-tf', out]).toString().trim().split(/\r?\n/);
-  ok('package/files', ['[Content_Types].xml', 'extension.vsixmanifest', 'extension/package.json', 'extension/src/extension.js', 'extension/syntaxes/astra.tmLanguage.json'].every((n) => names.includes(n))
+  ok('package/files', ['[Content_Types].xml', 'extension.vsixmanifest', 'extension/package.json', 'extension/src/extension.js', 'extension/syntaxes/asmora.tmLanguage.json'].every((n) => names.includes(n))
     && !names.some((n) => n.includes('test')), names);
   const text = execFileSync(tar, ['-xOf', out, 'extension/src/client.js']).toString();
   ok('package/content', text === fs.readFileSync(path.join(EXT, 'src', 'client.js'), 'utf8').replace(/\r\n/g, '\n'));
@@ -93,10 +93,10 @@ function language() {
 
 // ----------------------------------------------------------------- grammar ---
 function grammar() {
-  const tokenize = load(json('syntaxes/astra.tmLanguage.json'));
+  const tokenize = load(json('syntaxes/asmora.tmLanguage.json'));
   const scope = (text, word, nth = 0) => {
     const all = tokenize(text).flat().filter((t) => t.text === word);
-    return all[nth] ? all[nth].scopes.slice(1).map((s) => s.replace(/\.astra$/, '')).join(' ') : 'not a token';
+    return all[nth] ? all[nth].scopes.slice(1).map((s) => s.replace(/\.asmora$/, '')).join(' ') : 'not a token';
   };
   const cases = [
     ['process add(Int left) -> Int {', 'process', 'storage.type.function'], ['process add(Int left) -> Int {', 'add', 'entity.name.function'],
@@ -108,7 +108,7 @@ function grammar() {
     ['Ptr[Point] p = new Point;', 'Ptr', 'support.type.pointer'], ['Ptr[Point] p = new Point;', 'Point', 'entity.name.type'], ['Ptr[Point] p = new Point;', 'new', 'keyword.operator.memory'],
     ['x = new Point;', 'Point', 'entity.name.type'], ['delete p;', 'delete', 'keyword.operator.memory'], ['p = null;', 'null', 'constant.language.null'],
     ['#use std.math', 'use', 'keyword.control.import'], ['#use std.math', '#', 'keyword.control.import'], ['#use std.math', 'std.math', 'entity.name.namespace'],
-    ['#use "lib/a.ast"', '"', 'string.quoted.double'], ['#use "lib/a.ast"', 'lib/a.ast', 'string.quoted.double'],
+    ['#use "lib/a.asmo"', '"', 'string.quoted.double'], ['#use "lib/a.asmo"', 'lib/a.asmo', 'string.quoted.double'],
     ['Int use = 1;', 'use', 'variable.other'], ['if (a == true) { }', 'if', 'keyword.control'], ['if (a == true) { }', 'true', 'constant.language.boolean'],
     ['if (a == true) { }', '==', 'keyword.operator.comparison'], ['return x;', 'return', 'keyword.control'], ['return x;', 'x', 'variable.other'],
     ['io.println(a);', 'io', 'support.module'], ['io.println(a);', 'println', 'support.function.io'], ['io.print(a);', 'print', 'support.function.io'],
@@ -132,15 +132,15 @@ function grammar() {
   for (const [text, word, want] of cases) { const got = scope(text, word); ok(`grammar/${text.replace(/\s+/g, ' ')}/${word}`, got === want, { want, got }); }
 
   // every token of every source of this repository gets the kind it has for the lexer
-  const sources = fs.readFileSync(path.join(ROOT, 'selfhost', '10_lexer.ast'), 'utf8');
+  const sources = fs.readFileSync(path.join(ROOT, 'selfhost', '10_lexer.asmo'), 'utf8');
   const words = [...sources.slice(sources.indexOf('process kw_name'), sources.indexOf('global String[65536] NAMES')).matchAll(/return "(\w+)"/g)].map((m) => m[1]);
   same('grammar/keywords_of_the_lexer', words.length, 47);
   const kind = (t) => {
-    const s = t.scopes.slice(t.scopes.lastIndexOf('meta.embedded.astra') + 1);       // in `${}`: what it is there
+    const s = t.scopes.slice(t.scopes.lastIndexOf('meta.embedded.asmora') + 1);       // in `${}`: what it is there
     return (s.find((x) => /^(comment|string)\./.test(x)) || s[s.length - 1]).split('.')[0];
   };
   const all = [];
-  const walk = (d) => { for (const n of fs.readdirSync(d)) { const f = path.join(d, n); if (fs.statSync(f).isDirectory()) { walk(f); } else if (n.endsWith('.ast')) { all.push(f); } } };
+  const walk = (d) => { for (const n of fs.readdirSync(d)) { const f = path.join(d, n); if (fs.statSync(f).isDirectory()) { walk(f); } else if (n.endsWith('.asmo')) { all.push(f); } } };
   for (const d of ['selfhost', 'lsp', 'std', 'tests/run', 'tests/runtime', 'tests/warnings', 'tests/lifetime', 'tests/modules', 'tests/std']) { walk(path.join(ROOT, d)); }
   const wrong = [];
   let count = 0;
@@ -196,31 +196,31 @@ function grammar() {
 // ------------------------------------------------------- finding the server ---
 function finding() {
   const { findServer } = require('../src/find');
-  const a = write('find/bin dir/astra-lsp.exe', '');
-  const b = write('find/astra/build/self/astra-lsp.exe', '');
-  write('find/astra/build/astra.exe', '');
+  const a = write('find/bin dir/asmora-lsp.exe', '');
+  const b = write('find/asmora/build/self/asmora-lsp.exe', '');
+  write('find/asmora/build/asmora.exe', '');
   const d = (n) => path.join(W, 'find', n);
   const find = (o) => { const r = findServer(Object.assign({ setting: '', folders: [], trusted: true, env: {} }, o)); return r.path; };
   same('find/exe', find({ setting: a }), a);
   same('find/folder', find({ setting: d('bin dir') }), a);
   same('find/quotes_and_slashes', find({ setting: `"${a.replace(/\\/g, '/')}"` }), a);
-  same('find/compiler', find({ setting: d('astra/build/astra.exe') }), b);
-  same('find/repository', find({ setting: d('astra') }), b);
+  same('find/compiler', find({ setting: d('asmora/build/asmora.exe') }), b);
+  same('find/repository', find({ setting: d('asmora') }), b);
   same('find/relative', find({ setting: 'bin dir', folders: [d('nothing'), d('.')] }), a);
   same('find/workspace_variable', find({ setting: '${workspaceFolder}\\bin dir', folders: [d('.')] }), a);
-  same('find/path', find({ env: { Path: `relative;;"${d('bin dir')}";${d('astra/build')}` } }), a);
-  same('find/path_with_compiler', find({ env: { PATH: d('astra/build') } }), b);
-  same('find/workspace', find({ folders: [d('nothing'), d('astra')] }), b);
-  same('find/not_from_untrusted', find({ folders: [d('astra')], trusted: false }), undefined);
+  same('find/path', find({ env: { Path: `relative;;"${d('bin dir')}";${d('asmora/build')}` } }), a);
+  same('find/path_with_compiler', find({ env: { PATH: d('asmora/build') } }), b);
+  same('find/workspace', find({ folders: [d('nothing'), d('asmora')] }), b);
+  same('find/not_from_untrusted', find({ folders: [d('asmora')], trusted: false }), undefined);
   same('find/wrong_setting_is_an_error', find({ setting: d('no'), env: { PATH: d('bin dir') } }), undefined);
-  ok('find/error', /astra\.server\.path/.test(findServer({ setting: '', folders: [], trusted: true, env: {} }).error));
+  ok('find/error', /asmora\.server\.path/.test(findServer({ setting: '', folders: [], trusted: true, env: {} }).error));
 }
 
 // --------------------------------------------------------------- the editor ---
 async function features() {
-  const lib = write('one/lib.ast', '// Doubles.\npub process twice(Int n) -> Int { return 2 * n; }\n');
-  const main = write('one/main file \u00e4.ast', '#use "lib.ast"\nstruct P { Int x; }\nprocess main( ) {\n    P p;\n    p.x = twice(1);\n    io.println(p.x);\n}\n');
-  await editor({ name: 'features', folders: [path.join(W, 'one')], config: { 'astra.server.path': SERVER, 'astra.diagnostics.delay': 0 } }, async (e) => {
+  const lib = write('one/lib.asmo', '// Doubles.\npub process twice(Int n) -> Int { return 2 * n; }\n');
+  const main = write('one/main file \u00e4.asmo', '#use "lib.asmo"\nstruct P { Int x; }\nprocess main( ) {\n    P p;\n    p.x = twice(1);\n    io.println(p.x);\n}\n');
+  await editor({ name: 'features', folders: [path.join(W, 'one')], config: { 'asmora.server.path': SERVER, 'asmora.diagnostics.delay': 0 } }, async (e) => {
     const P = e.seen.providers;
     const token = { onCancellationRequested: () => ({ dispose() {} }) };
     const d = e.open(main);
@@ -230,7 +230,7 @@ async function features() {
     ok('features/status', e.seen.status.includes('$(check)'), e.seen.status);
     e.insert(d, 5, 18, 'q');
     const bad = await until('an error', () => problems() && problems().length && problems());
-    same('features/diagnostic', [bad[0].code, bad[0].source, bad[0].severity, bad[0].range.start], ['E0112', 'Astra', 0, { line: 5, character: 17 }]);
+    same('features/diagnostic', [bad[0].code, bad[0].source, bad[0].severity, bad[0].range.start], ['E0112', 'Asmora', 0, { line: 5, character: 17 }]);
     e.replace(d, d.text.replace('p.xq', 'p.x'));
     await until('no error', () => problems() && problems().length === 0);
     const c = await P.CompletionItem.provideCompletionItems(d, new Position(4, 6), token);
@@ -245,7 +245,7 @@ async function features() {
     const pre = await P.Rename.prepareRename(d, new Position(4, 12), token);
     same('features/prepare_rename', pre.placeholder, 'twice');
     const r = await P.Rename.provideRenameEdits(d, new Position(4, 12), 'double_it', token);
-    same('features/rename', [...r.files.keys()].map((u) => path.basename(Uri.parse(u).fsPath)).sort(), ['lib.ast', 'main file \u00e4.ast']);
+    same('features/rename', [...r.files.keys()].map((u) => path.basename(Uri.parse(u).fsPath)).sort(), ['lib.asmo', 'main file \u00e4.asmo']);
     const refused = await P.Rename.provideRenameEdits(d, new Position(4, 12), 'while', token).then(() => '', (x) => x.message);
     ok('features/rename_refused', refused.includes('keyword'), refused);
     const s = await P.SignatureHelp.provideSignatureHelp(d, new Position(4, 16), token);
@@ -267,7 +267,7 @@ async function features() {
     const other = e.open(write('one/notes.txt', 'x'), 'plaintext');
     e.close(other);
     // never saved
-    const u = e.open('untitled:Untitled-1', 'astra', 'process main() { a = 1; }');
+    const u = e.open('untitled:Untitled-1', 'asmora', 'process main() { a = 1; }');
     await until('an unsaved document', () => (e.seen.diagnostics.get(u.uri.toString()) || []).length === 1);
     e.close(u);
     // a file changes behind the editor's back
@@ -278,26 +278,26 @@ async function features() {
     await until('closed', () => problems().length === 0);
     ok('features/log_is_quiet', !e.seen.log.some((l) => /ignored|failed|could not|not a message/.test(l)), e.seen.log);
     same('features/no_messages', e.seen.errors, []);
-    e.configure({ 'astra.trace.server': 'verbose' });
+    e.configure({ 'asmora.trace.server': 'verbose' });
     e.open(main);
     await until('the trace', () => e.seen.log.some((l) => l.includes('-> {"jsonrpc"')) && e.seen.log.some((l) => l.includes('diagnostics: ')));
   });
 }
 
 async function lifecycle() {
-  const main = write('life/main.ast', 'process main() { a = 1; }\n');
-  const config = { 'astra.server.path': SERVER, 'astra.diagnostics.delay': 0 };
+  const main = write('life/main.asmo', 'process main() { a = 1; }\n');
+  const config = { 'asmora.server.path': SERVER, 'asmora.diagnostics.delay': 0 };
   await editor({ name: 'lifecycle', folders: [path.join(W, 'life')], config }, async (e) => {
     const d = e.open(main);
     const problems = () => (e.seen.diagnostics.get(d.uri.toString()) || []).length;
     const pid = () => e.server.connection && e.server.connection.child.pid;
     await until('diagnostics', problems);
     let old = pid();
-    await e.seen.commands['astra.restartServer']();
+    await e.seen.commands['asmora.restartServer']();
     ok('lifecycle/restart', pid() && pid() !== old && !running(old));
     await until('diagnostics after the restart', problems);
     // two at once end with one server
-    await Promise.all([e.seen.commands['astra.restartServer'](), e.seen.commands['astra.restartServer']()]);
+    await Promise.all([e.seen.commands['asmora.restartServer'](), e.seen.commands['asmora.restartServer']()]);
     ok('lifecycle/two_restarts', pid() && running(pid()));
     // the server dies: it is started again and knows the documents
     for (let i = 1; i < 4; i++) {
@@ -314,42 +314,42 @@ async function lifecycle() {
     same('lifecycle/no_server_no_answer', h, undefined);
     const r = await e.seen.providers.Rename.provideRenameEdits(d, new Position(0, 9), 'x', undefined).then(() => '', (x) => x.message);
     ok('lifecycle/no_server_no_rename', r.includes('not running'), r);
-    await e.seen.commands['astra.restartServer']();
+    await e.seen.commands['asmora.restartServer']();
     await until('diagnostics', problems);
-    e.seen.commands['astra.showLog']();
+    e.seen.commands['asmora.showLog']();
     same('lifecycle/show_log', e.seen.executed, ['show log']);
     // the setting changes to nonsense and back
-    e.configure({ 'astra.server.path': 'Z:\\nowhere' });
+    e.configure({ 'asmora.server.path': 'Z:\\nowhere' });
     await until('the message', () => e.seen.errors.length === 2);
     ok('lifecycle/wrong_setting', e.seen.errors[1].text.includes('Z:\\nowhere') && !e.server.connection && e.seen.status.includes('$(warning)'), e.seen.errors);
-    e.configure({ 'astra.server.path': SERVER });
+    e.configure({ 'asmora.server.path': SERVER });
     await until('the server', pid);
     await until('diagnostics', problems);
   });
 
-  await editor({ name: 'missing', folders: [path.join(W, 'life')], config: { 'astra.server.path': path.join(W, 'none') } }, async (e) => {
+  await editor({ name: 'missing', folders: [path.join(W, 'life')], config: { 'asmora.server.path': path.join(W, 'none') } }, async (e) => {
     same('missing/message', e.seen.errors.map((x) => x.choices), [['Open Settings', 'Show Log']]);
     ok('missing/log', e.seen.log.some((l) => l.includes('not there: ')), e.seen.log);
     e.open(main);                         // nothing happens, nothing is thrown
     e.seen.choice = 'Open Settings';
-    await e.seen.commands['astra.restartServer']();
-    await until('the settings', () => e.seen.executed.includes('workbench.action.openSettings astra.server.path'));
+    await e.seen.commands['asmora.restartServer']();
+    await until('the settings', () => e.seen.executed.includes('workbench.action.openSettings asmora.server.path'));
   });
 
   // a program that is no language server
-  await editor({ name: 'not_a_server', folders: [], config: { 'astra.server.path': write('bad/astra-lsp.exe', 'not a program') } }, async (e) => {
+  await editor({ name: 'not_a_server', folders: [], config: { 'asmora.server.path': write('bad/asmora-lsp.exe', 'not a program') } }, async (e) => {
     await until('the message', () => e.seen.errors.length, 20000);
     ok('not_a_server/gives_up', !e.server.connection && e.seen.log.some((l) => l.includes('cannot run')), e.seen.log);
   });
 }
 
 async function folders() {
-  const a = write('two/a/src/main.ast', 'process main() { }\n');
-  write('two/a/astra.toml', '[package]\nname = "a"\n');
-  const b = write('two/b b/src/main.ast', '#use "part.ast"\nprocess main() { part(); }\n');
-  write('two/b b/src/part.ast', 'pub process part() { }\n');
-  const toml = write('two/b b/astra.toml', '[package]\nname = "b"\n');
-  await editor({ name: 'folders', folders: [path.join(W, 'two', 'a')], config: { 'astra.server.path': SERVER, 'astra.diagnostics.delay': 0 } }, async (e) => {
+  const a = write('two/a/src/main.asmo', 'process main() { }\n');
+  write('two/a/asmora.toml', '[package]\nname = "a"\n');
+  const b = write('two/b b/src/main.asmo', '#use "part.asmo"\nprocess main() { part(); }\n');
+  write('two/b b/src/part.asmo', 'pub process part() { }\n');
+  const toml = write('two/b b/asmora.toml', '[package]\nname = "b"\n');
+  await editor({ name: 'folders', folders: [path.join(W, 'two', 'a')], config: { 'asmora.server.path': SERVER, 'asmora.diagnostics.delay': 0 } }, async (e) => {
     const names = async () => (await e.seen.providers.WorkspaceSymbol.provideWorkspaceSymbols('', undefined)).map((s) => s.name);
     same('folders/one', await names(), ['main']);
     e.folders([path.join(W, 'two', 'b b')], []);
@@ -360,11 +360,11 @@ async function folders() {
     const d = e.open(b);
     await until('diagnostics', () => e.seen.diagnostics.get(d.uri.toString()));
     same('folders/file_of_no_folder', e.seen.diagnostics.get(d.uri.toString()), []);
-    // astra.toml is the server's too, whatever language the editor sees in it
+    // asmora.toml is the server's too, whatever language the editor sees in it
     const t = e.open(toml, 'toml');
     e.replace(t, '[package]\nname = "b"\n[what]\n');
-    await until('the error in astra.toml', () => (e.seen.diagnostics.get(t.uri.toString()) || []).length === 1);
-    same('folders/watches', e.seen.watchers, ['**/{*.ast,astra.toml,astra.lock}']);
+    await until('the error in asmora.toml', () => (e.seen.diagnostics.get(t.uri.toString()) || []).length === 1);
+    same('folders/watches', e.seen.watchers, ['**/{*.asmo,asmora.toml,asmora.lock}']);
   });
 }
 

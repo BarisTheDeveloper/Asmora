@@ -1,6 +1,6 @@
 ; ============================================================================
 ;  compiler/ir.inc -- layout, limits and codes of the typed IR
-;  See docs/IR_STORAGE_DESIGN.md. Not part of astra.exe yet.
+;  See docs/IR_STORAGE_DESIGN.md. Not part of asmora.exe yet.
 ; ============================================================================
 
 %ifndef IR_INC

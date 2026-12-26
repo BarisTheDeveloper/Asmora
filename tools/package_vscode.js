@@ -1,6 +1,6 @@
 // Make the extension in editors/vscode/ a file VS Code can install, without vsce and
 // without a network:   node tools/package_vscode.js [OUTPUT]
-//   code --install-extension build\astra-language-VERSION.vsix
+//   code --install-extension build\asmora-language-VERSION.vsix
 'use strict';
 const fs = require('fs');
 const path = require('path');

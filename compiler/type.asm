@@ -1,5 +1,5 @@
 ; ===========================================================================
-;  compiler/type.asm -- type table for Astra
+;  compiler/type.asm -- type table for Asmora
 ;
 ;  Primitive type ids keep their historical numeric values (TY_INT = 1 ...)
 ;  because they are registered at those exact indices, so existing code that
@@ -19,7 +19,7 @@
 bits 64
 default rel
 
-%include "astra.inc"
+%include "asmora.inc"
 
 global ty_init
 global ty_add

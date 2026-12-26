@@ -1,11 +1,11 @@
 error[E0130]: ambiguous name
-  --> tests/modules/diag/mod_ambiguous_type.ast:3:34
+  --> tests/modules/diag/mod_ambiguous_type.asmo:3:34
    |
  3 | struct Uses { value1.Thing fine; Thing not_fine; }
-   |                                  ^^^^^ 'Thing' is public in both 'tests/modules/diag/../lib/value1.ast' and 'tests/modules/diag/../lib/value2.ast'
+   |                                  ^^^^^ 'Thing' is public in both 'tests/modules/diag/../lib/value1.asmo' and 'tests/modules/diag/../lib/value2.asmo'
 error[E0130]: ambiguous name
-  --> tests/modules/diag/mod_ambiguous_type.ast:4:29
+  --> tests/modules/diag/mod_ambiguous_type.asmo:4:29
    |
  4 | process main() -> Int { Ptr[Thing] p = null; return 0; }
-   |                             ^^^^^ 'Thing' is public in both 'tests/modules/diag/../lib/value1.ast' and 'tests/modules/diag/../lib/value2.ast'
-error: could not compile 'tests/modules/diag/mod_ambiguous_type.ast' due to 2 previous errors
+   |                             ^^^^^ 'Thing' is public in both 'tests/modules/diag/../lib/value1.asmo' and 'tests/modules/diag/../lib/value2.asmo'
+error: could not compile 'tests/modules/diag/mod_ambiguous_type.asmo' due to 2 previous errors

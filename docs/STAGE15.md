@@ -1,4 +1,4 @@
-# Stage 15: everyday conveniences, and an Astra that needs nothing else
+# Stage 15: everyday conveniences, and an Asmora that needs nothing else
 
 This stage has two halves: the conveniences of the language (parts 1 to 9), and after them the
 standalone toolchain and what a first release needs (part 10).
@@ -27,19 +27,19 @@ the runtime (`__concat`, after `__text_int`, `__fmt_float`, `__text_bool` or `__
 for a side that is no text) and `s += x` into `s = __append(x, s)`, which keeps the order
 of evaluation of `+=`. The passes behind it, both backends, the optimizer and the
 incremental build, see ordinary calls. The declarations are made on first use
-(`text_fn()` in `selfhost/40_sema.ast`, `sm_text_fn` in `compiler/sema.asm`), under names
+(`text_fn()` in `selfhost/40_sema.asmo`, `sm_text_fn` in `compiler/sema.asm`), under names
 that no source can contain; a program without `+` on text is compiled as before. With
 `--ast` a chain ends at about 110 operands (`E0203`, the 444 temporaries of that backend).
 
 ## 1b. Values inside text
 
 The lexer gives the text in pieces, `"a ${`, `} b ${` and `} c"` (`TT_TOPEN`, `TT_TMID`,
-`TT_TCLOSE`; `T_TOPEN` ... in `selfhost/10_lexer.ast`), with the ordinary tokens of the values
+`TT_TCLOSE`; `T_TOPEN` ... in `selfhost/10_lexer.asmo`), with the ordinary tokens of the values
 between them. It counts the braces inside a value, so the `}` that ends it is found also
 behind a text of its own. The parser (`ps_template`, `parse_text`) makes the same tree as for
 `+`; nothing behind it is new, apart from the message for a value that cannot be printed.
 The formatter and the language server work on the same tokens, so names in `${}` have
-completion, hover and references. `astra fmt` takes the spaces out: `${ a }` is `${a}`.
+completion, hover and references. `asmora fmt` takes the spaces out: `${ a }` is `${a}`.
 
 ## 2. Several values
 
@@ -134,7 +134,7 @@ that such a method is called on.
 For incremental builds the body of a method is left out of the interface of its module, like
 that of a function, unless it may be copied into its callers.
 
-The language server gets the place of a method's name from `note_method` in `05_host.ast`.
+The language server gets the place of a method's name from `note_method` in `05_host.asmo`.
 
 ## 9. Generics
 
@@ -144,7 +144,7 @@ A generic is not compiled; its uses are. The parser finds the generics by lookin
 types and the module behind it as always (`List#Int~@2`), and notes that this instance is
 wanted. After the rest of the program it reads the tokens of the declaration once more for every
 instance, with `T` standing for `Int` and the struct named like the instance, until nothing new is
-asked for (`parse_instances`; `compiler/generic.asm`, `selfhost/32_generics.ast`). From then on
+asked for (`parse_instances`; `compiler/generic.asm`, `selfhost/32_generics.asmo`). From then on
 an instance is an ordinary struct or function: the type checker, both backends, the
 optimizer and the incremental build know nothing of generics. Messages show `List[Int]` for
 the name (`mod_shown`, `shown_name`).
@@ -175,7 +175,7 @@ For errors that everyone makes once there are new messages: a `#use` that is mis
 mistake in a type gives one error now.
 
 In the language server a generic and its instances are one symbol, because they are read from
-the same tokens (`name_sym` in `lsp/96_analyze.ast`): hover, references and rename go from
+the same tokens (`name_sym` in `lsp/96_analyze.asmo`): hover, references and rename go from
 any use to the declaration and to all other uses. The names shown are those of the source,
 `process push(self, T value)`; for a variable or a field behind a dot the types filled in count.
 
@@ -184,23 +184,23 @@ any use to the declaration and to all other uses. The names shown are those of t
 **Goal:** download, extract, compile, run, with nothing else installed. It started at commit
 `52d1ebf` (branch `stage3-wip`, equal to its remote, 8609 tests).
 
-### What Astra needed from outside
+### What Asmora needed from outside
 
 | Program | For what | Now |
 |---|---|---|
 | `nasm.exe` | assembling, both compilers | in the download, version 3.02, checksum checked |
-| `link.exe`, `kernel32.lib` | linking, both compilers and the build scripts | replaced by `astra-link.exe`; still possible |
+| `link.exe`, `kernel32.lib` | linking, both compilers and the build scripts | replaced by `asmora-link.exe`; still possible |
 | `kernel32.dll` | every program | part of Windows |
 | `ucrt` | `nasm.exe` | part of Windows 10 |
 | `cmd.exe` | `sys.shell` only | part of Windows |
 | Git | packages from GitHub: `add`, `install`, `update` | to be installed by who wants them |
 | Python | `tools/setup_toolchain.py`, only in a checkout | not in the download |
-| Git Bash, `awk`, coreutils | building and testing Astra | not in the download |
+| Git Bash, `awk`, coreutils | building and testing Asmora | not in the download |
 | Node.js | tests of the language server, packing the extension | not in the download |
 | Visual Studio's environment | nothing; `LINK`, `LIB` and others are not read by our linker | |
 
 Paths: `toolchain.conf` had absolute ones; the runtime was already found from it, `std/` from
-the place of the compiler, the language server beside `astrac.exe`.
+the place of the compiler, the language server beside `asmorac.exe`.
 
 ### Decisions
 
@@ -210,13 +210,13 @@ the backends, would be a new back end for two compilers with nothing gained but 
 reason to do that now.
 
 **The linker is our own.** Microsoft's may not be given to others, and neither may the SDK's
-libraries. LLVM's could be, but is many times larger than all of Astra together. What NASM
-writes for Astra uses a small part of the format, so a linker for just that is about 560 lines of
-Astra (`linker/astra-link.ast`, `docs/LINKER.md`). It costs the `.pdb` files; who wants those
+libraries. LLVM's could be, but is many times larger than all of Asmora together. What NASM
+writes for Asmora uses a small part of the format, so a linker for just that is about 560 lines of
+Asmora (`linker/asmora-link.asmo`, `docs/LINKER.md`). It costs the `.pdb` files; who wants those
 names Microsoft's linker in `toolchain.conf`, and nothing changes for a checkout that does.
 
 **The compilers changed little:** a relative path in `toolchain.conf` starts at that file, a
-missing or damaged part is named (exit code 3), and `astra --version` works. The code they
+missing or damaged part is named (exit code 3), and `asmora --version` works. The code they
 generate is the same.
 
 **One version**, in the file `VERSION`; the compilers, the linker, the language server and
@@ -230,8 +230,8 @@ the extension have to agree with it, or no download is made. `PATH` is never sea
 | `tools/make_dist.ps1` | folder, manifest, ZIP file, checksums out of a built checkout |
 | `tools/make_release.sh` | all of it from a clean clone, with the comparisons (`docs/RELEASING.md`) |
 | `tools/dist/` | installer, uninstaller, `toolchain.conf` and `README.md` of the download |
-| `examples/beginner/` | fifteen programs in an order for learning, checked by `tests/check_examples.ast`; `topics/` has fifteen more by subject, checked by the download tests |
-| `tests/dist/dist_tests.ast`, `tests/run_dist_tests.sh` | uses a download with only Windows in `PATH`; section `self-dist` of the suite |
+| `examples/beginner/` | fifteen programs in an order for learning, checked by `tests/check_examples.asmo`; `topics/` has fifteen more by subject, checked by the download tests |
+| `tests/dist/dist_tests.asmo`, `tests/run_dist_tests.sh` | uses a download with only Windows in `PATH`; section `self-dist` of the suite |
 
 ### Found on the way
 
@@ -247,7 +247,7 @@ the extension have to agree with it, or no download is made. `PATH` is never sea
 
 `docs/STAGE15_BENCH.txt`. In milliseconds, the same download with either linker:
 
-| | Astra's | Microsoft's (with `.pdb`) |
+| | Asmora's | Microsoft's (with `.pdb`) |
 |---|---|---|
 | hello, whole build | 33 | 46 |
 | project of 2 files, everything new | 89 | 130 |
@@ -261,7 +261,8 @@ in 8 ms. The ZIP file has 1.17 MB.
 ### Open before a public release
 
 * The licence is chosen: Apache-2.0 with LLVM Exceptions (`docs/LICENSING.md`). The author
-  made this version 1.0.0 on 2026-12-26 and had it published on GitHub.
+  had it published on GitHub as version 1.0.0 on 2026-12-26, still under the old name, Astra,
+  and the same day renamed: Asmora, 1.1.0, files that end in `.asmo`.
 * The programs are not signed, so Windows may warn about the download.
 * No `.pdb` with our linker, so a debugger shows no source lines.
 

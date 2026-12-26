@@ -8,7 +8,7 @@ unfinished one. Each stage below is only marked done when its tests pass.
 **Stage 0 — toolchain.** NASM + MSVC linker discovery, freestanding runtime that
 prints strings, integers, booleans, chars and floats without a CRT.
 
-**Stage 1 — hello world.** Lexer, parser, minimal codegen, `astra build`
+**Stage 1 — hello world.** Lexer, parser, minimal codegen, `asmora build`
 producing a working PE. Verified.
 
 **Stage 2 — core language.** Variables, `const`, `global`, arithmetic with
@@ -22,7 +22,7 @@ strings, floats, diagnostics E0001–E0300 with source excerpts, CLI
 **Stage 3 — types and aggregates.** Structs, arrays, `AnyType` with real
 runtime type tags, member access. (`for each` and generics are done, stage 15.)
 This is the first stage that needs heap allocation, so it also brings
-`astra_alloc` into the language surface and makes `new`/ownership rules
+`asmora_alloc` into the language surface and makes `new`/ownership rules
 explicit.
 
 **Stage 4 — classes.** (Structs have methods, stage 15.) Class declarations, `init`, visibility
@@ -39,8 +39,8 @@ no thread support at all.
 string, math, convert, memory, collections, fs); `std.time`,
 `std.process` and the others are not.
 
-**Stage 8 — tooling.** Projects, incremental builds, `astra new` and `astra test`
-are done (`docs/STAGE12.md`), packages from GitHub (`docs/PACKAGES.md`), and `astra fmt`, the
+**Stage 8 — tooling.** Projects, incremental builds, `asmora new` and `asmora test`
+are done (`docs/STAGE12.md`), packages from GitHub (`docs/PACKAGES.md`), and `asmora fmt`, the
 language server and the VS Code extension (`docs/STAGE14.md`). A download that needs nothing else is made by
 `tools/make_release.sh` (`docs/STAGE15.md`, part 10). A debugger and a profiler are not.
 
@@ -62,4 +62,4 @@ logs: see `docs/STAGE8_SELF_HOSTING.md`. The runtime is still NASM.
 * `break`/`continue` are validated, but unreachable-code analysis does not
   exist, so `return` followed by statements is silent.
 * Very deep recursion exhausts the 64 MiB stack; this now prints
-  `astra: stack overflow` and exits 101 (see `docs/ABI_HARDENING.md`).
+  `asmora: stack overflow` and exits 101 (see `docs/ABI_HARDENING.md`).

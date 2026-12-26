@@ -4,8 +4,8 @@
 # with the same code.
 #   bash tools/diff_test.sh [FIRST_SEED] [COUNT]
 # A seed always gives the same program; a mismatching program is kept in
-# build/difftest/fail_<seed>.ast.
-#   SELF=build/self/astrac.exe  also compare the compiler written in Astra,
+# build/difftest/fail_<seed>.asmo.
+#   SELF=build/self/asmorac.exe  also compare the compiler written in Asmora,
 #                               optimized and with --no-opt
 #   EXT=1                       longer programs: strings, heap, aggregate
 #                               arguments and results, recursion, short-circuit
@@ -21,7 +21,7 @@
 # stdout, stderr and the exit code are compared separately.
 cd "$(dirname "$0")/.."
 ROOT="$(pwd -W 2>/dev/null || pwd)"
-ASTRA="$ROOT/build/astra.exe"
+ASMORA="$ROOT/build/asmora.exe"
 FIRST=${1:-1}
 COUNT=${2:-120}
 WORKERS=${JOBS:-4}                # JOBS=8: more at once
@@ -433,26 +433,26 @@ worker() {
   mkdir -p "$W/w$k/build"; cd "$W/w$k" || exit 1
   for ((seed = FIRST + k; seed < FIRST + COUNT; seed += WORKERS)); do
     if [ -n "$OPT" ]; then opt_program $seed; else program $seed; fi
-    src="p.ast"; printf '%s\n' "$OUT" > "$src"
+    src="p.asmo"; printf '%s\n' "$OUT" > "$src"
     ref=""; one=
     if [ -n "$MODULES" ]; then
-      one=one.ast; cp p.ast one.ast; rm -rf mods; mkdir mods
-      awk -v seed=$seed -v dir=mods -f "$ROOT/tools/split_modules.awk" one.ast
-      src=mods/p.ast
+      one=one.asmo; cp p.asmo one.asmo; rm -rf mods; mkdir mods
+      awk -v seed=$seed -v dir=mods -f "$ROOT/tools/split_modules.awk" one.asmo
+      src=mods/p.asmo
     fi
     for be in ${one:+single} --ast "--ir" "--ir --no-opt" ${SELF:+self "self --no-opt"}; do
-      case $be in self*) cc="$SELF"; fl=${be#self} ;; single) cc="$ASTRA"; fl=--ast ;; *) cc="$ASTRA"; fl=$be ;; esac
+      case $be in self*) cc="$SELF"; fl=${be#self} ;; single) cc="$ASMORA"; fl=--ast ;; *) cc="$ASMORA"; fl=$be ;; esac
       in=$src; exe=p; [ "$be" = single ] && { in=$one; exe=one; }
       rm -f build/$exe.exe
       timeout 120 "$cc" build $fl "$in" > build.log 2>&1; rc=$?
       if [ $rc != 0 ]; then       # the error, not the warnings before it (124: timed out)
-        echo "FAIL seed $seed: build $be: exit $rc: $(grep -iE 'error|fail|cannot' build.log | head -3 | tr -d '\r' | tr '\n' ' ')"; cp build.log "$W/fail_$seed.log"; bad=$((bad+1)); cp "$in" "$W/fail_$seed.ast"; [ -n "$one" ] && cp -r mods "$W/fail_$seed"; continue 2
+        echo "FAIL seed $seed: build $be: exit $rc: $(grep -iE 'error|fail|cannot' build.log | head -3 | tr -d '\r' | tr '\n' ' ')"; cp build.log "$W/fail_$seed.log"; bad=$((bad+1)); cp "$in" "$W/fail_$seed.asmo"; [ -n "$one" ] && cp -r mods "$W/fail_$seed"; continue 2
       fi
       got="$(set -o pipefail; timeout 60 build/$exe.exe 2>err.txt </dev/null | tr -d '\r')"; rc=$?
       got="$rc|$got|$(tr -d '\r' < err.txt)"
       if [ -z "$ref" ]; then ref="$got"
       elif [ "$got" != "$ref" ]; then
-        echo "FAIL seed $seed: $be differs from ${one:-the first}"; bad=$((bad+1)); cp "$src" "$W/fail_$seed.ast"; [ -n "$one" ] && { cp "$one" "$W/fail_$seed.ast"; cp -r mods "$W/fail_$seed"; }; continue 2
+        echo "FAIL seed $seed: $be differs from ${one:-the first}"; bad=$((bad+1)); cp "$src" "$W/fail_$seed.asmo"; [ -n "$one" ] && { cp "$one" "$W/fail_$seed.asmo"; cp -r mods "$W/fail_$seed"; }; continue 2
       fi
     done
     ran=$((ran+1)); [ "${ref%%|*}" != 0 ] && traps=$((traps+1))

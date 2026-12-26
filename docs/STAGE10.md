@@ -30,7 +30,7 @@ Logs: `build/s10_ir_tests.log`, `build/s10_ir_tests_modes.log`,
 (3446/0) is in `docs/STAGE9.md`; it was not rerun for the entry gate because
 nothing but documents changed after it.
 
-Notes on the CLI used by these checks: `build/astra.exe build|run|check <file.ast>`
+Notes on the CLI used by these checks: `build/asmora.exe build|run|check <file.asmo>`
 uses the IR backend with the optimizer by default; `--no-opt` skips the
 optimizer, `--ast` selects the original backend that generates NASM straight
 from the syntax tree. There is no project mode: one source file per build.
@@ -43,7 +43,7 @@ compile 5 / run 7 / compile-the-compiler 3 repetitions, medians, process
 wall-clock). Added in this stage: the `alloc` benchmark (`new`/`delete`
 churn), peak working set of the compiler (`tools/peak_mem.ps1`, polled every
 10 ms, so a lower bound) and clean build time of the seed. CPU load 1-5 %.
-The `base` column is the Stage 9 `astrac` (`3fe8130`), kept fixed so later runs
+The `base` column is the Stage 9 `asmorac` (`3fe8130`), kept fixed so later runs
 compare against it; at the baseline `self` is the same executable, so the
 difference between the two columns is the noise floor (about 2 %, at most
 4 ms in the table below).
@@ -73,10 +73,10 @@ Run time of the generated program, median ms:
 | struct | 234 | 238 | 261 | 316 | 314 | 344 |
 
 Compiler: the compiler's own source takes 7590 ms (seed) and 444-446 ms
-(`astrac`, optimized; 594 ms with `--no-opt`); peak working set 19.3 MB (seed),
-13.1 MB (`astrac`); clean build of the seed 1.32 s (3 runs). Generated
+(`asmorac`, optimized; 594 ms with `--no-opt`); peak working set 19.3 MB (seed),
+13.1 MB (`asmorac`); clean build of the seed 1.32 s (3 runs). Generated
 assembly of the compiler's own source: 1 014 828 bytes (seed), 1 023 075
-(`astrac`), 1 494 700 (`astrac --no-opt`); executables 212 480, 242 688,
+(`asmorac`), 1 494 700 (`asmorac --no-opt`); executables 212 480, 242 688,
 347 136 bytes.
 
 What the baseline says: the gaps to close against the seed are `float` (549 vs
@@ -151,28 +151,28 @@ locals cross blocks. So every pass that carries a value from one block to
 another does it with a new local (a *temporary*), and register allocation is
 allocation of locals.
 
-A pass decides, and marks; `rebuild()` (`61_rebuild.ast`) then writes the
+A pass decides, and marks; `rebuild()` (`61_rebuild.asmo`) then writes the
 function again. The marks are: replace the instruction by a load of a
 temporary, save its result in one, use its operand instead, move it into a
 preheader, add a step after it. `rebuild()` also makes preheaders, joins a
 block to its only predecessor, drops unreachable code and splits aggregates.
-The IR verifier (`65_verify.ast`) runs after lowering and after the last pass, in
+The IR verifier (`65_verify.asmo`) runs after lowering and after the last pass, in
 every build.
 
 | Order | Pass | File |
 |---|---|---|
-| 0 | inlining; self tail calls become loops; conditions as control flow; global constants | `48_inline.ast`, `50_lower.ast` |
-| 1 | block-local folding, copy and constant propagation across blocks, jump threading | `60_opt.ast`, `62_flow.ast` |
-| 2 | addresses become a place or pointer plus a distance; aggregates are split into scalars | `61_rebuild.ast` |
-| 3 | dead stores, to a fixed point | `62_flow.ast` |
-| 4 | common subexpressions and redundant loads across blocks (two rounds) | `63_cse.ast` |
-| 5 | loops: ranges, bounds checks, strength reduction, entry tests, invariants | `64_loops.ast` |
-| 6 | aggregate arguments and results without a copy; live-range splitting | `66_calls.ast` |
-| 7 | values used more than once get a local | `73_emit.ast` |
-| 8 | register and frame slot allocation | `74_regalloc.ast` |
-| 9 | emission | `73_emit.ast`, `72_float.ast`, `70_backend.ast` |
+| 0 | inlining; self tail calls become loops; conditions as control flow; global constants | `48_inline.asmo`, `50_lower.asmo` |
+| 1 | block-local folding, copy and constant propagation across blocks, jump threading | `60_opt.asmo`, `62_flow.asmo` |
+| 2 | addresses become a place or pointer plus a distance; aggregates are split into scalars | `61_rebuild.asmo` |
+| 3 | dead stores, to a fixed point | `62_flow.asmo` |
+| 4 | common subexpressions and redundant loads across blocks (two rounds) | `63_cse.asmo` |
+| 5 | loops: ranges, bounds checks, strength reduction, entry tests, invariants | `64_loops.asmo` |
+| 6 | aggregate arguments and results without a copy; live-range splitting | `66_calls.asmo` |
+| 7 | values used more than once get a local | `73_emit.asmo` |
+| 8 | register and frame slot allocation | `74_regalloc.asmo` |
+| 9 | emission | `73_emit.asmo`, `72_float.asmo`, `70_backend.asmo` |
 
-### Data flow (`62_flow.ast`)
+### Data flow (`62_flow.asmo`)
 
 * Liveness of the *tracked* locals (scalars whose address is never taken):
   backward, bit sets, iterated to a fixed point.
@@ -186,7 +186,7 @@ every build.
 * Budget: `blocks x words` must fit the tables, else the analysis is skipped
   for that function. That loses an optimization, never correctness.
 
-### Common subexpressions and loads (`63_cse.ast`)
+### Common subexpressions and loads (`63_cse.asmo`)
 
 Expressions are numbered by operator, type and operands. Per block: which are
 computed and still valid at its end, and which are ended in it; forward
@@ -203,7 +203,7 @@ when something may write that memory:
 Division, checks and dereferences are only reused, never computed earlier.
 Dominators (`compute_dominators`) are used by the loop passes.
 
-### Loops (`64_loops.ast`)
+### Loops (`64_loops.asmo`)
 
 * Natural loops from back edges whose target dominates their source; nesting
   by containment. A loop with two entries is not touched.
@@ -226,7 +226,7 @@ Dominators (`compute_dominators`) are used by the loop passes.
 
 ### Calls
 
-* **Inlining** (`48_inline.ast`) at lowering. Candidates have no loop, take no
+* **Inlining** (`48_inline.asmo`) at lowering. Candidates have no loop, take no
   address, are not recursive (directly or in a circle), not external. Cost: 6 or
   less always; up to 30 if cost times the number of calls in the program is at
   most 150; 600 per calling function; depth 4. Arguments are evaluated once,
@@ -250,7 +250,7 @@ Dominators (`compute_dominators`) are used by the loop passes.
 * Locals in memory share frame slots by live interval. A local whose address was
   taken keeps its slot to itself.
 
-### Register allocation (`74_regalloc.ast`)
+### Register allocation (`74_regalloc.asmo`)
 
 Linear scan over live intervals, weights by loop depth, the lightest interval
 is evicted. General registers: `rbx`, `r12`-`r15` survive calls and cost a save;
@@ -261,7 +261,7 @@ that stays inside a block. Joins need no moves because a local has one place in
 the whole function. `rax`, `rcx`, `rdx` are scratch. Stack alignment and shadow
 space are as in `docs/FUNCTION_ABI.md`.
 
-### Float code (`72_float.ast`)
+### Float code (`72_float.asmo`)
 
 Locals in `xmm6`-`xmm15`, temporaries in `xmm2`-`xmm5` while no call intervenes;
 operands are read in place, results computed in the register of the local they
@@ -278,14 +278,14 @@ is handled through the parity flag.
 
 ### Tests
 
-* `tests/irrun/s10_*.ast`: what must not change, for every group above
+* `tests/irrun/s10_*.asmo`: what must not change, for every group above
   (evaluation order, aliasing, zero-trip loops, order of traps, overflow, NaN,
   recursion, structs, register pressure). The expected output comes from the
   seed's AST backend; all backends run them.
-* `tests/irself/opt_stage10.ast` with `tools/test_selfhost_opt.sh`: for each
+* `tests/irself/opt_stage10.asmo` with `tools/test_selfhost_opt.sh`: for each
   transformation one function where it must happen and one where it must not,
   checked in the assembly. The compiler before this work fails 20 of them.
-* `tests/irself/verify_main.ast`: 63 broken functions the verifier must reject.
+* `tests/irself/verify_main.asmo`: 63 broken functions the verifier must reject.
 * `tools/diff_test.sh` with `OPT=1`: random programs aimed at these passes.
 
 ## Compile time
@@ -384,7 +384,7 @@ serial suite ran at the same time in a separate copy of the repository. A furthe
 
 One parallel run before the last fixes ended 3656 passed, 1 failed (the limit test
 below), and one random run was thrown away: `tools/bootstrap.sh` had deleted
-`build/astra.exe` under it.
+`build/asmora.exe` under it.
 
 ### Defects found while this was written
 

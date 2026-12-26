@@ -11,12 +11,12 @@ how it works.
 |---|---|---|
 | Audit | done | "What existed" |
 | Front end for unfinished code | done | `RECOVER` in `selfhost/10`, `25`, `30`, `40` |
-| Server: protocol, documents, lifecycle | done | `lsp/94_json.ast`, `95_text.ast`, `99_server.ast` |
-| Diagnostics | done | `lsp/96_analyze.ast`, `97_project.ast` |
-| Hover, definition, highlights, signature help, outline, semantic tokens | done | `lsp/98_query.ast` |
-| Completion | done | `lsp/98b_complete.ast` |
-| References, rename, workspace symbols | done | `lsp/98c_rename.ast` |
-| Formatter, `astra fmt`, `[format]` | done | `lsp/98d_format.ast`, `selfhost/82_toml.ast` |
+| Server: protocol, documents, lifecycle | done | `lsp/94_json.asmo`, `95_text.asmo`, `99_server.asmo` |
+| Diagnostics | done | `lsp/96_analyze.asmo`, `97_project.asmo` |
+| Hover, definition, highlights, signature help, outline, semantic tokens | done | `lsp/98_query.asmo` |
+| Completion | done | `lsp/98b_complete.asmo` |
+| References, rename, workspace symbols | done | `lsp/98c_rename.asmo` |
+| Formatter, `asmora fmt`, `[format]` | done | `lsp/98d_format.asmo`, `selfhost/82_toml.asmo` |
 | VS Code extension, grammar | done | `editors/vscode/` |
 | Tests | done | `tests/run_lsp_tests.sh` (section `self-lsp`) |
 | Benchmarks | done | `docs/STAGE14_BENCH.txt` |
@@ -31,9 +31,9 @@ how it works.
   function, global, field or variable that a name means. `index_program()` walks it and
   notes for every token what it names, and for every local where it is visible. Two
   things were not in the tree and are told by the front end through hooks in
-  `selfhost/05_host.ast`: which struct a type name means and which module an import is. In
+  `selfhost/05_host.asmo`: which struct a type name means and which module an import is. In
   the compiler these hooks are empty functions.
-* **The checker runs without code generation** (`front_end()`, as in `astra check`).
+* **The checker runs without code generation** (`front_end()`, as in `asmora check`).
 * **It ends the process** at the first unreadable file, after 20 syntax errors or at a
   limit, and prints as it goes. The server catches both (below).
 * **State is global** and is made for one run. Everything the front end has is set back
@@ -45,8 +45,8 @@ how it works.
 ## Decisions
 
 **One program out of the compiler's own files.** `tools/build_lsp.sh` puts
-`selfhost/00`, `08`-`45`, `82`, `89`-`92` and `lsp/` together. `selfhost/05_host.ast` has the
-hooks as empty functions; the server has its own `lsp/05_host.ast` instead. There is no
+`selfhost/00`, `08`-`45`, `82`, `89`-`92` and `lsp/` together. `selfhost/05_host.asmo` has the
+hooks as empty functions; the server has its own `lsp/05_host.asmo` instead. There is no
 second parser and no second checker, so there is nothing to keep in step. The server is
 not part of the bootstrap.
 
@@ -60,7 +60,7 @@ ten questions after one edit cost one analysis.
 **Two passes.** The first is the compiler as it is, and the only one whose errors are
 shown. Only when it stopped early does a second pass follow, with `RECOVER` on, silent,
 which goes on after errors and always moves forward. So tolerance can never make a wrong
-program look right, and `astra build` is not touched: in the compiler `RECOVER` is a
+program look right, and `asmora build` is not touched: in the compiler `RECOVER` is a
 constant, `false`.
 
 **Ending is caught.** `__catch()` works like `setjmp`: `__exit`, a panic (index, null,
@@ -71,7 +71,7 @@ come first.
 **Memory in arenas** (`__arena`): message, program, waiting messages, project, work, and two
 for texts, between which the living ones move when half of it is garbage. A session
 of 2,000 edits stays at the same size (tested). A String that outlives its arena is the
-typical mistake of this design; three were found while testing. With `ASTRA_LSP_TIDY=1`
+typical mistake of this design; three were found while testing. With `ASMORA_LSP_TIDY=1`
 the server therefore overwrites every arena it gives back and moves the texts on every
 edit, and all tests run a second time in that mode.
 
@@ -96,10 +96,10 @@ analysis for a request is finished: 30 ms.
   `__arena_reset`, `__stdin_wait`, `__stdin_read`, `__send`, `__stamp`, `__recode`; `__canon` also
   takes a folder when the path ends in `\`. None of them can be used by programs: names
   that start with `__` are only for the compiler and `std`.
-* `selfhost/08_files.ast` has helpers for paths and hashes that were in `75` and `84`.
-* `astra fmt` and `astra lsp` in both compilers start `astra-lsp.exe`, which is beside the
+* `selfhost/08_files.asmo` has helpers for paths and hashes that were in `75` and `84`.
+* `asmora fmt` and `asmora lsp` in both compilers start `asmora-lsp.exe`, which is beside the
   compiler or in `self\`; without it they say how to build it.
-* `astra.toml` may have `[format]`. No other command, message or file has changed.
+* `asmora.toml` may have `[format]`. No other command, message or file has changed.
 
 ## Tests
 
@@ -109,8 +109,8 @@ analysis for a request is finished: 30 ms.
   versions, cancelled requests, projects with a package (a local repository stands in
   for GitHub) without Git in `PATH`, a source typed letter by letter, sources damaged at
   random (`SEED=`, `ROUNDS=`), 2,000 edits with memory measured.
-* The same with `ASTRA_LSP_TIDY=1`.
-* `tests/lsp/compare.js`: diagnostics of all fixtures against `astrac check`.
+* The same with `ASMORA_LSP_TIDY=1`.
+* `tests/lsp/compare.js`: diagnostics of all fixtures against `asmorac check`.
 * `editors/vscode/test/run.js`: the extension with a stand-in for `vscode` and the real
   server: start, crash, restart, missing server, folders, paths with spaces and umlauts;
   the grammar against the rules of the lexer on every source of the repository.

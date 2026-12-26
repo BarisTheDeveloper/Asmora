@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Test a compiler written in Astra against the fixtures and the seed.
+# Test a compiler written in Asmora against the fixtures and the seed.
 #   bash tools/test_selfhost.sh [compiler] [flags for its builds]
 # PARTS selects what runs (default "exec diag limits"); SHARD=k/n takes every n-th
 # test of exec, from the k-th (0-based).
-# (default compiler: build/self/astrac.exe, made by tools/bootstrap.sh)
+# (default compiler: build/self/asmorac.exe, made by tools/bootstrap.sh)
 # 1. every executable fixture is built by the compiler and run: stdout, stderr
 #    and exit code must match;
-# 2. every diagnostic fixture is checked by it and by build/astra.exe: the
+# 2. every diagnostic fixture is checked by it and by build/asmora.exe: the
 #    whole output and the exit code must be identical byte for byte;
 # 3. the compiler's own capacity limits (tools/test_selfhost_limits.sh).
 cd "$(dirname "$0")/.."
-C=build/self/astrac.exe
+C=build/self/asmorac.exe
 if [ -n "$1" ] && [ "${1#-}" = "$1" ]; then C=$1; shift; fi
 [ -x "$C" ] || { echo "no compiler at $C (run tools/bootstrap.sh)"; exit 2; }
 W=build/self/test; mkdir -p $W
@@ -20,10 +20,10 @@ pass=0; fail=0; differ=0
 shard_i=0
 mine() { [ -z "${SHARD:-}" ] && return 0; shard_i=$((shard_i + 1)); [ $(( (shard_i - 1) % ${SHARD#*/} )) -eq ${SHARD%/*} ]; }
 if part exec; then
-for f in tests/run/*.ast tests/modules/run/*.ast tests/std/*.ast tests/std/runtime/*.ast tests/lifetime/pos/*.ast tests/runtime/*.ast tests/irrun/*.ast tests/warnings/*.ast; do
+for f in tests/run/*.asmo tests/modules/run/*.asmo tests/std/*.asmo tests/std/runtime/*.asmo tests/lifetime/pos/*.asmo tests/runtime/*.asmo tests/irrun/*.asmo tests/warnings/*.asmo; do
     [ -f $f ] || continue
     mine || continue
-    b=${f%.ast}; name=$(basename $b)
+    b=${f%.asmo}; name=$(basename $b)
     rm -f build/$name.exe
     if ! timeout 120 $C build $f "$@" > $W/build.log 2>&1; then
         echo "BUILD $f: $(head -3 $W/build.log | tr '\n' ' ')"; fail=$((fail+1)); continue
@@ -39,7 +39,7 @@ for f in tests/run/*.ast tests/modules/run/*.ast tests/std/*.ast tests/std/runti
 done
 # an executable that just ran can be rebuilt at once
 if mine; then
-f=tests/run/$(ls tests/run | grep -m1 '\.ast$'); ok=1
+f=tests/run/$(ls tests/run | grep -m1 '\.asmo$'); ok=1
 for i in 1 2 3 4 5; do
     $C run $f "$@" >/dev/null 2>&1 || ok=0
     $C build $f "$@" >/dev/null 2>&1 || ok=0
@@ -53,9 +53,9 @@ fi
 
 if part diag; then
 same=0
-for f in tests/diagnostics/*.ast tests/modules/diag/*.ast tests/lifetime/neg/*.ast tests/warnings/*.ast; do
+for f in tests/diagnostics/*.asmo tests/modules/diag/*.asmo tests/lifetime/neg/*.asmo tests/warnings/*.asmo; do
     [ -f $f ] || continue
-    a=$(build/astra.exe check $f 2>&1; echo "rc=$?")
+    a=$(build/asmora.exe check $f 2>&1; echo "rc=$?")
     b=$(timeout 60 $C check $f 2>&1; echo "rc=$?")
     if [ "$a" = "$b" ]; then same=$((same+1))
     else differ=$((differ+1)); echo "DIAG $f differs from the seed"; fi
