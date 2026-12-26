@@ -91,7 +91,7 @@ process first_steps(String root) {
 }
 
 process examples(String root) {
-    String from = root + "\\examples\\beginner\\";
+    String from = root + "\\examples\\beginner\\topics\\";
     String[13] names = ["01_hello", "02_variables", "03_arithmetic", "04_conditions", "05_loops", "06_functions", "07_structs",
         "08_strings", "09_arrays", "10_pointers", "11_errors", "12_modules", "13_standard_library"];
     for each (name in names) {
@@ -144,25 +144,25 @@ process projects() {
 }
 
 process packages(String root) {
-    copy_tree(root + "\\examples\\beginner\\14_local_package", "local");
+    copy_tree(root + "\\examples\\beginner\\topics\\14_local_package", "local");
     go("local\\app");
     astra("run");
     expect("local_not_installed", 1, "astra install");
     astra("install");
     expect("local_install", 0, "installed: 1 package");
     astra("run");
-    verdict("local_run", R.code == 0 && plain(R.out) == plain(fs.read_file(root + "\\examples\\beginner\\expected\\14_local_package.txt")));
+    verdict("local_run", R.code == 0 && plain(R.out) == plain(fs.read_file(root + "\\examples\\beginner\\topics\\expected\\14_local_package.txt")));
     go("..\\..");
 
     // GitHub: a repository in a folder stands in for it (Git's own `insteadOf`). Only `add`
     // has Git in PATH; what comes after must work without.
-    copy_tree(root + "\\examples\\beginner\\15_github_package", "github");
+    copy_tree(root + "\\examples\\beginner\\topics\\15_github_package", "github");
     go("github");
     astra("add owner/greetings");
     expect("add_without_git", 3, "packages from GitHub need Git");
     sys.set_env("PATH", CLEAN + ";" + sys.env("DIST_GIT"));
     String hub = WORK + "\\hub\\owner\\greetings.git";
-    copy_tree(root + "\\examples\\beginner\\14_local_package\\greetings", "..\\publish");
+    copy_tree(root + "\\examples\\beginner\\topics\\14_local_package\\greetings", "..\\publish");
     go("..\\publish");
     run("git init -q -b main .");
     run("git add .");
@@ -180,7 +180,7 @@ process packages(String root) {
     sys.set_env("PATH", CLEAN);
     sys.set_env("GIT_CONFIG_COUNT", "");
     astra("run");
-    verdict("github_run", R.code == 0 && plain(R.out) == plain(fs.read_file(root + "\\examples\\beginner\\expected\\15_github_package.txt")));
+    verdict("github_run", R.code == 0 && plain(R.out) == plain(fs.read_file(root + "\\examples\\beginner\\topics\\expected\\15_github_package.txt")));
     sys.shell("rmdir /s /q packages");
     astra("install");
     verdict("install_from_cache", R.code == 0 && fs.exists("packages"));
