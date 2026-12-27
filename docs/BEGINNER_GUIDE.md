@@ -14,7 +14,7 @@ Download the installer from <https://baristhedeveloper.github.io/Asmora/>. Every
 asmora --version
 ```
 
-It answers `asmora 1.3.0` and some more. If it does not, or if you have the ZIP file or do not want to
+It answers `asmora 1.4.0` and some more. If it does not, or if you have the ZIP file or do not want to
 install anything: `INSTALLATION.md`.
 
 ## The first program

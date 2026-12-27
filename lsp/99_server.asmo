@@ -169,7 +169,7 @@ process do_initialize(Int params) {
     out(TOKEN_MODIFIERS);
     out("},\"full\":true}");
     out(",\"workspace\":{\"workspaceFolders\":{\"supported\":true,\"changeNotifications\":true}}");
-    out("},\"serverInfo\":{\"name\":\"asmora-lsp\",\"version\":\"1.3.0\"}}");
+    out("},\"serverInfo\":{\"name\":\"asmora-lsp\",\"version\":\"1.4.0\"}}");
     answer_end();
     STARTED = true;
 }
@@ -490,7 +490,7 @@ process main() {
         find_home();
         format_command(2);
     }
-    if (__argc() > 1 && (__argv(1) == "--version" || __argv(1) == "version")) { io.println("asmora-lsp 1.3.0"); return; }
+    if (__argc() > 1 && (__argv(1) == "--version" || __argv(1) == "version")) { io.println("asmora-lsp 1.4.0"); return; }
     if (__argc() > 1 && __argv(1) != "lsp" && __argv(1) != "--stdio") {
         io.eprintln("usage: asmora-lsp [--stdio]            the language server");
         io.eprintln("       asmora-lsp fmt [--check] ...    see `asmora fmt`");

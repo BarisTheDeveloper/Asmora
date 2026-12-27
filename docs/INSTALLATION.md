@@ -23,7 +23,7 @@ checksum is on the web page; `Get-FileHash` shows that of your file.
 Without a window, for scripts, in a terminal that was started as administrator:
 
 ```powershell
-Start-Process -Wait .\asmora-1.3.0-setup.exe "--quiet"
+Start-Process -Wait .\asmora-1.4.0-setup.exe "--quiet"
 ```
 
 | Option | |
@@ -43,7 +43,7 @@ Get `asmora-VERSION-windows-x64.zip` and `SHA256SUMS.txt` from
 this number with the one in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash asmora-1.3.0-windows-x64.zip
+Get-FileHash asmora-1.4.0-windows-x64.zip
 ```
 
 Right-click the ZIP file, *Extract All*. That makes a folder `Asmora`. Extract it completely:

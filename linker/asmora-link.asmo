@@ -813,9 +813,9 @@ process response(String path) {
 }
 
 process main() -> Int {
-    if (__argc() == 2 && __argv(1) == "--version") { io.println("asmora-link 1.3.0"); return 0; }     // as in VERSION
+    if (__argc() == 2 && __argv(1) == "--version") { io.println("asmora-link 1.4.0"); return 0; }     // as in VERSION
     if (__argc() < 2) {
-        io.println("asmora-link 1.3.0: the linker of Asmora");
+        io.println("asmora-link 1.4.0: the linker of Asmora");
         io.println("usage: asmora-link /ENTRY:NAME /OUT:FILE.exe [/STACK:BYTES] [/SUBSYSTEM:CONSOLE|WINDOWS] kernel32.lib FILE.obj ... | @FILE");
         return 2;
     }
