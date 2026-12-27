@@ -51,9 +51,11 @@ root file -> read, lex -> scan its declarations and #use lines
   A program of one file skips this step.
 * **Linking.** All modules become one assembly file, so the runtime is linked once
   and nothing depends on the linker to find a missing or doubled name. A runtime
-  function that several modules declare is one symbol. The self-hosted compiler
-  leaves out imported functions, globals and strings that nothing reachable from
-  the main file needs; the seed emits everything.
+  function that several modules declare is one symbol. Both compilers leave out
+  imported functions and globals that nothing reachable from the main file needs
+  (`sm_leave_out` in `compiler/sema.asm`, `find_needed` in `selfhost/25_modules.asmo`;
+  until 1.4.0 the seed emitted everything). They must decide alike: `left_out` in
+  `tests/suite/compiler.asmo`.
 
 ## Rules
 

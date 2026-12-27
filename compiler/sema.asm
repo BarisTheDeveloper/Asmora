@@ -111,6 +111,8 @@ section .bss
 sm_calldepth: resq 1
 sm_mtok:      resq 1                  ; see sm_method_fn
 sm_prog:    resq 1                      ; the N_PROGRAM
+need_queue: resq 1                      ; the functions that are needed (sm_leave_out)
+need_count: resq 1
 at_len:      resq 1                     ; the name of `len` of the struct a `for each` is over
 each_count:  resd 1
              resd 1
@@ -1007,6 +1009,201 @@ sm_drop_generics:
         ret
 
 ; ---------------------------------------------------------------------------
+; What is needed: the main file is compiled whole; of an imported module only the functions
+; that something needed calls, and the variables they use. As find_needed() of the
+; self-hosted compiler (selfhost/25_modules.asmo): both must decide alike.
+; ---------------------------------------------------------------------------
+; sm_leave_out(rcx = program) -- takes the other declarations out of the list
+sm_leave_out:
+        push    rbp
+        mov     rbp, rsp
+        sub     rsp, 48
+        mov     [rbp-8], rcx
+        cmp     qword [sm_errs], 0
+        jne     .out
+        mov     rcx, [sm_nfunc]
+        lea     rcx, [rcx*8+8]
+        call    arena_alloc
+        mov     [need_queue], rax
+        mov     qword [need_count], 0
+        mov     rax, [rbp-8]
+        mov     rax, [rax+NA_A]
+        mov     [rbp-16], rax
+.main:
+        mov     rcx, [rbp-16]
+        test    rcx, rcx
+        jz      .follow_all
+        cmp     dword [rcx+NA_LINE], 1 << MOD_SHIFT
+        jae     .main_next                ; of an imported module
+        call    sm_need
+.main_next:
+        mov     rcx, [rbp-16]
+        mov     rcx, [rcx+NA_NEXT]
+        mov     [rbp-16], rcx
+        jmp     .main
+.follow_all:
+        mov     qword [rbp-16], 0
+.follow:
+        mov     rcx, [rbp-16]
+        cmp     rcx, [need_count]
+        jae     .drop_all
+        mov     rax, [need_queue]
+        mov     rcx, [rax+rcx*8]
+        mov     rcx, [rcx+NA_C]
+        call    sm_need_walk
+        inc     qword [rbp-16]
+        jmp     .follow
+.drop_all:
+        mov     rdx, [rbp-8]
+        lea     rdx, [rdx+NA_A]           ; what leads to the declaration
+.one:
+        mov     rax, [rdx]
+        test    rax, rax
+        jz      .out
+        mov     ecx, [rax+NA_KIND]
+        cmp     ecx, N_FN
+        je      .may_go
+        cmp     ecx, N_VARDECL
+        jne     .keep
+.may_go:
+        test    dword [rax+NA_FLAGS], FL_NEEDED
+        jnz     .keep
+        mov     rcx, [rax+NA_NEXT]
+        mov     [rdx], rcx
+        jmp     .one
+.keep:
+        lea     rdx, [rax+NA_NEXT]
+        jmp     .one
+.out:
+        leave
+        ret
+
+; sm_need(rcx = N_FN or N_VARDECL of the program) -- it stays, and so does what it uses
+sm_need:
+        mov     eax, [rcx+NA_KIND]
+        cmp     eax, N_FN
+        je      .fn
+        cmp     eax, N_VARDECL            ; its values are literals
+        jne     .done
+.fn:
+        test    dword [rcx+NA_FLAGS], FL_NEEDED
+        jnz     .done
+        or      dword [rcx+NA_FLAGS], FL_NEEDED
+        cmp     eax, N_FN
+        jne     .done
+        mov     rdx, [need_queue]
+        mov     rax, [need_count]
+        mov     [rdx+rax*8], rcx
+        inc     qword [need_count]
+.done:
+        ret
+
+; sm_need_walk(rcx = node or 0) -- the functions and variables that are used under it
+sm_need_walk:
+        push    rbp
+        mov     rbp, rsp
+        sub     rsp, 48
+        mov     [rbp-8], rcx
+        test    rcx, rcx
+        jz      .done
+        mov     eax, [rcx+NA_KIND]
+        cmp     eax, N_IDENT
+        je      .ident
+        cmp     eax, N_CALL
+        je      .call
+        cmp     eax, N_BLOCK
+        je      .list_a
+        cmp     eax, N_ARRAY
+        je      .list_b
+        cmp     eax, N_VARDECL
+        je      .only_c
+        cmp     eax, N_FOR
+        je      .four
+        cmp     eax, N_IF
+        je      .three
+        cmp     eax, N_WHILE
+        je      .two
+        cmp     eax, N_ASSIGN
+        je      .two
+        cmp     eax, N_BINOP
+        je      .two
+        cmp     eax, N_INDEX
+        je      .two
+        cmp     eax, N_EXPRSTMT
+        je      .one
+        cmp     eax, N_RETURN
+        je      .one
+        cmp     eax, N_DELETE
+        je      .one
+        cmp     eax, N_UNOP
+        je      .one
+        cmp     eax, N_INCDEC
+        je      .one
+        cmp     eax, N_MEMBER
+        je      .one
+        cmp     eax, N_ADDR
+        je      .one
+        cmp     eax, N_DEREF
+        je      .one
+.done:
+        leave
+        ret
+.ident:
+        test    dword [rcx+NA_FLAGS], FL_GLOBAL
+        jz      .done
+        call    node_name
+        mov     rcx, rax
+        call    sm_lookup_global
+        test    rax, rax
+        jz      .done
+        mov     rcx, [rax+G_NODE]
+        call    sm_need
+        jmp     .done
+.call:
+        mov     rax, [rcx+NA_A]
+        cmp     dword [rax+NA_KIND], N_IDENT
+        jne     .list_b                   ; io.print and friends
+        mov     rax, [rcx+NA_E]
+        test    rax, rax
+        jz      .list_b
+        mov     rcx, [rax+F_NODE]
+        call    sm_need
+.list_b:
+        mov     rcx, [rbp-8]
+        mov     rcx, [rcx+NA_B]
+        jmp     .list
+.list_a:
+        mov     rcx, [rcx+NA_A]
+.list:
+        mov     [rbp-16], rcx
+        test    rcx, rcx
+        jz      .done
+        call    sm_need_walk
+        mov     rcx, [rbp-16]
+        mov     rcx, [rcx+NA_NEXT]
+        jmp     .list
+.only_c:
+        mov     rcx, [rcx+NA_C]
+        call    sm_need_walk
+        jmp     .done
+.four:
+        mov     rcx, [rcx+NA_D]
+        call    sm_need_walk
+.three:
+        mov     rcx, [rbp-8]
+        mov     rcx, [rcx+NA_C]
+        call    sm_need_walk
+.two:
+        mov     rcx, [rbp-8]
+        mov     rcx, [rcx+NA_B]
+        call    sm_need_walk
+.one:
+        mov     rcx, [rbp-8]
+        mov     rcx, [rcx+NA_A]
+        call    sm_need_walk
+        jmp     .done
+
+; ---------------------------------------------------------------------------
 ; sema_run(rcx = program node) -> rax = error count
 ; ---------------------------------------------------------------------------
 sema_run:
@@ -1302,6 +1499,8 @@ sema_run:
         inc     qword [sm_errs]
 .types_ok:
         call    sm_erase
+        mov     rcx, [rbp-32]
+        call    sm_leave_out
         mov     rax, [sm_errs]
         mov     rbx, [rbp-8]
         mov     r12, [rbp-16]

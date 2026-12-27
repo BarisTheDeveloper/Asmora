@@ -1,0 +1,9 @@
+// what nothing calls is left out of a module, and nothing else (tests/suite/compiler.asmo looks
+// at which functions stay)
+#use "../lib/needed.asmo"
+
+process of_main_file() -> Int { return 1; }
+
+process main() {
+    io.println(needed.all());
+}

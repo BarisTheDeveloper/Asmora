@@ -218,6 +218,7 @@
 %define FL_GENERIC      1048576 ; N_FN, N_STRUCT: of a generic, read for itself: there is no code
 %define FL_INST         2097152 ; the same: of a generic with its types
 %define FL_CHECKED      8388608 ; N_FN: an instance is only checked when something calls it (FL_USED)
+%define FL_NEEDED       33554432 ; N_FN, N_VARDECL: it stays in the program (sm_leave_out)
 %define FL_BOUND        4194304 ; N_IDENT: the name of an instance or of a method, not to be
                                ; looked up. N_INTLIT: `__words[T]()`, NA_B = T
 

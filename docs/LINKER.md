@@ -66,6 +66,10 @@ Microsoft's linker does the same (`/OPT:REF`). For that to be right
   that the other one sets, as `rt_sink` (`__capture`, `__fmt_float`), `hs_back_at` (`__catch`)
   and `hs_arena_at` (`__arena`): a program without the other one then has neither.
 
+The functions of an imported module are no COMDATs: the compilers leave out those that nothing
+calls before they write any assembly (`docs/STAGE11.md`, "Linking"). So `#use std.fs` alone costs
+nothing, and a program that writes a file has 8,192 bytes.
+
 The compiler written in NASM includes `unicode.asm` too, with a `FUNC` of its own that makes no
 sections: it needs all of it. The runtime is assembled without `-g`, because NASM 3.02 crashes
 when it writes line numbers for many sections out of several files.

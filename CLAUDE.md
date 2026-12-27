@@ -32,7 +32,7 @@ source.asmo -> lexer -> parser -> AST -> sema -> NASM text -> nasm.exe -> link.e
 | | |
 |---|---|
 | Branch | `stage3-wip` |
-| Tests | **9607/9607** expected (about 7 minutes with 12 jobs at the lowest priority; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `build/suite.exe 2` uses two threads, `build/suite.exe 8 fixtures cli` runs only these sections) |
+| Tests | **9666/9666** expected (about 7 minutes with 12 jobs at the lowest priority; needs Node.js; `SKIP_SELF=1` leaves out the self-hosted part; `build/suite.exe 2` uses two threads, `build/suite.exe 8 fixtures cli` runs only these sections) |
 | Phase | Stage 3.9 — architecture review done (`docs/ARCHITECTURE_REVIEW_STAGE3_9.md`); aggregate params/returns, pointers, `new`/`delete` done. Stages 4 and 5: typed IR, validator and lowering of the whole accepted language, **not integrated** (`docs/STAGE4_PROGRESS.md`, `docs/STAGE5_PROGRESS.md`) |
 
 Working: Int/Float/Bool/Char/String/Void, typed declarations, `const`,
@@ -64,7 +64,7 @@ runtime info, async, exceptions, cross-block optimisation, inlining.
 Verify before you touch anything:
 
 ```bash
-bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 9607/9607
+bash tools/build_compiler.sh && bash tests/run_tests.sh   # expect 9666/9666
 ```
 
 The build script used to skip the link step under Git Bash and report a stale

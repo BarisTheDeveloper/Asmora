@@ -295,6 +295,22 @@ by going back over the tokens of the function (`local_named`). Later passes see 
 `fs.read_file` and `fs.open_read` read a file that another program has open for writing, a log for
 example, and `sys.capture` gives the output also when something the command started still writes it.
 
+## After 1.4.0: an import costs nothing by itself
+
+`asmora build file.asmo` is the seed, and it compiled every function of an imported module, so
+the linker had to keep what those need of the runtime: `#use std.fs` alone made `hello.exe`
+15,360 bytes. Now it leaves out what nothing calls, as the self-hosted compiler did before. That
+one kept a little too much itself: what the checker calls for `list[i]` in a function that is left
+out. Bytes, made by `asmora build` with our linker:
+
+| | 1.4.0 | now |
+|---|---:|---:|
+| hello | 4 608 | 4 608 |
+| hello and `#use std.fs` | 15 360 | 4 608 |
+| hello and `fs.write_file` | 15 360 | 8 192 |
+| `examples/beginner/14_files` | 15 872 | 14 336 |
+| `examples/beginner/10_lists` | 38 912 | 15 360 |
+
 ## Outside
 
 Not part of it: classes, async, a debugger, other systems than Windows x64, updates by itself, a

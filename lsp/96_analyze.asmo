@@ -65,10 +65,10 @@ process reset_front_end() {
     Imp no_import;
     for (Int i = 0; i <= NIMPS && i < 4096; i++) { IMPS[i] = no_import; }
     Fn no_function;
-    for (Int i = 0; i < 8192; i++) { FNS[i] = no_function; FN_CALLED[i] = false; FN_CHECKED[i] = false; FN_ASKED[i] = false; FN_NVAR[i] = 0; }
+    for (Int i = 0; i < 8192; i++) { FNS[i] = no_function; FN_CALLED[i] = false; FN_CHECKED[i] = false; FN_MADE[i] = 0; FN_MADE_END[i] = 0; FN_NVAR[i] = 0; }
     Gl no_global;
     for (Int i = 0; i <= NGLOBALS && i < 1024; i++) { GLOBALS[i] = no_global; }
-    NERR = 0; NWARN = 0; SRC = ""; SRC_MOD = 0; NLINES = 0;
+    NPARSED = 0; NERR = 0; NWARN = 0; SRC = ""; SRC_MOD = 0; NLINES = 0;
     NNAMES = 0; NMANGLED = 0; NTOK = 0; NSTRS = 0; LSTOP = false; LPOS = 0; LLINE = 1; LCOL = 1;
     NTYS = 12; NSTRUCTS = 0; NFIELDS = 0;
     NMODS = 0; CUR_MOD = 0; NIMPS = 1; IMPORT_PKG = false; QUAL_LEN = 0; NO_NAME = 0; BAD_NAME = 0;

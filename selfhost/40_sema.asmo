@@ -4,6 +4,9 @@ struct Fn { Int name; Int node; Int ret; Int np; Int[16] params; Int ext; }
 global Fn[8192] FNS;
 global Bool[8192] FN_CALLED;        // something that was checked calls it
 global Bool[8192] FN_CHECKED;       // an instance of a generic is only checked when it is called
+global Int NPARSED = 0;             // the nodes behind these were made by the checker
+global Int[8192] FN_MADE;           // of them, the first for this function, and the one behind the last
+global Int[8192] FN_MADE_END;
 global Int NFNS = 0;
 global Int[65536] NAME_FN;          // name id -> function index + 1
 
@@ -198,7 +201,6 @@ process at_method(Int t, Bool len) -> Int {
     return f;
 }
 process at_call(Int at, Int f, Int args, Int count) -> Int {
-    FN_ASKED[f] = true;
     Int call = same_pos(node2(N_CALL, ntk(at), FNS[f].name, args), at);
     set_c(call, TOK_BOUND);
     set_d(call, count);
@@ -508,7 +510,6 @@ process as_text(Int n) -> Int {
     if (t == TY_STRING) { return n; }
     if (is_enum(t)) {
         Int f = NAME_FN[STRUCTS[TYS[t].sid].textfn] - 1;
-        FN_ASKED[f] = true;
         set_nx(n, 0);
         Int call = node2(N_CALL, ntk(n), FNS[f].name, n);
         set_c(call, f);
@@ -1699,7 +1700,7 @@ process analyze() {
     Int m = intern("main");
     MAIN_FN = NAME_FN[m] - 1;
     if (MAIN_FN < 0 && !LIBRARY) { err_span(106, loc(1, 1, 1), "every program needs 'process main()'"); }
-    Int parsed = NNODES;                // the checker adds nodes behind them
+    NPARSED = NNODES;
     Bool more = true;
     while (more) {
         more = false;
@@ -1707,13 +1708,15 @@ process analyze() {
             if (FN_CHECKED[f] || (!FN_CALLED[f] && (nd(FNS[f].node) & F_INST) != 0)) { continue; }
             FN_CHECKED[f] = true;
             more = true;
+            FN_MADE[f] = NNODES;
             check_fn(f);
+            FN_MADE_END[f] = NNODES;
         }
     }
     // the others stay as the parser left them: no later pass may find anything in there
     for (Int f = 0; f < NFNS; f++) {
         if (FN_CHECKED[f]) { continue; }
-        for (Int at = FNS[f].node + 1; at < parsed && nk(at) != N_FN; at++) { set_k(at, N_NULL); }
+        for (Int at = FNS[f].node + 1; at < NPARSED && nk(at) != N_FN; at++) { set_k(at, N_NULL); }
     }
     IN_INST = false;
     if (NERR == 0) { escape_all(); }

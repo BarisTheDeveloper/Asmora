@@ -93,6 +93,17 @@ process first_steps(String root) {
     run("build\\tiny.exe");
     exe = fs.read_file("build\\tiny.exe");
     verdict("small_program", plain(R.out) == "Hello, world!\n" && string.length(exe) <= 5120 && string.contains(exe, "WriteFile") && !string.contains(exe, "CreateProcessA"));
+    // nor does an import cost anything before it is used
+    fs.write_file("import.asmo", "#use std.fs\n#use std.collections\nprocess main() { io.println(\"Hello, world!\"); }\n");
+    fs.write_file("writes.asmo", "#use std.fs\nprocess main() { fs.write_file(\"w.txt\", \"written\"); }\n");
+    for each (mode in ["", " --ast", " --no-opt"]) {
+        asmora("build${mode} import.asmo");
+        verdict("import_costs_nothing${mode}", string.length(fs.read_file("build\\import.exe")) == string.length(exe));
+        asmora("build${mode} writes.asmo");
+        fs.remove_file("w.txt");
+        run("build\\writes.exe");
+        verdict("file_write_is_small${mode}", R.code == 0 && fs.read_file("w.txt") == "written" && string.length(fs.read_file("build\\writes.exe")) <= 8192);
+    }
     fs.write_file("starts.asmo", "#use std.sys\nprocess main() { io.println(sys.capture(\"cmd.exe /d /c echo hi\", 60000).code); }\n");
     asmora("build starts.asmo");
     run("build\\starts.exe");

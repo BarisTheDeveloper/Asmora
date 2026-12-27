@@ -347,10 +347,57 @@ process as_modules() {
     if (built_by("build\\self\\by_self.exe", parts, "again")) { same_files(name + "/again", "build\\self\\again.asm", "build\\self\\by_self.asm"); }
 }
 
+// ---------------------------------------------------------------- what is left out ---
+// Of an imported module a program has only the functions and variables that something uses.
+// Both compilers must leave out the same: too much does not link, too little only gets larger.
+
+// the functions of build\<name>.asm; in the seed the text of an enum is Color@1.text
+process functions_in(String name) -> String {
+    collections.List[String] all;
+    for each (line in lines_of(kit.text_of("build\\${name}.asm"))) {
+        if (!string.starts_with(line, "asmora_fn_") || !string.ends_with(line, ":")) { continue; }
+        String f = string.substring(line, 10, string.length(line) - 11);
+        Int at = string.find(f, "@");
+        Int dot = string.find(f, ".text");
+        if (at >= 0 && dot > at) { f = string.substring(f, 0, at) + ".text" + string.substring(f, at, dot - at); }
+        Int i = all.count;
+        while (i > 0 && string.compare(all[i - 1], f) > 0) { i -= 1; }
+        all.insert(i, f);
+    }
+    return collections.joined(&all, "\n");
+}
+
+process functions_of(String compiler, String source) -> String {
+    kit.fresh(without(last_name(source), ".asmo"));
+    kit.run_together("${kit.q(compiler)} build ${kit.q(source)}");
+    if (kit.CODE != 0) { return "exit ${kit.CODE}: ${string.substring(kit.OUT, 0, 500)}"; }
+    return functions_in(without(last_name(source), ".asmo"));
+}
+
+process left_out() {
+    for each (folder in ["modules\\run", "std"]) {
+        for each (source in kit.files("${kit.ROOT}\\tests\\${folder}", ".asmo")) {
+            String want = functions_of(kit.STAGE3, source);
+            String got = functions_of(kit.SEED, source);
+            kit.verdict("left_out/${last_name(source)}", got == want && string.contains(want, "main"), kit.difference(got, want));
+        }
+    }
+    String source = kit.q(kit.ROOT + "\\tests\\modules\\run\\mod_needed.asmo");
+    for each (mode in ["", " --ast", " --no-opt"]) {
+        kit.fresh("mod_needed");
+        kit.run_together("${kit.q(kit.SEED)} build${mode} ${source}");
+        String text = kit.text_of("build\\mod_needed.asm");
+        // two variables of the module are used and two are not, one of them of 32000 bytes
+        kit.verdict("left_out/nothing_unused${mode}", kit.CODE == 0 && string.contains(text, "asmora_fn_in_case@1:") && !string.contains(text, "unused")
+            && !string.contains(text, "resb 32000") && !string.contains(text, "dq 41"), kit.OUT);
+    }
+}
+
 pub process checks() {
     if (kit.mine()) { verifier(); }
     if (kit.mine()) { optimizer(); }
     if (kit.mine()) { as_modules(); }
+    if (kit.mine()) { left_out(); }
 }
 
 // ---------------------------------------------------------------- stress ---

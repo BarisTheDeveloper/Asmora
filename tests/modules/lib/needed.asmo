@@ -1,0 +1,76 @@
+// A part of a module that nothing uses is left out of the program. Here each function that is
+// used is called from one other place only, and each kind of place has one.
+pub enum Color { Red, Green }
+
+global Int counter = 5;
+global Int[3] table = [7, 8, 9];
+global Int never_read = 41;
+global Int[4000] never_used;
+
+process in_if() -> Bool { return true; }
+process in_else() -> Int { return 2; }
+process in_while() -> Bool { counter -= 1; return counter > 0; }
+process in_for_start() -> Int { return 1; }
+process in_for_test(Int i) -> Bool { return i < 3; }
+process in_for_step(Int i) -> Int { return i + 1; }
+process in_for_body(Int i) -> Int { return i * 10; }
+process in_switch() -> Int { return 3; }
+process in_case() -> String { return "case"; }
+process in_index() -> Int { return 2; }
+process in_target() -> Int { return 0; }
+process in_argument() -> Int { return 4; }
+process in_values() -> Int { return 6; }
+process in_text() -> String { return "text"; }
+process in_new() -> Ptr[Int] { Ptr[Int] p = new Int; *p = 12; return p; }
+process in_delete(Ptr[Int] p) -> Ptr[Int] { return p; }
+process in_minus() -> Int { return 13; }
+process in_each() -> Int[2] { Int[2] a = [20, 21]; return a; }
+process in_print() -> Int { return 14; }
+process in_method() -> Int { return 15; }
+process in_let() -> Int { return 16; }
+process on_heap() -> Int { return 17; }
+process twice(Int n) -> Int { return n * 2; }
+process again(Int n) -> Int { if (n == 0) { return 0; } return 1 + again_too(n - 1); }
+process again_too(Int n) -> Int { if (n == 0) { return 0; } return 1 + again(n - 1); }
+
+pub struct Box {
+    Int n;
+    pub process get(self) -> Int { return self.n + in_method(); }
+    pub process unused_method(self) -> Int { return unused_by_method(); }
+}
+process unused_by_method() -> Int { return never_read; }
+
+process kept(Ptr[Int] p) -> Ptr[Int] { return p; }
+process address() -> Ptr[Int] { Int x = on_heap(); return kept(&x); }
+
+pub process all() -> String {
+    String s = "";
+    if (in_if()) { s += "if "; } else { s += "${in_else()} "; }
+    while (in_while()) { s += "w"; }
+    for (Int i = in_for_start(); in_for_test(i); i = in_for_step(i)) { s += " ${in_for_body(i)}"; }
+    switch (in_switch()) {
+        case 1, 2: s += "no";
+        case 3: s += " " + in_case();
+        default: s += "no";
+    }
+    Int[3] a;
+    a[in_target()] = table[in_index()];
+    a[1] += twice(twice(in_argument()));
+    Int[2] v = [in_values(), 1];
+    let n = -in_minus();
+    let m = in_let();
+    s += " ${a[0]} ${a[1]} ${v[0]} ${n} ${m} " + in_text();
+    for each (e in in_each()) { s += " ${e}"; }
+    Ptr[Int] p = in_new();
+    s += " ${*p}";
+    delete in_delete(p);
+    Box b;
+    b.n = 100;
+    s += " ${b.get()} ${again(5)} ${*address()} ${Color.Green}";
+    io.println(in_print());
+    return s;
+}
+
+pub process unused_a() -> Int { return unused_b(); }
+process unused_b() -> Int { never_used[1] = 1; return unused_a() + never_used[2]; }
+pub process unused_generic[T](T x) -> Int { return unused_b(); }

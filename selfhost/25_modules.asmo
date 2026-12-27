@@ -717,36 +717,42 @@ process check_exposed(Int ty, Int vis, Loc at) {
 // The main file is compiled whole; of an imported module only the functions
 // something needed calls, and the variables and texts they use.
 global Bool[8192] NEEDED;
-global Bool[8192] FN_ASKED;         // the checker put in a call of it (the text of an enum)
 global Bool[1024] VAR_NEEDED;
 global Bool[32768] STR_NEEDED;      // by first literal with that text
 process need_texts(Int ini) {
     if (nk(ini) == N_STR) { STR_NEEDED[STRID[na(ini)]] = true; }
     if (nk(ini) == N_ARRAY) { for (Int v = nb(ini); v != 0; v = nx(v)) { need_texts(v); } }
 }
+global Int[8192] NEED_QUEUE;
+global Int NNEED = 0;
+
+process need_fn(Int f) {
+    if (NEEDED[f]) { return; }
+    NEEDED[f] = true;
+    NEED_QUEUE[NNEED] = f;
+    NNEED += 1;
+}
+
+process need_node(Int at) {
+    if (nk(at) == N_VAR && nd(at) == 1) { VAR_NEEDED[nc(at)] = true; }
+    if (nk(at) == N_STR) { STR_NEEDED[STRID[na(at)]] = true; }
+    if (nk(at) != N_CALL || nc(at) < 0) { return; }
+    // the checker made this call, in a generic itself
+    if ((nd(FNS[nc(at)].node) & F_GENERIC) != 0) { return; }
+    need_fn(nc(at));
+}
+
 process find_needed() {
-    Int[8192] queue;
-    Int n = 0;
     for (Int f = 0; f < NFNS; f++) {
         if (!FN_CHECKED[f] || (nd(FNS[f].node) & F_GENERIC) != 0) { continue; }
-        if (nline(FNS[f].node) >> 32 == 0 || FN_ASKED[f]) {
-            NEEDED[f] = true;
-            queue[n] = f;
-            n += 1;
-        }
+        if (nline(FNS[f].node) >> 32 == 0) { need_fn(f); }
     }
-    for (Int i = 0; i < n; i++) {
-        // the nodes of a function follow it up to the next one
-        for (Int at = FNS[queue[i]].node + 1; at < NNODES && nk(at) != N_FN; at++) {
-            if (nk(at) == N_VAR && nd(at) == 1) { VAR_NEEDED[nc(at)] = true; }
-            if (nk(at) == N_STR) { STR_NEEDED[STRID[na(at)]] = true; }
-            if (nk(at) != N_CALL || nc(at) < 0 || NEEDED[nc(at)]) { continue; }
-            // the checker made this call, in a generic itself
-            if ((nd(FNS[nc(at)].node) & F_GENERIC) != 0) { continue; }
-            NEEDED[nc(at)] = true;
-            queue[n] = nc(at);
-            n += 1;
-        }
+    for (Int i = 0; i < NNEED; i++) {
+        Int f = NEED_QUEUE[i];
+        // the nodes of a function follow it up to the next one; those that the checker made
+        // for it (the text of an enum, `list[i]`) are together too
+        for (Int at = FNS[f].node + 1; at < NPARSED && nk(at) != N_FN; at++) { need_node(at); }
+        for (Int at = FN_MADE[f]; at < FN_MADE_END[f]; at++) { need_node(at); }
     }
     for (Int g = 0; g < NGLOBALS; g++) {
         Int ini = GLOBALS[g].ini;
