@@ -69,8 +69,8 @@ footer{border-top:1px solid var(--line);padding:24px var(--g) 34px;display:flex;
 <div class="say">
 <h1>hello.exe is 4,608 bytes. The <span class="red" style="white-space:nowrap">red 93</span> are yours.</h1>
 <p>Asmora is a compiled, statically typed language for Windows. This is a real program made with it. Every column is one byte, as tall as its value.</p>
-<p><a class="btn" href="asmora-1.3.0-setup.exe" download>Download for Windows, 1.3 MB</a></p>
-<p style="font-size:16px;color:var(--soft)">Version 1.3.0, one installer. <a href="#zip">What is in it</a></p>
+<p><a class="btn" href="asmora-1.4.0-setup.exe" download>Download for Windows, 1.3 MB</a></p>
+<p style="font-size:16px;color:var(--soft)">Version 1.4.0, one installer. <a href="#zip">What is in it</a></p>
 </div>
 <div id="model"><canvas id="gl" tabindex="0" role="img" aria-label="3D model of hello.exe with one column for each of its 4,608 bytes. The 93 bytes of the program itself are red. Arrow keys turn it."></canvas>
 <div class="tag" id="l1"><span>main(), 71 bytes</span></div><div class="tag" id="l2"><span>“Hello, world!”, 22 bytes</span></div></div>
@@ -144,36 +144,36 @@ Wed
 <section><h2>Who compiles the compiler?</h2>
 <p>There are two. The first is written in NASM assembly, with no C anywhere: about 42,000 lines with its runtime. It exists so that it can compile the second one, about 16,000 lines of Asmora. From then on the second compiles itself.</p>
 <p>If that works, the compiler in the download and the one it builds from its own source must be the same file. They are:</p>
-<pre class="sum">bin\asmorac.exe               0850991d2ebe3e35cca323b209d8629725c2ae09873cc209e1e5ac3744b46ebb
-asmorac.exe, built by it      0850991d2ebe3e35cca323b209d8629725c2ae09873cc209e1e5ac3744b46ebb</pre>
-<p>Every release has to pass this check, and its tests, before it goes out. For 1.3.0 those were 9,141.</p></section>
+<pre class="sum">bin\asmorac.exe               e13d8af4beef031070cbd659efc08a10f203aed5824e798c273fef181ecc9a85
+asmorac.exe, built by it      e13d8af4beef031070cbd659efc08a10f203aed5824e798c273fef181ecc9a85</pre>
+<p>Every release has to pass this check, and its tests, before it goes out. For 1.4.0 those were 9,607.</p></section>
 
 <section id="zip"><h2>What the installer puts on your computer</h2>
-<p>1.3 MB to download, 3.7 MB on disk. There is nothing else to install, not even Visual Studio.</p>
+<p>1.3 MB to download, 3.9 MB on disk. There is nothing else to install, not even Visual Studio.</p>
 <table class="list"><tbody>
-<tr><td class="mono">bin\asmora.exe</td><td>153,600</td><td>What you type. This is the compiler written in assembly.</td></tr>
-<tr><td class="mono">bin\asmorac.exe</td><td>701,440</td><td>The compiler written in Asmora. It does projects, tests, and packages from GitHub.</td></tr>
-<tr><td class="mono">bin\asmora-lsp.exe</td><td>527,360</td><td>Tells your editor what fits while you type, what is wrong, and what things are. Also <code>asmora fmt</code>.</td></tr>
+<tr><td class="mono">bin\asmora.exe</td><td>153,088</td><td>What you type. This is the compiler written in assembly.</td></tr>
+<tr><td class="mono">bin\asmorac.exe</td><td>705,024</td><td>The compiler written in Asmora. It does projects, tests, and packages from GitHub.</td></tr>
+<tr><td class="mono">bin\asmora-lsp.exe</td><td>586,752</td><td>Tells your editor what fits while you type, what is wrong, and what things are. Also <code>asmora fmt</code>.</td></tr>
 <tr><td class="mono">tools\asmora-link.exe</td><td>62,464</td><td>The linker, written in Asmora. It wrote the .exe at the top of this page.</td></tr>
 <tr><td class="mono">tools\nasm\</td><td>1,984,375</td><td>NASM, the assembler. The one program in here that other people made.</td></tr>
 <tr><td class="mono">std\</td><td>63,328</td><td>The standard library, as source you can read: text, files, maths, lists, maps, other programs.</td></tr>
 <tr><td class="mono">runtime\runtime.obj</td><td>55,987</td><td>What programs need while they run. Each gets only the parts that it uses.</td></tr>
 <tr><td class="mono">examples\</td><td>28,516</td><td>30 small programs: 15 in learning order, 15 by subject.</td></tr>
-<tr><td class="mono">editors\</td><td>28,167</td><td>The extension for VS Code: suggestions, errors, a Run button.</td></tr>
+<tr><td class="mono">editors\</td><td>39,478</td><td>The extension for VS Code: suggestions, errors and their repair, Run and Test buttons.</td></tr>
 <tr><td class="mono">uninstall.exe</td><td>71,168</td><td>Takes all of it out again.</td></tr>
-<tr><td class="mono">docs\</td><td>90,153</td><td>The beginner guide, installation, the library, packages.</td></tr>
+<tr><td class="mono">docs\</td><td>91,641</td><td>The beginner guide, installation, the library, packages.</td></tr>
 </tbody></table></section>
 
 <section class="last"><div class="two" style="margin-top:0"><div><h2 style="margin-bottom:16px">Try it</h2>
 <p>Start the installer. It puts Asmora into Program Files and <code>PATH</code>, so Windows asks for permission once; “Only for me” works without. If you have VS Code, it gets the extension. Then, in a new terminal:</p>
 <pre style="margin-bottom:24px">asmora new hello
 asmora run hello</pre>
-<p><a class="btn" href="asmora-1.3.0-setup.exe" download>Download for Windows, 1.3 MB</a></p>
+<p><a class="btn" href="asmora-1.4.0-setup.exe" download>Download for Windows, 1.3 MB</a></p>
 <p style="font-size:16px;color:var(--soft)">Older versions are on <a href="https://github.com/BarisTheDeveloper/Asmora/releases">GitHub</a>, as ZIP files.</p></div>
 <div><h2 style="margin-bottom:16px">What it can't do</h2>
 <ul class="not"><li>Run on Mac, Linux or ARM. It is for 64-bit Windows 10 and 11.</li>
 <li>Classes, exceptions, async and threads are not in the language.</li>
-<li>The programs are not signed, so Windows may warn you about the download. The SHA-256 of the installer is <code style="overflow-wrap:anywhere">4c0f415a537fb6217cc150b4279234c1d76dce13ed7122ea521f4e84c86beab6</code>.</li>
+<li>The programs are not signed, so Windows may warn you about the download. The SHA-256 of the installer is <code style="overflow-wrap:anywhere">c79e29d34f92a0dc31d7113947b20ce880a8c1b0cee07348a715627b3c948c19</code>.</li>
 <li>It is new, and you may be the first to do something with it. If it breaks, <a href="https://github.com/BarisTheDeveloper/Asmora/issues">open an issue</a>.</li></ul></div></div></section>
 </main>
 <footer><span>Asmora by BarisTheDeveloper. It was called Astra until 1.0.0.</span><a href="https://github.com/BarisTheDeveloper/Asmora">Source code</a><a href="https://github.com/BarisTheDeveloper/Asmora/blob/stage3-wip/docs/LANGUAGE_SPEC.md">Language specification</a><a href="https://github.com/BarisTheDeveloper/Asmora/blob/stage3-wip/docs/STDLIB.md">Standard library</a><a href="https://github.com/BarisTheDeveloper/Asmora/blob/stage3-wip/LICENSE">Apache 2.0 with LLVM Exceptions</a></footer>
