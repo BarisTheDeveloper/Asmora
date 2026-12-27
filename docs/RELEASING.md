@@ -42,10 +42,39 @@ The installer and `uninstall.exe` are `tools/setup/`, compiled by `tools/make_di
 that is part of Windows (.NET Framework 4); nothing of Microsoft goes into them, and they need only what
 Windows 10 and 11 have. They follow the rules of `tools/dist/install.ps1` and `uninstall.ps1`: change both.
 The window runs without rights; what needs an administrator (Program Files, the `PATH` of the computer)
-runs in a second process, for which Windows asks. They are not signed.
+runs in a second process, for which Windows asks. They are not signed yet (*Signing*, below).
 
 The suite tests what they do with `--quiet` and registry keys of its own. It cannot test the windows and the
 question of Windows: before a release install and remove Asmora once by hand.
+
+## Signing
+
+Prepared, and not in use: SignPath Foundation has to accept the project first
+(`docs/CODE_SIGNING.md`, which is also the policy that they ask for). The certificate stays with
+SignPath, so a signed release is not made on your computer but by `.github/workflows/release.yml`,
+started by hand on the page *Actions*:
+
+1. `bash tools/make_release.sh build/release programs` builds everything as above and stops. Our five
+   programs are in `build/release/to-sign`.
+2. SignPath signs them. It waits until you approve the request there.
+3. `tools/make_dist.ps1 -Step package -Signed FOLDER` puts them into the folder, and makes manifest,
+   ZIP file and installer of it. The checksums in the manifest are those of the signed programs.
+4. SignPath signs the installer, after a second approval.
+5. `tools/make_dist.ps1 -Step finish -Signed FOLDER` writes the checksums.
+
+Steps 3 and 5 refuse a program that is not the one made here apart from its signature, and a signature
+that Windows does not trust. `tests/dist/signing.ps1`, part of `self-dist`, goes through all of it with a
+certificate of its own. Without `sign` the workflow makes the same files unsigned.
+
+What has to be set up once, after they have accepted:
+
+* At SignPath: the project `asmora`, the signing policy `release-signing`, and the artifact configurations
+  `programs` and `installer` with the text of `.signpath/artifact-configurations/`. If they give other
+  names, change them in the workflow.
+* At GitHub, under *Settings, Secrets and variables, Actions*: the secret `SIGNPATH_API_TOKEN` and the
+  variable `SIGNPATH_ORGANIZATION_ID`. Two-factor login has to be on, there and at SignPath.
+* `docs/CODE_SIGNING.md`, `docs/INSTALLATION.md` and the web page say that nothing is signed: change that
+  with the first signed release, not earlier.
 
 ## Is it reproducible?
 

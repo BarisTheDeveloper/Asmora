@@ -218,4 +218,5 @@ pub process download() {
     sys.set_env("DIST_GIT", string.replace(kit.git_folder() + "/cmd", "/", "\\"));
     if (!make("compile", ASMORAC + " build tests/dist/dist_tests.asmo")) { return; }
     group("dist", "build\\dist_tests.exe");
+    group("dist_signing", "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/dist/signing.ps1 work/signing work/x.vsix");
 }

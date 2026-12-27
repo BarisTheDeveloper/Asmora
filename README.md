@@ -176,6 +176,7 @@ Details and troubleshooting: `docs/BUILDING.md`.
 | `docs/BEGINNER_GUIDE.md` | first steps, for people who have never written Asmora |
 | `docs/PACKAGES.md`, `docs/EDITOR_SETUP.md` | packages; VS Code |
 | `docs/BUILDING.md`, `docs/RELEASING.md` | building Asmora; making a release |
+| [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md) | code signing policy, privacy |
 | `docs/LINKER.md` | the linker |
 | `docs/STAGE15.md` | the last stage: conveniences and the standalone download |
 | `docs/LICENSING.md`, `THIRD_PARTY_NOTICES.md` | what the licence means for you; what others wrote |

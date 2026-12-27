@@ -17,7 +17,7 @@ One file, `asmora-VERSION-setup.exe`, from <https://baristhedeveloper.github.io/
 Start a newer one to update. Without administrator rights tick *Only for me*: Asmora goes to
 `%LOCALAPPDATA%\Programs\Asmora` then, and into the `PATH` of your user.
 
-It is not signed, so Windows may show "Windows protected your PC": *More info*, *Run anyway*. Its
+It is not signed yet ([code signing policy](https://github.com/BarisTheDeveloper/Asmora/blob/HEAD/docs/CODE_SIGNING.md)), so Windows may show "Windows protected your PC": *More info*, *Run anyway*. Its
 checksum is on the web page; `Get-FileHash` shows that of your file.
 
 Without a window, for scripts, in a terminal that was started as administrator:

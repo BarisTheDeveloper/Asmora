@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What SignPath may sign in the first request of .github/workflows/release.yml: these five
+     programs with this name and version, nothing else. nasm.exe is not ours and is not in it. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set product-name="Asmora" product-version="${version}">
+      <include path="asmora.exe" />
+      <include path="asmorac.exe" />
+      <include path="asmora-lsp.exe" />
+      <include path="asmora-link.exe" />
+      <include path="uninstall.exe" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>
